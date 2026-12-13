@@ -2,18 +2,14 @@ name: New ACE deterministic verification
 on:
   pull_request:
   workflow_dispatch:
-    inputs:
-      toolchain:
-        description: "Use fast hosted binaries or the actual locked Nix shell"
-        type: choice
-        options: [auto, nix]
-        default: auto
+  schedule:
+    - cron: '41 3 * * 1'
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     env:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
     steps:
@@ -21,46 +17,25 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      # Fast hosted binaries consume exact generated Nix versions; only tool
-      # provisioning can fall back to Nix, never a failed verification.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        id: hosted-node
-        if: inputs.toolchain != 'nix'
-        continue-on-error: true
-        with:
-          node-version-file: .node-version
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        id: hosted-python
-        if: inputs.toolchain != 'nix'
-        continue-on-error: true
-        with:
-          python-version-file: infra/nix/python-version
-      - name: Install exact Nix-selected hosted uv
-        id: hosted-uv
-        if: steps.hosted-node.outcome == 'success' && steps.hosted-python.outcome == 'success'
-        continue-on-error: true
+      - name: Bootstrap pinned Nix (reuse existing installation if present)
+        run: time bash infra/scripts/bootstrap-local-nix.sh
+      - name: Check generated receipts and realize minimal locked shell
         run: |
           set -euo pipefail
-          version="$(python -c 'import json; print(json.load(open("infra/nix/toolchain-versions.json"))["uv"])')"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          python -m pip install --disable-pip-version-check "uv==$version"
-      - name: Hosted verification using Nix-selected versions
-        if: steps.hosted-uv.outcome == 'success'
-        run: |
-          set -euo pipefail
-          time bash infra/ci/install-quality-deps.sh
-          time sh infra/ci/verify.sh
-          time bash infra/ci/quality-checks.sh
-      - name: Nix fallback if hosted tools are unavailable
-        if: steps.hosted-uv.outcome != 'success'
-        run: |
-          set -euo pipefail
-          time bash infra/scripts/bootstrap-local-nix.sh
           export PATH="/nix/var/nix/profiles/default/bin:$PATH"
-          nix --extra-experimental-features 'nix-command flakes' develop ./infra/nix#ci --no-write-lock-file --command bash -s <<'NIX_COMMAND'
+          time bash infra/nix/sync-toolchain.sh --check
+          time nix --extra-experimental-features 'nix-command flakes' develop ./infra/nix#ci --no-write-lock-file --command bash -c 'python --version; node --version; uv --version; pnpm --version; kubectl version --client'
+      - name: Install exact locked project dependencies
+        run: |
           set -euo pipefail
-          bash infra/nix/sync-toolchain.sh --check
-          time bash infra/ci/install-quality-deps.sh
+          export PATH="/nix/var/nix/profiles/default/bin:$PATH"
+          time nix --extra-experimental-features 'nix-command flakes' develop ./infra/nix#ci --no-write-lock-file --command bash infra/ci/install-quality-deps.sh
+      - name: Blocking warm deterministic and type-safety checks
+        run: |
+          set -euo pipefail
+          export PATH="/nix/var/nix/profiles/default/bin:$PATH"
+          time nix --extra-experimental-features 'nix-command flakes' develop ./infra/nix#ci --offline --no-write-lock-file --command bash -s <<'NIX_COMMAND'
+          set -euo pipefail
           time sh infra/ci/verify.sh
           time bash infra/ci/quality-checks.sh
           NIX_COMMAND

@@ -1,6 +1,6 @@
 # Type-safety quality gate
 
-The existing unconditional PR verification job runs this suite on the Nix-selected Node and Python versions (generated receipts under infra/nix). The Python language floor is 3.12. The root pyproject/uv.lock own runtime and dev dependencies; the native compiler and ESLint reuse the existing Node locks. No deployed runner or upstream Hermes fork is changed.
+The existing unconditional PR verification job runs this suite inside the locked lean Nix shell (generated version receipts under infra/nix). The Python language floor is 3.12. The root pyproject/uv.lock own runtime and dev dependencies; the native compiler and ESLint reuse the existing Node locks. No deployed runner or upstream Hermes fork is changed.
 
 ## Reproduce
 

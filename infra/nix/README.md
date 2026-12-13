@@ -4,7 +4,7 @@ Use `nix develop ./infra/nix --no-write-lock-file`. Existing Nix installation is
 
 Reuses the exact pnpm 11.29.0 package and patched Riftri 0.7.1 source build from Hybrid-RAG. `nix build ./infra/nix#ace-riftri --no-link` and `nix build ./infra/nix#ace-pnpm --no-link` select the existing artifacts; Nix evaluation resolved their existing store paths. The original release control is `ace-riftri-upstream`.
 
-### One toolchain authority, two execution paths
+### One toolchain authority
 
 The locked nixpkgs input and the existing pnpm package select Python, Node,
 uv and pnpm. The lean shell and the full development shell reuse the same
@@ -29,22 +29,23 @@ bash infra/nix/sync-toolchain.sh --check
 
 Commit the changed receipts together with the lock, and coordinate pnpm's
 packageManager and dependency lock updates if its version changes. The
-ordinary deterministic CI consumes these exact receipts, checks the actual
-Python/Node/uv versions and uses the same checked-in test scripts as Nix.
-If hosted setup cannot provision a selected version, it executes the actual
-Nix shell; failures of tests are never bypassed by the fallback. Manual
-workflow dispatch can explicitly choose Nix. The separate locked Nix
-qualification runs on toolchain, dependency and CI changes and weekly;
-it compares all generated versions against a fresh flake evaluation,
-realizes the minimal shell using Nix's signed public binary cache, installs
-locked dependencies, then records warm complete verification time.
+ordinary deterministic CI uses the actual lean Nix shell on every PR,
+manual dispatch and weekly refresh. It checks generated versions against a
+fresh flake evaluation, realizes the shell through Nix's signed public
+binary cache, installs locked project dependencies, and runs the same
+deterministic/type-safety scripts as a developer. Warm verification uses
+Nix's offline mode after setup. Failures are blocking; there is no fallback
+that can hide a failed check.
+
+Short specialized hosted jobs that do not need the complete shell consume
+the exact generated Node and Python version files, rather than independent
+version pins. Hosted binaries are version-aligned, not byte-identical to
+Nix builds. The actual Nix verification is the reproducibility oracle.
 
 No custom binary-cache service, mutable Nix store cache, or prebuilt OCI CI
 image is required initially. Cold runner bootstrap, shell realization and
 dependency installation are timed separately from warm checks; a new cache
-or image is warranted only by measured benefit. Hosted binaries are
-version-aligned, not claimed byte-identical to Nix builds. The actual Nix
-arm is the reproducibility oracle.
+or image is warranted only by measured benefit.
 
 The existing Node dependency installation remains `npm ci` against its
 checked-in lock: shared pnpm storage is qualified but full npm graph and
