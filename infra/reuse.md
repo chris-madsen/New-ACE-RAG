@@ -110,3 +110,17 @@ ACE_CICD_APP_ID / ACE_CICD_APP_PRIVATE_KEY through the authorized repository
 settings. Never copy key bytes into Git. The release ledger workflow now
 reports missing configuration explicitly instead of trying an unauthorized
 workflow token. First release 0.1.1 remains immutable.
+
+### Qualification follow-up
+
+Both pnpm project and global worktree storage/smoke checks completed on Linux
+with the same 215 package identities and SHA-512 lock integrity. The second
+installation was offline (1 s in each layout); evidence in
+docs/research/evidence/new-ace-pnpm-qualification-2026-12-13.json. No
+cross-platform migration certification is implied. GHCR retention now also
+runs a read-only inventory when its implementation changes on main.
+The existing ACE App ID is recorded in release-automation-app.json; configure
+its repository installation and Actions variable/secret via the owner's
+authorized GitHub settings. A new 0.2.1 publication request checkpoints the
+infrastructure changes and provides a second artifact for a later real
+rollback qualification. Publication is independent of stable deployment.

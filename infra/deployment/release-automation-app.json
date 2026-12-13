@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "appId": 6073028,
+  "owner": "chris-madsen",
+  "repository": "New-ACE-RAG",
+  "installationRepository": "New-ACE-RAG",
+  "permissions": {
+    "contents": "write",
+    "pull_requests": "write",
+    "checks": "read"
+  },
+  "variable": "ACE_CICD_APP_ID",
+  "secret": "ACE_CICD_APP_PRIVATE_KEY",
+  "status": "repository installation and secret must be configured by authorized owner"
+}

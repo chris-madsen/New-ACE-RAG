@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '41 3 * * 1'
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/ace-ghcr-retention.yml
+      - infra/ci/ghcr-retention.mjs
 
 permissions:
   contents: read
@@ -14,7 +19,7 @@ concurrency:
 
 jobs:
   retention:
-    name: Apply or preview GHCR retention
+    name: Read-only GHCR inventory
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -31,7 +36,7 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Enforce retention with OCI reference protection
+      - name: Inventory retention with OCI reference protection
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node infra/ci/ghcr-retention.mjs
