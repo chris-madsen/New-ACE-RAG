@@ -6,14 +6,16 @@ from datetime import datetime, timedelta, timezone
 import sys
 import unittest
 from pathlib import Path
+from typing import cast, final
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra.scripts.harbor_oauth_lease import KubernetesLeaseLock, LeaseLostError
 
 
+@final
 class ApiError(Exception):
-    def __init__(self, status):
+    def __init__(self, status: int) -> None:
         self.status = status
 
 
@@ -39,66 +41,81 @@ class Lease:
     spec: Spec
 
 
+@final
 class FakeApiClient:
-    def __init__(self):
+    def __init__(self) -> None:
         self.closed = False
 
-    def close(self):
+    def close(self) -> None:
         self.closed = True
 
 
-class FakeLeaseApi:
-    def __init__(self):
-        self.value = None
-        self.fail_replace = False
+def lease_dict(value: object) -> dict[object, object]:
+    assert isinstance(value, dict)
+    return cast(dict[object, object], value)
 
-    def read_namespaced_lease(self, name, namespace):
+
+@final
+class FakeLeaseApi:
+    def __init__(self) -> None:
+        self.value: Lease | dict[object, object] | None = None
+        self.fail_replace = False
+        self.api_client = FakeApiClient()
+
+    @property
+    def holder(self) -> object:
+        return lease_dict(lease_dict(self.value)["spec"])["holderIdentity"]
+
+    def read_namespaced_lease(self, name: str, namespace: str) -> object:
         if self.value is None:
             raise ApiError(404)
         return self.value
 
-    def create_namespaced_lease(self, namespace, body):
+    def create_namespaced_lease(self, namespace: str, body: object) -> object:
         if self.value is not None:
             raise ApiError(409)
-        self.value = body
+        self.value = lease_dict(body)
         return body
 
-    def replace_namespaced_lease(self, name, namespace, body):
+    def replace_namespaced_lease(self, name: str, namespace: str, body: object) -> object:
         if self.fail_replace:
             raise ApiError(409)
-        if isinstance(body, dict):
-            metadata = body["metadata"]
-            current_metadata = self.value["metadata"]
-            if metadata.get("resourceVersion") != current_metadata.get("resourceVersion"):
-                raise ApiError(409)
-            metadata["resourceVersion"] = str(int(current_metadata.get("resourceVersion", "1")) + 1)
-        else:
-            if self.value is None or body.metadata.resource_version != self.value.metadata.resource_version:
+        if isinstance(body, Lease):
+            if not isinstance(self.value, Lease) or body.metadata.resource_version != self.value.metadata.resource_version:
                 raise ApiError(409)
             body.metadata.resource_version = str(int(self.value.metadata.resource_version) + 1)
-        self.value = body
+            self.value = body
+        else:
+            updated = lease_dict(body)
+            metadata = lease_dict(updated["metadata"])
+            current_metadata = lease_dict(lease_dict(self.value)["metadata"])
+            if metadata.get("resourceVersion") != current_metadata.get("resourceVersion"):
+                raise ApiError(409)
+            version = current_metadata.get("resourceVersion", "1")
+            assert isinstance(version, str)
+            metadata["resourceVersion"] = str(int(version) + 1)
+            self.value = updated
         return body
 
 
 class HarborOAuthLeaseTests(unittest.IsolatedAsyncioTestCase):
-    async def test_acquires_and_releases_without_deleting_the_lease(self):
+    async def test_acquires_and_releases_without_deleting_the_lease(self) -> None:
         now = datetime.now(timezone.utc)
         api = FakeLeaseApi()
         lock = KubernetesLeaseLock(api, "ace-harbor-trusted", now=lambda: now, heartbeat_seconds=15)
         async with lock:
-            self.assertEqual(api.value["spec"]["holderIdentity"], lock.identity)
-            self.assertEqual(api.value["metadata"]["name"], "ace-harbor-oauth-refresh")
-        self.assertEqual(api.value["spec"]["holderIdentity"], "")
+            self.assertEqual(api.holder, lock.identity)
+            self.assertEqual(lease_dict(lease_dict(api.value)["metadata"])["name"], "ace-harbor-oauth-refresh")
+        self.assertEqual(api.holder, "")
         self.assertIsNotNone(api.value)
 
-    async def test_closes_its_owned_api_client_after_release(self):
+    async def test_closes_its_owned_api_client_after_release(self) -> None:
         api = FakeLeaseApi()
-        api.api_client = FakeApiClient()
         lock = KubernetesLeaseLock(api, "ace-harbor-trusted")
         await lock.close()
         self.assertTrue(api.api_client.closed)
 
-    async def test_waits_until_an_existing_lease_expires(self):
+    async def test_waits_until_an_existing_lease_expires(self) -> None:
         now = [datetime.now(timezone.utc)]
         api = FakeLeaseApi()
         api.value = Lease(
@@ -106,16 +123,47 @@ class HarborOAuthLeaseTests(unittest.IsolatedAsyncioTestCase):
             Spec("another-runner", 2, now[0], now[0], 0),
         )
 
-        async def advance(_seconds):
+        async def advance(_seconds: float) -> None:
             now[0] += timedelta(seconds=1)
 
         lock = KubernetesLeaseLock(api, "ace-harbor-trusted", now=lambda: now[0],
                                    sleep=advance, heartbeat_seconds=15, acquire_timeout_seconds=5)
         async with lock:
+            assert isinstance(api.value, Lease)
             self.assertEqual(api.value.spec.holder_identity, lock.identity)
             self.assertEqual(api.value.spec.lease_transitions, 1)
 
-    async def test_heartbeat_conflict_marks_lock_lost_and_fails_closed(self):
+    async def test_invalid_transitions_cannot_be_taken_over(self) -> None:
+        api = FakeLeaseApi()
+        now = datetime.now(timezone.utc)
+        api.value = {
+            "metadata": {"resourceVersion": "1"},
+            "spec": {"holderIdentity": "", "leaseTransitions": True},
+        }
+        lock = KubernetesLeaseLock(api, "ace-harbor-trusted", now=lambda: now)
+        with self.assertRaises(RuntimeError):
+            await lock.acquire()
+        self.assertEqual(api.holder, "")
+
+    async def test_invalid_active_lease_cannot_be_taken_over(self) -> None:
+        now = datetime.now(timezone.utc)
+        for spec in (
+            {"holderIdentity": "other", "leaseDurationSeconds": True, "renewTime": now},
+            {"holderIdentity": "other", "leaseDurationSeconds": 60},
+            {"holderIdentity": 42, "leaseDurationSeconds": 1, "renewTime": now - timedelta(seconds=2)},
+        ):
+            api = FakeLeaseApi()
+            api.value = {"metadata": {"resourceVersion": "1"}, "spec": spec}
+            lock = KubernetesLeaseLock(api, "ace-harbor-trusted", now=lambda: now)
+            with self.assertRaises(ValueError):
+                await lock.acquire()
+            self.assertEqual(api.holder, spec["holderIdentity"])
+
+    def test_requires_lease_operations(self) -> None:
+        with self.assertRaises(TypeError):
+            KubernetesLeaseLock(object(), "ace-harbor-trusted")
+
+    async def test_heartbeat_conflict_marks_lock_lost_and_fails_closed(self) -> None:
         api = FakeLeaseApi()
         lock = KubernetesLeaseLock(
             api, "ace-harbor-trusted", heartbeat_seconds=0.01,

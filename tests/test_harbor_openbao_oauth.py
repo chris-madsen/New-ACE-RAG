@@ -275,14 +275,14 @@ class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
                     # Both session contexts remain active without holding the lease.
                     one.assert_healthy()
                     two.assert_healthy()
-                    self.assertEqual(self.api.value["spec"]["holderIdentity"], "")
+                    self.assertEqual(self.api.holder, "")
                     results = await asyncio.gather(*(
                         rotate_shared_codex(self.client, self.lock(), self.request(), native_operation=self.native)
                         for _ in range(2)))
                     self.assertEqual(self.rotations, 1)
                     self.assertEqual({r["refresh_token"] for r in results}, {"fixture-s"})
                     self.assertEqual(len(self.client.writes), 2)
-                    self.assertEqual(self.api.value["spec"]["holderIdentity"], "")
+                    self.assertEqual(self.api.holder, "")
                 one.assert_healthy()
             # Both sessions exited using old local snapshots; neither reverted the chain.
             self.assertEqual(len(self.client.writes), 2)
@@ -296,7 +296,7 @@ class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
             await rotate_shared_codex(self.client, self.lock(), self.request(id="wrong"), native_operation=self.native)
         self.assertEqual(self.rotations, 0)
         self.assertEqual(self.client.writes, [])
-        self.assertEqual(self.api.value["spec"]["holderIdentity"], "")
+        self.assertEqual(self.api.holder, "")
 
     async def test_cas_failure_never_returns_rotated_pair(self):
         from infra.scripts.harbor_openbao_oauth import rotate_shared_codex
@@ -306,7 +306,7 @@ class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(OpenBaoError):
             await rotate_shared_codex(self.client, self.lock(), self.request(), native_operation=self.native)
         self.assertEqual(self.rotations, 1)
-        self.assertEqual(self.api.value["spec"]["holderIdentity"], "")
+        self.assertEqual(self.api.holder, "")
         # An uncertain final CAS leaves a durable unusable active record.
         # Neither a waiting refresh nor a new serial session may replay it.
         with self.assertRaises(OpenBaoError):
@@ -334,7 +334,7 @@ class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             async with OpenBaoOAuthStoreSession(self.client, self.lock(), Path(directory) / "auth.json") as session:
                 self.assertIsNone(await session.enable_parallel())
-                self.assertEqual(self.api.value["spec"]["holderIdentity"], session.lease.identity)
+                self.assertEqual(self.api.holder, session.lease.identity)
             self.assertEqual(self.client.writes, [])
 
 

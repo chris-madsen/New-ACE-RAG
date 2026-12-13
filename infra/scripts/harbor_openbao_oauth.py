@@ -6,7 +6,7 @@ import json
 import re
 import stat
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from urllib.parse import urlsplit
@@ -546,7 +546,7 @@ async def _refresh_main(request: dict[str, Any]) -> dict[str, Any]:
     configuration = kube_client.Configuration()
     kube_config.load_incluster_config(client_configuration=configuration)
     api = kube_client.CoordinationV1Api(api_client=kube_client.ApiClient(configuration=configuration))
-    lock = KubernetesLeaseLock(api, os.environ["ACE_HARBOR_TRUSTED_NAMESPACE"],
+    lock = KubernetesLeaseLock(cast(object, api), os.environ["ACE_HARBOR_TRUSTED_NAMESPACE"],
                               lease_seconds=120, acquire_timeout_seconds=60)
     client = OpenBaoClient(os.environ["ACE_HARBOR_OPENBAO_ADDR"],
                            os.environ["ACE_HARBOR_OPENBAO_ROLE"],
