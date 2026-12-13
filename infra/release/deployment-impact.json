@@ -2,6 +2,10 @@
   "schemaVersion": 1,
   "rules": [
     {
+      "path": "infra/deployment/prepare-release-bundle.mjs",
+      "impact": "none"
+    },
+    {
       "path": "src/",
       "impact": "business-logic"
     },

@@ -37,7 +37,10 @@
           "infra/release/deployment-targets.json",
           "infra/release/deployment-impact.json",
           "infra/release/image-build-inputs.json",
-          ".github/workflows/"
+          ".github/workflows/",
+          "infra/deployment/platform-runtime.json",
+          "infra/deployment/deployment-release.mjs",
+          "infra/deployment/prepare-release-bundle.mjs"
         ]
       }
     }

@@ -23,3 +23,9 @@ deterministic CI. This does not yet publish OCI images, enforce PR declarations
 at the workflow boundary, allocate a real bundle, or install/rollback the
 platform. Bootstrap baseline snapshot and the old publication/promotion
 workflow still need adaptation to actual New ACE image and chart identities.
+
+## 0.1.1 experimental publication
+
+The first explicit release request at `infra/deployment/releases/local-k3s/requests/0.1.1.json` records the owner-approved combined increment and hashes of the server-local exact benchmark/clean-build control archive. The existing OCI publication workflow now builds both runtime components from the merged main commit, publishes by digest, retains SPDX and registry provenance, then assembles the old-style version bundle and creates GitHub pre-release v0.1.1. The source tag and published version must not be overwritten. Release metadata contains the shared Hybrid-RAG platform pin, not a second platform or credentials. The published images are newly built artifacts, not the diagnostic images used to obtain earlier token counts.
+
+The generated `0.1.1.json` and `state.json` are retained in the GitHub Release; record those exact bytes in the version ledger after publication verification. Publication consumes the version but does not advance activeVersion/stableVersion. No deployment or E2E pass is implied. Local control archives must be retained separately until uploaded to an authorized artifact store.
