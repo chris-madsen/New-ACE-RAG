@@ -1,5 +1,5 @@
 import unittest
-from infra.scripts.harbor_kubernetes_exec_proxy import remote_command
+from infra.scripts.harbor_kubernetes_exec_proxy import remote_command, prepare_index_command
 
 class TransportTest(unittest.TestCase):
     def setUp(self):
@@ -20,3 +20,11 @@ class TransportTest(unittest.TestCase):
         for root in ["/","/workspace/../root","/workspace/a/../../root","/workspace//trpc"]:
             with self.assertRaises(ValueError):
                 remote_command("mcp",{**self.env,"ACE_HARBOR_TASK_WORKSPACE_ROOT":root})
+
+    def test_native_index_preparation_precedes_mcp(self):
+        command = prepare_index_command()
+        self.assertIn("test -d .codegraph", command)
+        self.assertIn("sync --quiet .", command)
+        self.assertIn("init --yes --local-only .", command)
+        self.assertIn("status --json .", command)
+        self.assertNotIn("--global", command)
