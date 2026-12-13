@@ -1,0 +1,3 @@
+# Preserve exact upstream patch hunk whitespace.
+infra/nix/patches/**/*.patch -whitespace
+infra/patches/**/*.patch -whitespace

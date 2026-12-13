@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "strategies": {
+    "flux-kustomize": {
+      "kind": "flux-kustomize"
+    }
+  },
+  "targets": {
+    "local-k3s": {
+      "strategy": "flux-kustomize",
+      "digestFile": "infra/release/candidate-digests.yaml",
+      "imageDigestVariables": {
+        "codegraph": "CODEGRAPH_IMAGE_DIGEST"
+      },
+      "releaseBundle": {
+        "stateFile": "infra/release/state.json"
+      }
+    }
+  }
+}

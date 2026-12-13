@@ -27,8 +27,8 @@ This is the single source inventory for integration pins. Source-inspected is no
 
 | Component | Source candidate / current observation | License, actual artifact and local/pod status | Phase / proof |
 | --- | --- | --- | --- |
-| Hermes | fork 9527545; previous diagnostic 7d251d3 differs | installed New ACE release, digest/license and Python runtime: UNKNOWN | F01/F02/F07/F09 actual native tools, commands, profiles and guarded worker |
-| CodeGraph | 6b9839f inspected, historical binary 1.5.0 | actual selected binary digest/license/Node and local/pod path UNKNOWN | F01 native local explore, F02 task identity, refresh/cancel |
+| Hermes | fork 9527545; previous diagnostic 7d251d3 differs | local diagnostic using prepared Python 3.14.10, release lock/license inventory and pod status pending | F01/F02/F07/F09 actual native tools, commands, profiles and guarded worker |
+| CodeGraph | 6b9839f inspected, historical binary 1.5.0; local diagnostic official 1.6.7 | verified release archive digest, bundled Node 24.22.1; local native explore PASS, pod status pending; exact source/release relationship not assumed | F01 native local explore, F02 task identity, refresh/cancel |
 | Harbor | 33e3a17 candidate runner manifest | actual new runner image, license, Python/uv and task transport UNKNOWN | F02/F03 |
 | RTK | native hook candidate, issue #3797 | exact release/commit/license, Rust binary and actual rewrite path UNKNOWN | F04 |
 | Headroom | library candidate, proxy excluded | exact wheel/source/license and native original recovery UNKNOWN | F05 |
@@ -39,3 +39,5 @@ This is the single source inventory for integration pins. Source-inspected is no
 Language qualification matrix (F06): each row records actual server/version, prerequisite/pin, parse, definition, references, types/diagnostics/write distinctions where applicable, local and task-pod outcome; all currently NOT-RUN. TS/JS, Python, Go, Rust, Java, C#, C, C++, Kotlin, Swift are target rows. Unsupported operations explicitly marked; dynamic runtime edges require separate evidence. Linux primary / WSL2 qualify actual supported environment, native Windows/macOS deferred. Do not copy all language tools into the first prototype.
 
 H-08 inspected native worker signatures from Hermes@9527545: [kanban_db.py](https://github.com/chris-madsen/hermes-agent/blob/9527545eb284651cfa73297a1893a90a905c0d7c/hermes_cli/kanban_db.py#L1156) create_task has assignee, workspace, parents, idempotency_key and completion_contract; claim_task opens run within write transaction; complete_task has expected_run_id and force, so protected callers must prevent unapproved override; get_task/list_runs/get_run, block/unblock/archive/release_stale_claims exist. [dispatch_once](https://github.com/chris-madsen/hermes-agent/blob/9527545eb284651cfa73297a1893a90a905c0d7c/hermes_cli/kanban_db_dispatch.py#L1981) uses board-scoped dispatcher lock. Neither those signatures nor archive prove cancellation/acceptance policy. See runtime view for proposed contract and F09 oracle.
+
+Local F01 observations and reproduction: [native prototype](../operations/local-codegraph-prototype.md). Diagnostic only; no baseline reuse or formal acceptance.

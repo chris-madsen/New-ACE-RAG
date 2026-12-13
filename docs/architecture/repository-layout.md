@@ -1,6 +1,6 @@
-# Repository layout — proposed, pending architecture
+# Repository layout — infrastructure foundation
 
-Keep one obvious location per artifact; not a copy of the old monorepo. The initial committed layout contains only real files. Future directories are created when the first actual artifact needs them. Language/build tooling and package boundaries are decided in A, not by folder names.
+Keep one obvious location per artifact; not a copy of the old monorepo. The initial committed layout contains only real files. Infrastructure is physically grouped under infra/; GitHub workflow entrypoints stay in .github/workflows. Future product directories are created with their first actual artifact. Language/build tooling and package boundaries are decided in A, not by folder names.
 
 ```text
 New-ACE-RAG/
@@ -25,8 +25,18 @@ New-ACE-RAG/
   tests/                    deterministic unit/contract/integration tests
   benchmarks/               reproducible Harbor configs/rubrics/analysis
   scripts/                  bounded tooling only
-  nix/                      pinned host/toolchain definitions
-  infra/                    reference k3s/GitOps deployment manifests
+  infra/
+    nix/                    flake, lock, development/build toolchain
+    oci-images/             Dockerfiles, artifact inputs
+    helm/                   chart pins and values
+    k8s/                    task policy, GitOps manifests
+    scripts/                infrastructure tooling
+    ci/                     shared CI checks
+    worktrees/              inherited lifecycle and CoW tests
+    pnpm/                   package-manager bootstrap and tests
+    patches/                historical runtime compatibility patches
+    release/                release evidence and promotion tooling
+  pnpm-workspace.yaml       native repository-wide pnpm settings
   .github/                  scoped CI and PR templates when installed
 ```
 

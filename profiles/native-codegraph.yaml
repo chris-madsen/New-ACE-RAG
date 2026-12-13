@@ -1,0 +1,10 @@
+{
+  "mcp_servers": {
+    "codegraph": {
+      "command": "@CODEGRAPH@",
+      "args": ["serve", "--mcp", "--path", "@WORKSPACE@", "--no-telemetry"],
+      "cwd": "@WORKSPACE@",
+      "env": {"CODEGRAPH_TELEMETRY": "0"}
+    }
+  }
+}

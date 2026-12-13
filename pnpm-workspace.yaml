@@ -1,0 +1,5 @@
+# Reuse the legacy trusted-agent development layout; no legacy application overrides.
+nodeLinker: isolated
+virtualStoreType: global
+packageImportMethod: auto
+verifyStoreIntegrity: true
