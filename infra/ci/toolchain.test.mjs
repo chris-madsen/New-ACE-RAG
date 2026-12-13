@@ -35,6 +35,11 @@ test('release uses verified Node 24 native Actions and provenance composite',()=
   const workflow=readFileSync('.github/workflows/oci-publish.yml','utf8');
   assert.doesNotMatch(workflow,/anchore\/sbom-action@f8bdd1d8ac5e901a77a92f111440fdb1b593736b/);
   assert.doesNotMatch(workflow,/actions\/attest-build-provenance@c074443f1aee8d4aeeae555aebba3282517141b2/);
+  /** @type {unknown} */
   const registry=JSON.parse(readFileSync('infra/release/deployment-targets.json','utf8'));
-  assert.ok(registry.targets['local-k3s'].releaseBundle.configurationPaths.includes('.node-version'));
+  assert.ok(typeof registry==='object'&&registry!==null&&'targets' in registry&&typeof registry.targets==='object'&&registry.targets!==null&&'local-k3s' in registry.targets);
+  const target=registry.targets['local-k3s'];
+  assert.ok(typeof target==='object'&&target!==null&&'releaseBundle' in target&&typeof target.releaseBundle==='object'&&target.releaseBundle!==null&&'configurationPaths' in target.releaseBundle);
+  const paths=target.releaseBundle.configurationPaths;
+  assert.ok(Array.isArray(paths)&&paths.some((entry)=>entry==='.node-version'));
 });

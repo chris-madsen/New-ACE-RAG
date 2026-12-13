@@ -4,7 +4,6 @@ import asyncio
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 

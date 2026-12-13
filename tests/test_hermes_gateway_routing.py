@@ -1,17 +1,8 @@
-from contextlib import closing
-import concurrent.futures
 import importlib.util
-import json
 import os
 from pathlib import Path
-import sqlite3
-import shutil
-import subprocess
-import sys
 import tempfile
 import unittest
-from types import ModuleType, SimpleNamespace
-from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location("routing", ROOT / "integrations/hermes/ace-workspace-routing/__init__.py")
@@ -20,7 +11,7 @@ spec.loader.exec_module(routing)
 
 
 class WorktreeRouting(unittest.TestCase):
-    def test_harbor_service_endpoint_is_scoped_to_prederived_binding(self):
+    def test_harbor_service_endpoint_is_scoped_to_prederived_binding(self) -> None:
         endpoint = "http://bifrost.ace-local.svc.cluster.local:8080/chatgpt_passthrough/backend-api/codex"
         self.assertEqual(routing.validate_endpoint(endpoint, harbor=True), endpoint)
         with self.assertRaisesRegex(RuntimeError, "GATEWAY_ENDPOINT_INVALID"):
@@ -33,7 +24,7 @@ class WorktreeRouting(unittest.TestCase):
             with self.subTest(endpoint=invalid), self.assertRaisesRegex(RuntimeError, "GATEWAY_ENDPOINT_INVALID"):
                 routing.validate_endpoint(invalid, harbor=True)
 
-    def test_prederived_gateway_workspace_key_is_loaded_without_rebinding_to_task_root(self):
+    def test_prederived_gateway_workspace_key_is_loaded_without_rebinding_to_task_root(self) -> None:
         derived = bytes.fromhex("a1" * 32)
         with tempfile.TemporaryDirectory() as temporary:
             keyfile = Path(temporary) / "workspace-routing-key"
@@ -44,7 +35,7 @@ class WorktreeRouting(unittest.TestCase):
                 derived,
             )
 
-    def test_remote_workspace_routing_key_matches_the_canonical_host_identity(self):
+    def test_remote_workspace_routing_key_matches_the_canonical_host_identity(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             root = str(Path(temporary).resolve())
             key = bytes.fromhex("5a" * 32)
@@ -57,7 +48,7 @@ class WorktreeRouting(unittest.TestCase):
                         RuntimeError, "ACE_HERMES_WORKSPACE_ROOT_INVALID"):
                     routing.workspace_routing_key_for_identity(key, "ace-local-workspace-v2", invalid)
 
-    def test_auxiliary_route_uses_native_config_and_rejects_foreign_endpoint(self):
+    def test_auxiliary_route_uses_native_config_and_rejects_foreign_endpoint(self) -> None:
         endpoint = "http://127.0.0.1:8080/chatgpt_passthrough/backend-api/codex"
         canonical = "https://chatgpt.com/backend-api/codex"
         config = {"provider": "openai-codex", "base_url": endpoint}

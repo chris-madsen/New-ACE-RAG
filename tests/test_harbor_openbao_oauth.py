@@ -4,7 +4,6 @@ import asyncio
 import json
 import tempfile
 import threading
-import tempfile
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -76,7 +75,7 @@ class OpenBaoOAuthTests(unittest.TestCase):
         cls.server.server_close()
         cls.thread.join(timeout=2)
 
-    def setUp(self):
+    def setUp(self) -> None:
         OpenBaoFixture.requests = []
         OpenBaoFixture.conflict = False
         self.temp = tempfile.TemporaryDirectory()
@@ -84,10 +83,10 @@ class OpenBaoOAuthTests(unittest.TestCase):
         self.jwt.write_text("eyJhbGciOiJub25lIn0.eyJzdWIiOiJzeW50aGV0aWMifQ.c2ln", encoding="utf-8")
         self.client = OpenBaoClient(self.address, "ace-harbor-hermes-oauth", self.jwt, timeout_seconds=2)
 
-    def tearDown(self):
+    def tearDown(self) -> None:
         self.temp.cleanup()
 
-    def test_openbao_origin_is_loopback_only(self):
+    def test_openbao_origin_is_loopback_only(self) -> None:
         for address in (
             "https://attacker.example",
             f"http://user:secret@127.0.0.1:{self.server.server_port}",
@@ -96,14 +95,14 @@ class OpenBaoOAuthTests(unittest.TestCase):
             with self.subTest(address=address), self.assertRaises(ValueError):
                 OpenBaoClient(address, "ace-harbor-hermes-oauth", self.jwt)
 
-    def test_projected_service_account_token_symlink_is_readable(self):
+    def test_projected_service_account_token_symlink_is_readable(self) -> None:
         target = Path(self.temp.name) / "rotated-token"
         target.write_text(self.jwt.read_text(encoding="utf-8"), encoding="utf-8")
         self.jwt.unlink()
         self.jwt.symlink_to(target)
         self.assertEqual(self.client.login().lease_duration, 60)
 
-    def test_workspace_routing_key_reads_only_the_pinned_openbao_property(self):
+    def test_workspace_routing_key_reads_only_the_pinned_openbao_property(self) -> None:
         login = self.client.login()
         self.assertEqual(self.client.read_workspace_routing_key(login.token), bytes.fromhex("ab" * 32))
         reads = [row for row in OpenBaoFixture.requests
@@ -112,12 +111,12 @@ class OpenBaoOAuthTests(unittest.TestCase):
         self.assertEqual(reads[0][2], "fixture-openbao-token")
         self.assertEqual(reads[0][3], None)
 
-    def test_auth_json_validation_accepts_both_upstream_store_shapes(self):
+    def test_auth_json_validation_accepts_both_upstream_store_shapes(self) -> None:
         validate_auth_store(json.dumps(VALID_AUTH).encode())
         legacy = {"providers": {"openai-codex": {"auth_mode": "chatgpt", "tokens": {"access_token": "a", "refresh_token": "r"}}}}
         validate_auth_store(json.dumps(legacy).encode())
 
-    def test_openbao_login_read_cas_write_and_revoke_stay_token_free_in_diagnostics(self):
+    def test_openbao_login_read_cas_write_and_revoke_stay_token_free_in_diagnostics(self) -> None:
         login = self.client.login()
         auth, version = self.client.read_auth_store(login.token)
         validate_auth_store(auth)
@@ -136,7 +135,7 @@ class OpenBaoOAuthTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.client.write_auth_store(login.token, True, updated)
 
-    def test_cas_conflict_fails_closed_without_echoing_openbao_response(self):
+    def test_cas_conflict_fails_closed_without_echoing_openbao_response(self) -> None:
         OpenBaoFixture.conflict = True
         login = self.client.login()
         with self.assertRaises(OpenBaoError) as caught:
@@ -144,7 +143,7 @@ class OpenBaoOAuthTests(unittest.TestCase):
         self.assertNotIn("synthetic-refresh", str(caught.exception))
         self.assertNotIn("fixture-openbao-token", str(caught.exception))
 
-    def test_malformed_auth_store_is_rejected_without_fallback(self):
+    def test_malformed_auth_store_is_rejected_without_fallback(self) -> None:
         malformed = {"credential_pool": {"openai-codex": [{"auth_type": "oauth",
             "access_token": {"not": "a token"}, "refresh_token": "fixture"}]}}
         for value in [b"{}", b"not-json", b"[]", json.dumps(malformed)]:
@@ -216,7 +215,7 @@ class OpenBaoOAuthStoreSessionTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(auth_path.exists())
 
 class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         from test_harbor_oauth_lease import FakeLeaseApi
         self.api = FakeLeaseApi()
         self.row = {"id": "test-subscription", "auth_type": "oauth",

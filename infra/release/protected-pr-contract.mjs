@@ -1,3 +1,7 @@
+/** @typedef {'pass'|'fail'|'pending'|'skipping'|'cancel'} CheckBucket */
+/** @typedef {{name:string,bucket:CheckBucket}} Check */
+/** @typedef {{expectedHead:string,currentHead:string,expectedBase:string,currentBase:string,requiredChecks:string[],checks:Check[]}} Snapshot */
+/** @param {Snapshot} snapshot */
 export const inspectProtectedPullRequest = ({ expectedHead, currentHead, expectedBase, currentBase, requiredChecks, checks }) => {
   if (!/^[a-f0-9]{40}$/u.test(expectedHead ?? '') || currentHead !== expectedHead) {
     throw new Error('deployment result PR head changed during checks');
@@ -17,6 +21,7 @@ export const inspectProtectedPullRequest = ({ expectedHead, currentHead, expecte
   return checks.filter((check) => requiredChecks.includes(check.name)).every((check) => check.bucket === 'pass' || check.bucket === 'skipping');
 };
 
+/** @param {unknown} before @param {unknown} after */
 export const assertRuntimeIdentityStable = (before, after) => {
   if (before === null || typeof before !== 'object' || after === null || typeof after !== 'object'
     || JSON.stringify(before) !== JSON.stringify(after)) {

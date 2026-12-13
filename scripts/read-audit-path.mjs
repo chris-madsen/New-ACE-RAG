@@ -6,15 +6,18 @@ if (typeof noFollow !== 'number') {
   throw new Error('Policy audits require a filesystem with O_NOFOLLOW support.');
 }
 
+/** @param {string} path */
 export const readAuditPathBytes = (path) => {
+  /** @type {number|undefined} */
   let descriptor;
   try {
     descriptor = openSync(path, constants.O_RDONLY | noFollow | (constants.O_NONBLOCK ?? 0));
     if (!fstatSync(descriptor).isFile()) return null;
     return readFileSync(descriptor);
   } catch (error) {
-    if (error?.code === 'ELOOP') return readlinkSync(path, { encoding: 'buffer' });
-    if (error?.code === 'ENOENT' || error?.code === 'ENOTDIR') return null;
+    const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+    if (code === 'ELOOP') return readlinkSync(path, { encoding: 'buffer' });
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
     throw error;
   } finally {
     if (descriptor !== undefined) closeSync(descriptor);
@@ -23,20 +26,24 @@ export const readAuditPathBytes = (path) => {
 
 // Ordinary prose is advisory, never an exception for executable files,
 // symlinks, active specifications, agent instructions or runtime inputs.
+/** @param {string} path */
 export const isOrdinaryDocumentationPath = (path) =>
   (path === 'README.md' || /^(?:docs|benchmarks\/reports)\/.+\.(?:md|mdx|rst|txt)$/iu.test(path))
   && !/(?:^|\/)(?:AGENTS|SKILL|SOUL|TOOLS)\.md$/iu.test(path);
+/** @param {string} path */
 export const isAdvisoryDocumentation = (path) => {
   if (!isOrdinaryDocumentationPath(path)) return false;
   const info = lstatSync(path);
   return info.isFile() && (info.mode & 0o111) === 0;
 };
 
+/** @param {...string} args */
 const git = (...args) => execFileSync('git', args, {encoding: 'utf8'});
 // Classify both sides of renames and all Git modes. In PR CI inspect the
 // checked-out merge tree, but only after binding both of its parents.
+/** @param {string|undefined} base @param {string|undefined} head */
 export const resolveAuditComparison = (base, head) => {
-  if (![base, head].every((sha) => /^[0-9a-f]{40}$/u.test(sha ?? ''))) {
+  if (typeof base !== 'string' || typeof head !== 'string' || ![base, head].every((sha) => /^[0-9a-f]{40}$/u.test(sha))) {
     throw new Error('Missing or invalid PR commit identity for audit scope');
   }
   const checkout = git('rev-parse', 'HEAD').trim();
@@ -46,7 +53,7 @@ export const resolveAuditComparison = (base, head) => {
   // A PR event can retain its original base SHA while GitHub refreshes the
   // synthetic merge commit after main advances. Bind to the exact PR head
   // parent, then diff against that merge commit's current base parent.
-  if (parents.length === 2 && parents[1] === head) {
+  if (parents.length === 2 && parents[0] !== undefined && parents[1] === head) {
     target = checkout;
     diffBase = parents[0];
     if (diffBase !== base) {
@@ -65,7 +72,7 @@ export const resolveAuditComparison = (base, head) => {
     } catch {
       throw new Error('Audit direct head has no verified common ancestor with the PR event base');
     }
-    if (common.length !== 1 || !/^[0-9a-f]{40}$/u.test(common[0])) {
+    if (common.length !== 1 || common[0] === undefined || !/^[0-9a-f]{40}$/u.test(common[0])) {
       throw new Error('Audit direct head has no unique verified common ancestor');
     }
     target = head;
@@ -74,20 +81,24 @@ export const resolveAuditComparison = (base, head) => {
   return { base: diffBase, target };
 };
 
+/** @param {string|undefined} base @param {string|undefined} head */
 export const documentationOnlyPaths = (base, head) => {
   const comparison = resolveAuditComparison(base, head);
   const records = git('diff', '--raw', '--no-renames', '-z', comparison.base, comparison.target).split('\0');
   if (records.pop() !== '' || records.length % 2 !== 0) throw new Error('Invalid Git diff records');
   const docs = [];
   for (let i = 0; i < records.length; i += 2) {
-    const meta = /^:(\d{6}) (\d{6}) [0-9a-f]+ [0-9a-f]+ ([ADM])$/u.exec(records[i]);
+    const record = records[i];
     const path = records[i + 1];
+    if (record === undefined || path === undefined) throw new Error('Invalid Git diff pair');
+    const meta = /^:(\d{6}) (\d{6}) [0-9a-f]+ [0-9a-f]+ ([ADM])$/u.exec(record);
     if (!meta || !isOrdinaryDocumentationPath(path)
         || ![meta[1], meta[2]].every((mode) => mode === '000000' || mode === '100644')) return null;
     docs.push(path);
   }
   return docs.length ? new Set(docs) : null;
 };
+/** @param {string[]} tracked @param {NodeJS.ProcessEnv} env */
 export const selectAuditPaths = (tracked, env = process.env) => {
   if (!env.ACE_AUDIT_PR_BASE_SHA && !env.ACE_AUDIT_PR_HEAD_SHA) return tracked;
   const docs = documentationOnlyPaths(env.ACE_AUDIT_PR_BASE_SHA, env.ACE_AUDIT_PR_HEAD_SHA);
