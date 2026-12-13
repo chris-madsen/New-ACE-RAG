@@ -140,6 +140,11 @@ export const allocateDeploymentVersion = (state, impact, requestedMajor = undefi
     if (!Object.hasOwn(imageBuildInputs.images, component) || !isGitSha(sourceSha) || /^0{40}$/u.test(sourceSha)) {
       throw new TypeError(`promoted source SHA is invalid for ${component}`);
     }
+    // A changed source can supersede an earlier failed candidate. Merely
+    // assigning the same failed source a new release number cannot.
+    if (rejectedSources[component] === sourceSha) {
+      throw new Error(`promoted source for ${component} was rejected by an earlier E2E run; new source required`);
+    }
     delete rejectedSources[component];
   }
   return {
