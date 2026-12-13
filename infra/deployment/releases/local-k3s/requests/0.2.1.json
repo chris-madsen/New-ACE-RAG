@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "targetKey": "local-k3s",
+  "version": "0.2.1",
+  "impact": "infrastructure",
+  "major": 0,
+  "previousVersion": "0.1.1",
+  "status": "experimental-pre-release",
+  "selectedImages": [
+    "codegraph",
+    "harbor-runner"
+  ]
+}

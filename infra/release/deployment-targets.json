@@ -49,7 +49,8 @@
           "tsconfig.eslint.json",
           "eslint.config.mjs",
           "knip.jsonc",
-          "infra/deployment/prepare-deployment-candidate.mjs"
+          "infra/deployment/prepare-deployment-candidate.mjs",
+          "infra/deployment/release-automation-app.json"
         ]
       }
     }
