@@ -6,27 +6,37 @@ from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import time
 import uuid
-from typing import Any, Callable
+from collections.abc import Awaitable, Callable
+from types import TracebackType
+from typing import Protocol, cast, runtime_checkable
 
 
 class LeaseLostError(RuntimeError):
     """The Harbor OAuth refresh transaction no longer owns its Lease."""
 
 
-def _get(value: Any, key: str, api_key: str | None = None, default: Any = None) -> Any:
-    if isinstance(value, dict):
-        return value.get(api_key or key, value.get(key, default))
-    return getattr(value, key, default)
+@runtime_checkable
+class LeaseApi(Protocol):
+    def read_namespaced_lease(self, name: str, namespace: str) -> object: ...
+    def create_namespaced_lease(self, namespace: str, body: object) -> object: ...
+    def replace_namespaced_lease(self, name: str, namespace: str, body: object) -> object: ...
 
 
-def _set(value: Any, key: str, item: Any, api_key: str | None = None) -> None:
+def _get(value: object, key: str, api_key: str | None = None, default: object = None) -> object:
     if isinstance(value, dict):
-        value[api_key or key] = item
+        mapping = cast(dict[object, object], value)
+        return mapping.get(api_key or key, mapping.get(key, default))
+    return cast(object, getattr(value, key, default))
+
+
+def _set(value: object, key: str, item: object, api_key: str | None = None) -> None:
+    if isinstance(value, dict):
+        cast(dict[object, object], value)[api_key or key] = item
     else:
         setattr(value, key, item)
 
 
-def _time(value: Any) -> datetime | None:
+def _time(value: object) -> datetime | None:
     if value is None:
         return None
     if isinstance(value, datetime):
@@ -37,7 +47,8 @@ def _time(value: Any) -> datetime | None:
 
 
 def _status(error: BaseException) -> int | None:
-    return getattr(error, "status", None)
+    value = cast(object, getattr(error, "status", None))
+    return value if type(value) is int else None
 
 
 class KubernetesLeaseLock:
@@ -45,7 +56,7 @@ class KubernetesLeaseLock:
 
     def __init__(
         self,
-        api: Any,
+        api: object,
         namespace: str,
         *,
         name: str = "ace-harbor-oauth-refresh",
@@ -54,7 +65,7 @@ class KubernetesLeaseLock:
         heartbeat_seconds: float = 15,
         acquire_timeout_seconds: float = 600,
         now: Callable[[], datetime] | None = None,
-        sleep: Callable[[float], Any] = asyncio.sleep,
+        sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         if not namespace or not name or lease_seconds < 10:
             raise ValueError("Kubernetes OAuth Lease identity or duration is invalid")
@@ -62,21 +73,23 @@ class KubernetesLeaseLock:
             raise ValueError("Kubernetes OAuth Lease heartbeat is outside its safe bound")
         if acquire_timeout_seconds <= 0:
             raise ValueError("Kubernetes OAuth Lease wait deadline must be positive")
-        self.api = api
-        self.namespace = namespace
-        self.name = name
-        self.identity = identity or str(uuid.uuid4())
-        self.lease_seconds = lease_seconds
-        self.heartbeat_seconds = heartbeat_seconds
-        self.acquire_timeout_seconds = acquire_timeout_seconds
-        self.now = now or (lambda: datetime.now(timezone.utc))
-        self.sleep = sleep
-        self.lost = asyncio.Event()
-        self._held = False
-        self._heartbeat_task: asyncio.Task | None = None
+        if not isinstance(api, LeaseApi):
+            raise TypeError("Kubernetes Lease API does not provide required operations")
+        self.api: LeaseApi = api
+        self.namespace: str = namespace
+        self.name: str = name
+        self.identity: str = identity or str(uuid.uuid4())
+        self.lease_seconds: int = lease_seconds
+        self.heartbeat_seconds: float = heartbeat_seconds
+        self.acquire_timeout_seconds: float = acquire_timeout_seconds
+        self.now: Callable[[], datetime] = now or (lambda: datetime.now(timezone.utc))
+        self.sleep: Callable[[float], Awaitable[None]] = sleep
+        self.lost: asyncio.Event = asyncio.Event()
+        self._held: bool = False
+        self._heartbeat_task: asyncio.Task[None] | None = None
 
     @staticmethod
-    def _new_lease(name: str, namespace: str, identity: str, now: datetime, duration: int) -> dict[str, Any]:
+    def _new_lease(name: str, namespace: str, identity: str, now: datetime, duration: int) -> dict[str, object]:
         return {
             "apiVersion": "coordination.k8s.io/v1",
             "kind": "Lease",
@@ -90,21 +103,24 @@ class KubernetesLeaseLock:
             },
         }
 
-    def _expired(self, lease: Any, now: datetime) -> bool:
+    def _expired(self, lease: object, now: datetime) -> bool:
         spec = _get(lease, "spec", default={})
         duration = _get(spec, "lease_duration_seconds", "leaseDurationSeconds")
         renewed = _time(_get(spec, "renew_time", "renewTime"))
         acquired = _time(_get(spec, "acquire_time", "acquireTime"))
-        if type(duration) is not int or duration < 1:
-            return True
         timestamp = renewed or acquired
-        return timestamp is None or timestamp + timedelta(seconds=duration) <= now
+        if type(duration) is not int or duration < 1 or timestamp is None:
+            raise ValueError("Invalid active Kubernetes Lease expiry")
+        return timestamp + timedelta(seconds=duration) <= now
 
-    def _take_over(self, lease: Any, now: datetime) -> Any:
+    def _take_over(self, lease: object, now: datetime) -> object:
         updated = deepcopy(lease)
-        metadata = _get(updated, "metadata")
         spec = _get(updated, "spec")
-        transitions = _get(spec, "lease_transitions", "leaseTransitions", 0) or 0
+        transitions = _get(spec, "lease_transitions", "leaseTransitions", 0)
+        if transitions is None:
+            transitions = 0
+        if type(transitions) is not int or transitions < 0:
+            raise ValueError("Kubernetes Lease contains invalid transitions")
         _set(spec, "holder_identity", self.identity, "holderIdentity")
         _set(spec, "lease_duration_seconds", self.lease_seconds, "leaseDurationSeconds")
         _set(spec, "acquire_time", now, "acquireTime")
@@ -134,6 +150,8 @@ class KubernetesLeaseLock:
             else:
                 spec = _get(current, "spec", default={})
                 holder = _get(spec, "holder_identity", "holderIdentity")
+                if holder is not None and not isinstance(holder, str):
+                    raise ValueError("Invalid Kubernetes Lease holder")
                 if holder == self.identity:
                     self._held = True
                     return
@@ -217,15 +235,17 @@ class KubernetesLeaseLock:
         """Close the per-session Kubernetes client after the Lease is released."""
         if self._held:
             raise RuntimeError("Cannot close a held Harbor OAuth Lease client")
-        api_client = getattr(self.api, "api_client", None)
-        close = getattr(api_client, "close", None)
+        api_client = _get(self.api, "api_client")
+        close = _get(api_client, "close")
         if close is not None:
-            await asyncio.to_thread(close)
+            if not callable(close):
+                raise TypeError("Kubernetes Lease client close is not callable")
+            await asyncio.to_thread(cast(Callable[[], object], close))
 
     async def __aenter__(self) -> "KubernetesLeaseLock":
         await self.acquire()
         await self.start_heartbeat()
         return self
 
-    async def __aexit__(self, _exc_type, _exc, _traceback) -> None:
+    async def __aexit__(self, _exc_type: type[BaseException] | None, _exc: BaseException | None, _traceback: TracebackType | None) -> None:
         await self.release()

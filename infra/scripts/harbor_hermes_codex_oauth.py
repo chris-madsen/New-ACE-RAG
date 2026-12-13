@@ -28,7 +28,7 @@ import textwrap
 import uuid
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Literal, override
+from typing import Any, Literal, cast, override
 from urllib.parse import urlsplit
 
 import yaml
@@ -693,7 +693,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         namespace = env.get("ACE_HARBOR_TRUSTED_NAMESPACE", "")
         runner_uid = env.get("POD_UID", "")
         lock = KubernetesLeaseLock(
-            lease_api, namespace,
+            cast(object, lease_api), namespace,
             identity=(runner_uid + ":" + task_uid) if runner_uid else None,
         )
         return OpenBaoOAuthStoreSession(client, lock, Path("/run/ace/hermes/auth.json"))
