@@ -1,0 +1,30 @@
+{
+  "name": "new-ace-engineering",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.22.2 <25"
+  },
+  "packageManager": "pnpm@11.29.0",
+  "scripts": {
+    "check": "node node_modules/typescript-native/bin/tsc -p tsconfig.json --noEmit",
+    "lint": "eslint \"src/**/*.ts\" \"infra/worktrees/tests/**/*.ts\" --no-error-on-unmatched-pattern --max-warnings=0",
+    "analyze:dependencies": "knip --no-progress --reporter compact --no-exit-code"
+  },
+  "devDependencies": {
+    "@stylistic/eslint-plugin": "6.0.1",
+    "@typescript-eslint/eslint-plugin": "8.74.0",
+    "@typescript-eslint/parser": "8.74.0",
+    "eslint": "10.16.0",
+    "eslint-import-resolver-typescript": "4.4.6",
+    "eslint-plugin-import-x": "4.19.0",
+    "knip": "6.51.1",
+    "typescript-native": "npm:typescript@7.0.2",
+    "@types/node": "24.19.5",
+    "typescript": "6.0.3"
+  },
+  "overrides": {
+    "minimatch": "11.0.12"
+  }
+}

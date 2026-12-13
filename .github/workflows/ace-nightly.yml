@@ -1,0 +1,28 @@
+name: ACE nightly deterministic and targeted mutation
+on:
+  schedule:
+    - cron: "31 2 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+      - name: Deterministic suite
+        run: sh infra/ci/verify.sh
+      - name: Kill actual release and OCI retention mutants
+        run: node infra/ci/nightly-targeted-mutation.mjs
+      - name: Native TypeScript and dependency audit
+        run: |
+          npm ci --ignore-scripts --strict-peer-deps
+          npm run check
+          npm run lint
+          npm run analyze:dependencies

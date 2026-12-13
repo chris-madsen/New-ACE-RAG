@@ -1,0 +1,22 @@
+name: Reviewable PR and documentation policy
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  reviewable-pr:
+    # Editing a merged PR changes metadata, not a reviewable source tree.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.state == 'open' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require an ordinary reviewable pull request
+        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
+        run: |
+          echo "::error::Pull requests must be published in the regular ready-for-review state."
+          exit 1

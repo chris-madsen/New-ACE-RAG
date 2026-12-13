@@ -1,0 +1,29 @@
+name: pnpm worktree qualification
+on:
+  schedule:
+    - cron: "13 0 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Bootstrap pinned multi-user Nix
+        run: bash infra/scripts/bootstrap-local-nix.sh
+      - name: Qualify project and shared global virtual stores
+        run: |
+          export PATH="/nix/var/nix/profiles/default/bin:$PATH"
+          nix --extra-experimental-features 'nix-command flakes' develop ./infra/nix --no-write-lock-file --command bash -ec 'bash infra/pnpm/qualify-pnpm-worktrees.sh "$RUNNER_TEMP/pnpm-qualification/project" project; bash infra/pnpm/qualify-pnpm-worktrees.sh "$RUNNER_TEMP/pnpm-qualification/global" global "$RUNNER_TEMP/pnpm-qualification/project/pnpm-lock.yaml"'
+      - name: Retain native qualification evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: pnpm-worktree-qualification
+          path: ${{ runner.temp }}/pnpm-qualification
+          if-no-files-found: warn
+          retention-days: 7

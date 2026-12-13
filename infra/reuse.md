@@ -86,3 +86,27 @@ declares node24. The attestation composite v4.2.2 commit
 pins used node20. All other directly referenced JavaScript Actions were
 verified as node24 before this change. Existing release v0.1.1 stays immutable;
 this infrastructure change belongs to the next release.
+
+### Shared engineering reuse follow-up
+
+Restored the original pinned Betterleaks, Zizmor, Actionlint installers,
+security and Lychee workflows with fixtures, CodeQL SARIF gate and tests,
+OSV reports, native TypeScript 7 compiler identity plus retained TS 6 API,
+strict type checking, ESLint, Knip, nightly deterministic and targeted
+mutation checks, pnpm worktree qualification and Riftri upstream control.
+Adapted package manifests/locks to the engineering-only dependency graph;
+no old application runtime dependencies. The previous npm/pnpm discrepancy
+was one newly released minimatch version: pin both to 11.0.12 without disabling
+pnpm release-age policy. GHCR retention reuses the planner and graph tests,
+protects every recorded remote release, and inventories only (no deletion).
+
+GitOps promotion/rollback preparation verifies exact tagged configuration
+bytes, consumes the pinned chart and image references and renders candidate
+inputs. It does not update active/stable state or apply live jobs; shared
+platform admission, real Harbor E2E and a stable version are required before
+actual promotion or rollback. The ACE CI/CD App identity is still an external
+setup prerequisite: install the existing App for New-ACE-RAG and configure
+ACE_CICD_APP_ID / ACE_CICD_APP_PRIVATE_KEY through the authorized repository
+settings. Never copy key bytes into Git. The release ledger workflow now
+reports missing configuration explicitly instead of trying an unauthorized
+workflow token. First release 0.1.1 remains immutable.
