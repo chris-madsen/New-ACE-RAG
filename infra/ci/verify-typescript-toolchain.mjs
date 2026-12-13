@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import ts from 'typescript';
+const manifest=JSON.parse(readFileSync('package.json','utf8'));
+const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
+const compiler=lock.packages['node_modules/typescript-native'];
+assert.equal(compiler.name,'typescript');
+assert.equal(manifest.devDependencies['typescript-native'],'npm:typescript@'+compiler.version);
+assert.match(compiler.version,/^7\.\d+\.\d+$/);
+assert.equal(execFileSync(process.execPath,['node_modules/typescript-native/bin/tsc','--version'],{encoding:'utf8'}).trim(),'Version '+compiler.version);
+assert.equal(ts.version,lock.packages['node_modules/typescript'].version);
+assert.equal(typeof ts.createSourceFile,'function');
+assert.equal(typeof ts.SyntaxKind.AnyKeyword,'number');
+console.log('Native compiler and JavaScript compiler API identities verified');

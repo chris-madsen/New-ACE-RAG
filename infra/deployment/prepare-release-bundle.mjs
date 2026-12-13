@@ -2,7 +2,7 @@
 // Adapt the old ACE configuration snapshot and immutable version-bundle layout.
 // This is publication, not promotion: no active/stable deployment is claimed.
 import { createHash } from 'node:crypto';
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { resolve, basename } from 'node:path';
 import {
@@ -67,7 +67,6 @@ if (process.argv[1] && resolve(process.argv[1])===resolve('infra/deployment/prep
   const locks=['hermes.uv.lock','harbor.uv.lock'].map(name=>resolve(output,name));
   const {bundle,publishedState}=createPublicationBundle(request,publications,locks,source,output);
   const out=resolve(output,request.version+'.json');
-  if (existsSync(out)) throw Error('Immutable bundle already exists');
   writeFileSync(out,JSON.stringify(bundle,null,2)+'\n',{flag:'wx'});
   writeFileSync(resolve(output,'state.json'),JSON.stringify(publishedState,null,2)+'\n',{flag:'wx'});
   const runner=bundle.images.find(p=>p.name==='harbor-runner').reference.split('@')[1];

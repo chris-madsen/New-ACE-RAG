@@ -1,0 +1,3 @@
+name: New ACE CodeQL scope
+paths: ["src/**", "infra/**", "scripts/**", "integrations/**"]
+paths-ignore: ["**/tests/**", "**/*.test.mjs", "**/*.test.ts", "**/patches/**"]

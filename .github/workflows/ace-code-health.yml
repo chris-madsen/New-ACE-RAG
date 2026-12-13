@@ -1,0 +1,55 @@
+name: ACE code health
+on:
+  pull_request:
+    paths: ["infra/**", "integrations/**", "scripts/**", "src/**", ".github/workflows/ace-code-health.yml"]
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 1"
+permissions:
+  contents: read
+jobs:
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, python]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Initialize pinned CodeQL
+        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5, 2026-11-24
+        with:
+          languages: ${{ matrix.language }}
+          queries: security-extended
+          config-file: ./.github/codeql/codeql-config.yml
+
+      - name: Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
+      - name: Verify CodeQL SARIF gate fixtures
+        run: node --test infra/ci/codeql-sarif-gate.test.mjs
+
+      - name: Analyze source
+        id: analyze
+        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5, 2026-11-24
+        with:
+          category: "/language:${{ matrix.language }}"
+          output: ${{ runner.temp }}/codeql-results
+
+      - name: Block extraction errors and high/critical CodeQL findings
+        env:
+          CODEQL_SARIF_DIR: ${{ runner.temp }}/codeql-results
+        run: node infra/ci/check-codeql-sarif.mjs --dir "$CODEQL_SARIF_DIR"

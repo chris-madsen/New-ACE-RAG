@@ -11,7 +11,7 @@
   in assert pkgs.nodejs_24.version == nodeVersion; {
     packages.${system} = { ace-pnpm = pnpm; ace-riftri = riftri; ace-riftri-upstream = import ./riftri.nix { inherit pkgs; }; };
     devShells.${system}.default = pkgs.mkShell {
-      packages = with pkgs; [ python314 uv nodejs_24 git curl jq kubernetes-helm kubectl buildkit runc skopeo ] ++ [ pnpm riftri ];
+      packages = with pkgs; [ python314 uv nodejs_24 git curl jq kubernetes-helm kubectl buildkit runc skopeo osv-scanner yq-go ] ++ [ pnpm riftri ];
       LD_LIBRARY_PATH = "${pkgs.stdenv.cc.cc.lib}/lib";
       OPENSPEC_TELEMETRY = "0";
       OPENSPEC_NO_UPDATE_CHECK = "1";

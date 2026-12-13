@@ -29,3 +29,21 @@ updates:
     open-pull-requests-limit: 3
     # JSON-pinned build arguments and native upstream commits need explicit
     # coordinated updates; Dependabot alone does not maintain those pins.
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    groups:
+      lint-toolchain:
+        patterns: ["eslint*", "@typescript-eslint/*", "@stylistic/*"]
+      typescript-toolchain:
+        patterns: ["typescript", "typescript-native", "@types/node"]
+    ignore:
+      - dependency-name: "@types/node"
+        versions: [">=25.0.0"]
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "typescript-native"
+        update-types: ["version-update:semver-major"]

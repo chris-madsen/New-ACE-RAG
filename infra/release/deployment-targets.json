@@ -41,7 +41,15 @@
           "infra/deployment/platform-runtime.json",
           "infra/deployment/deployment-release.mjs",
           "infra/deployment/prepare-release-bundle.mjs",
-          ".node-version"
+          ".node-version",
+          "package.json",
+          "package-lock.json",
+          "pnpm-lock.yaml",
+          "tsconfig.json",
+          "tsconfig.eslint.json",
+          "eslint.config.mjs",
+          "knip.jsonc",
+          "infra/deployment/prepare-deployment-candidate.mjs"
         ]
       }
     }

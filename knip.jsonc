@@ -1,0 +1,33 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
+  "entry": [
+    "infra/ci/*.mjs",
+    "infra/deployment/*.mjs",
+    "infra/release/*.mjs",
+    "infra/pnpm/*.mjs",
+    "infra/worktrees/*.mjs",
+    "infra/worktrees/tests/*.ts",
+    "scripts/*.mjs",
+    "src/**/*.ts",
+    "infra/pnpm/tests/*.mjs"
+  ],
+  "project": [
+    "infra/**/*.mjs",
+    "infra/**/*.ts",
+    "scripts/**/*.mjs",
+    "src/**/*.ts"
+  ],
+  "ignoreBinaries": [
+    "gh",
+    "kubectl",
+    "skopeo",
+    "docker",
+    "git",
+    "harbor",
+    "riftri",
+    "pnpm"
+  ],
+  "ignoreDependencies": [
+    "typescript-native"
+  ]
+}

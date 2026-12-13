@@ -1,0 +1,27 @@
+name: ACE native TypeScript compiler identity
+on:
+  pull_request:
+    paths: ["package.json", "package-lock.json", "pnpm-lock.yaml", "tsconfig*.json", "eslint.config.mjs", "knip.jsonc", "src/**", "infra/worktrees/tests/**", ".github/workflows/ace-typescript-compatibility.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compiler-identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Install exact locked toolchain
+        run: npm ci --ignore-scripts --strict-peer-deps
+      - name: Native compiler, strict types, lint and dependency report
+        run: |
+          node infra/ci/verify-typescript-toolchain.mjs
+          npm run check
+          npm run lint
+          npm run analyze:dependencies

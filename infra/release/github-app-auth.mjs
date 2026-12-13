@@ -1,5 +1,5 @@
 import { createPrivateKey, sign } from 'node:crypto';
-import { lstatSync, readFileSync } from 'node:fs';
+import { constants, openSync, fstatSync, closeSync, readFileSync } from 'node:fs';
 
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
 const fixedApiError = (response) => new Error(`GitHub App installation API request failed with status ${response.status}`);
@@ -24,20 +24,23 @@ export const createGitHubAppJwt = ({ appId, privateKey, nowSeconds = Math.floor(
 
 export const readGitHubAppPrivateKey = (filePath) => {
   if (typeof filePath !== 'string' || filePath.length === 0) throw new TypeError('GitHub App key path is required');
-  let stat;
+  let fd;
   let key;
   try {
-    stat = lstatSync(filePath);
-    if (!stat.isFile() || stat.isSymbolicLink()) throw new Error('not a regular key file');
+    fd = openSync(filePath, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) throw new Error('not a regular key file');
     if (typeof process.getuid === 'function' && stat.uid !== process.getuid()) throw new Error('wrong owner');
     if (process.platform !== 'win32' && (stat.mode & 0o777) !== 0o600) throw new Error('wrong mode');
-    key = createPrivateKey(readFileSync(filePath));
+    key = createPrivateKey(readFileSync(fd));
     if (key.type !== 'private' || key.asymmetricKeyType !== 'rsa') throw new Error('wrong key type');
   } catch (error) {
     if (error instanceof TypeError && error.message === 'GitHub App key path is required') throw error;
     if (error instanceof Error && error.message === 'wrong mode') throw new Error('GitHub App private-key file must have mode 0600');
     if (error instanceof Error && error.message === 'wrong owner') throw new Error('GitHub App private-key file must be owned by the operator');
     throw new Error('GitHub App private-key file is not a valid owner-private RSA key');
+  } finally {
+    if (fd !== undefined) closeSync(fd);
   }
   return key;
 };

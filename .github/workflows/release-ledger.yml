@@ -1,6 +1,6 @@
 name: Reconcile published ACE release ledger
 on:
-  workflow_run:
+  workflow_run: # zizmor: ignore[dangerous-triggers] Only successful same-repository main runs; verify exact tag, reconstruct bundle from trusted source, no downloaded code execution.
     workflows: ["New ACE OCI publication"]
     types: [completed]
     branches: [main]
@@ -78,7 +78,8 @@ jobs:
           if [[ -n "$APP_ID" && -n "$APP_KEY" ]]; then
             echo ready=true >> "$GITHUB_OUTPUT"
           else
-            echo ready=false >> "$GITHUB_OUTPUT"
+            echo "::error::Configure the existing ACE CI/CD App for New-ACE-RAG (ACE_CICD_APP_ID and ACE_CICD_APP_PRIVATE_KEY)."
+            exit 1
           fi
       - name: Create repository-scoped GitHub App token
         id: app-token
@@ -93,7 +94,7 @@ jobs:
       - name: Open ordinary release ledger PR
         if: steps.ledger.outputs.changed == 'true'
         env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
           VERSION: ${{ steps.ledger.outputs.version }}
         run: |
           set -euo pipefail

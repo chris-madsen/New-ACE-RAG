@@ -164,6 +164,34 @@
     {
       "path": ".node-version",
       "impact": "infrastructure"
+    },
+    {
+      "path": "package.json",
+      "impact": "infrastructure"
+    },
+    {
+      "path": "package-lock.json",
+      "impact": "infrastructure"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "impact": "infrastructure"
+    },
+    {
+      "path": "tsconfig.json",
+      "impact": "infrastructure"
+    },
+    {
+      "path": "tsconfig.eslint.json",
+      "impact": "infrastructure"
+    },
+    {
+      "path": "eslint.config.mjs",
+      "impact": "infrastructure"
+    },
+    {
+      "path": "knip.jsonc",
+      "impact": "infrastructure"
     }
   ]
 }

@@ -3,3 +3,6 @@ nodeLinker: isolated
 virtualStoreType: global
 packageImportMethod: auto
 verifyStoreIntegrity: true
+# Match npm lock while retaining pnpm release-age policy.
+overrides:
+  minimatch: 11.0.12

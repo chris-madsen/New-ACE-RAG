@@ -28,7 +28,7 @@ const createRepository = async (): Promise<{ root: string; origin: string }> => 
   const checkout = join(root, 'checkout');
   execFileSync('git', ['init', '--bare', origin], { encoding: 'utf8' });
   execFileSync('git', ['init', '-b', 'main', checkout], { encoding: 'utf8' });
-  for (const [key, value] of [['user.name', 'Lifecycle Test'], ['user.email', 'lifecycle@example.test']]) {
+  for (const [key, value] of [['user.name', 'Lifecycle Test'], ['user.email', 'lifecycle@example.test']] as const) {
     git(checkout, ['config', key, value]);
   }
   await writeFile(join(checkout, 'README.md'), 'fixture\n');
@@ -223,7 +223,7 @@ test('cleanup removes a clean merged worktree with a tracked submodule', async (
   const worktree = join(fixture.root, 'submodule-task');
   const branch = 'codex/submodule-task';
   execFileSync('git', ['init', '-b', 'main', submodule], { encoding: 'utf8' });
-  for (const [key, value] of [['user.name', 'Lifecycle Test'], ['user.email', 'lifecycle@example.test']]) {
+  for (const [key, value] of [['user.name', 'Lifecycle Test'], ['user.email', 'lifecycle@example.test']] as const) {
     git(submodule, ['config', key, value]);
   }
   await writeFile(join(submodule, 'README.md'), 'pinned submodule\n');

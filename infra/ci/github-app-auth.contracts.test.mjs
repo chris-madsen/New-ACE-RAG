@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, symlinkSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -77,6 +77,9 @@ test('local App private-key reader accepts only an owner-private regular key fil
   chmodSync(keyPath, 0o600);
   assert.equal(readGitHubAppPrivateKey(keyPath).asymmetricKeyType, 'rsa');
   if (process.platform !== 'win32') {
+    const linkPath = join(directory, 'release-app-link.pem');
+    symlinkSync(keyPath, linkPath);
+    assert.throws(() => readGitHubAppPrivateKey(linkPath), /valid owner-private RSA key/u);
     chmodSync(keyPath, 0o644);
     assert.throws(() => readGitHubAppPrivateKey(keyPath), /mode 0600/u);
   }
