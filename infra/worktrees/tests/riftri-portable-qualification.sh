@@ -62,7 +62,7 @@ fi
 base="$(cd "${1:?pass a disposable filesystem directory}" && pwd -P)"
 backend="${2:?expected backend: apfs-clone, reflink, overlay-fs}"
 upstream="$(cd "${3:?pinned Hermes source checkout}" && pwd -P)"
-ace="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+ace="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
 root="$(mktemp -d "$base/ace-riftri.XXXXXXXX")"
 trap 'printf "Qualification directory: %s\n" "$root"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_NOSYSTEM=1
@@ -83,20 +83,20 @@ riftri exec -- bash "$ace/infra/worktrees/tests/riftri-portable-qualification.sh
 
 # Explicit allocation plus ownership-driven cleanup works across process scopes.
 export ACE_WORKTREE_LIFECYCLE_PR_JSON='[]'
-task="$(ACE_TASK_WORKTREE_BACKEND=riftri node "$ace/scripts/git-worktree-lifecycle.mjs" start --task-id riftri-fixture --path "$root/task" --json)"
+task="$(ACE_TASK_WORKTREE_BACKEND=riftri node "$ace/infra/worktrees/git-worktree-lifecycle.mjs" start --task-id riftri-fixture --path "$root/task" --json)"
 jq -e --arg path "$root/task" '.record.worktreePath == $path and (.record.riftriStateDirectory | type == "string")' <<<"$task"
 riftri worktree list --json | jq -e --arg b "$backend" --arg path "$root/task" '.worktrees | any(.backend == $b and .path == $path)'
 head="$(git -C "$root/task" rev-parse HEAD)"
 ACE_WORKTREE_LIFECYCLE_PR_JSON="$(jq -cn --arg head "$head" '[{number:1,headRefName:"codex/riftri-fixture",baseRefName:"main",state:"MERGED",headRefOid:$head}]')"
 export ACE_WORKTREE_LIFECYCLE_PR_JSON
 printf 'private\n' > "$root/task/source.txt"
-if node "$ace/scripts/git-worktree-lifecycle.mjs" cleanup --task-id riftri-fixture --json; then
+if node "$ace/infra/worktrees/git-worktree-lifecycle.mjs" cleanup --task-id riftri-fixture --json; then
   echo 'dirty task cleanup unexpectedly succeeded' >&2
   exit 1
 fi
 test "$(cat "$root/task/source.txt")" = private
 git -C "$root/task" restore source.txt
-node "$ace/scripts/git-worktree-lifecycle.mjs" cleanup --task-id riftri-fixture --json | jq -e '.deletedLocalBranch == true and .remoteBranchTouched == false'
+node "$ace/infra/worktrees/git-worktree-lifecycle.mjs" cleanup --task-id riftri-fixture --json | jq -e '.deletedLocalBranch == true and .remoteBranchTouched == false'
 test ! -e "$root/task"
 riftri worktree list --json | jq -e '(.worktrees | length) == 0 and (.diagnostic_issues | length) == 0'
 
@@ -112,8 +112,8 @@ printf '#!/bin/sh\ntouch "$ACE_RIFTRI_SENTINEL_ROOT/hook-executed"\n' > .git/hoo
 chmod +x .git/hooks/post-checkout
 git config filter.ace-probe.smudge 'touch "$ACE_RIFTRI_SENTINEL_ROOT/filter-executed"; cat'
 git config filter.ace-probe.required true
-python3 "$ace/test/riftri-hermes-hardening-probe.py" "$upstream" "$root/source" native
-riftri exec -- python3 "$ace/test/riftri-hermes-hardening-probe.py" "$upstream" "$root/source" shim
+python3 "$ace/infra/worktrees/tests/riftri-hermes-hardening-probe.py" "$upstream" "$root/source" native
+riftri exec -- python3 "$ace/infra/worktrees/tests/riftri-hermes-hardening-probe.py" "$upstream" "$root/source" shim
 test "$(git worktree list --porcelain | grep -c '^worktree ')" = 1
 riftri worktree list --json | jq -e '(.worktrees | length) == 0 and (.diagnostic_issues | length) == 0'
 riftri gc --apply --yes --json
