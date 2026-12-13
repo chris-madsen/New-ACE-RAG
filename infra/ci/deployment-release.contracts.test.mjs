@@ -69,6 +69,13 @@ test('release state advances stable only on E2E pass and never reuses a failed c
   const rolledBack = rollbackStateToStable(failed, '0.23.44');
   assert.equal(rolledBack.activeVersion, '0.23.43');
   assert.equal(rolledBack.highestAssignedVersion, '0.23.44');
+  // Relabeling the same rejected source as a new version cannot erase its
+  // E2E failure. Only an actually changed source can clear that rejection.
+  assert.throws(
+    () => allocateDeploymentVersion(rolledBack, 'business-logic', undefined, { 'harbor-runner': sha('c') }),
+    /rejected by an earlier E2E run/u,
+  );
+  assert.deepEqual(rolledBack.rejectedSources, { 'harbor-runner': sha('c') });
   const fixed = allocateDeploymentVersion(rolledBack, 'business-logic', undefined, { 'harbor-runner': sha('d') });
   assert.equal(fixed.version, '0.23.45');
   assert.deepEqual(fixed.state.rejectedSources, {});
