@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import final
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -15,32 +16,34 @@ from integrations.hermes.harbor_task_terminal.transport import (
     HarborTaskExecBroker,
     request_once,
     validate_request,
+    validate_response,
 )
 
 
+@final
 class HarborTaskTerminalTransportTests(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
+    async def asyncSetUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.socket = Path(self.temp.name) / "task.sock"
-        self.calls = []
+        self.calls: list[tuple[str, str, float, bytes | None]] = []
 
-        async def execute(command, cwd, timeout_sec, stdin_data):
+        async def execute(command: str, cwd: str, timeout_sec: float, stdin_data: bytes | None) -> object:
             self.calls.append((command, cwd, timeout_sec, stdin_data))
             return {"stdout": "remote output\n", "stderr": "", "return_code": 0}
 
         self.broker = HarborTaskExecBroker(self.socket, execute)
         await self.broker.start()
 
-    async def asyncTearDown(self):
+    async def asyncTearDown(self) -> None:
         await self.broker.close()
         self.temp.cleanup()
 
-    async def test_dispatch_program_passes_argv_and_stdin_through_bound_broker(self):
+    async def test_dispatch_program_passes_argv_and_stdin_through_bound_broker(self) -> None:
         import subprocess
         program = str(Path(__file__).resolve().parents[1] / "integrations/hermes/harbor_task_terminal/transport.py")
         env = {**os.environ, "ACE_HARBOR_TASK_SOCKET": str(self.socket),
                "ACE_HARBOR_TASK_WORKSPACE_ROOT": "/workspace"}
-        async def run(*args, payload=b""):
+        async def run(*args: str, payload: bytes = b"") -> subprocess.CompletedProcess[bytes]:
             return await asyncio.to_thread(subprocess.run, [sys.executable, program, *args],
                                            input=payload, capture_output=True, env=env, check=False)
         sandbox = "hermes-" + "a" * 16
@@ -51,7 +54,7 @@ class HarborTaskTerminalTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await run("delete", sandbox)).returncode, 0)
         self.assertEqual(len(self.calls), 1, "Dispatch must not delete Harbor's pod")
 
-    async def test_v1_request_executes_only_through_bound_harbor_environment(self):
+    async def test_v1_request_executes_only_through_bound_harbor_environment(self) -> None:
         response = await asyncio.to_thread(request_once, self.socket, {
             "version": 1, "command": "pwd", "cwd": "/workspace",
             "timeoutSec": 20, "stdinData": None,
@@ -60,7 +63,7 @@ class HarborTaskTerminalTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.calls, [("pwd", "/workspace", 20, None)])
         self.assertEqual(self.socket.stat().st_mode & 0o777, 0o600)
 
-    async def test_rejects_environment_injection_and_path_escape(self):
+    async def test_rejects_environment_injection_and_path_escape(self) -> None:
         for extra in [
             {"env": {"HERMES_AUTH_JSON_PATH": "/tmp/auth.json"}},
             {"cwd": "/workspace/../tmp"},
@@ -70,13 +73,13 @@ class HarborTaskTerminalTransportTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.to_thread(request_once, self.socket, request, 5)
         self.assertEqual(self.calls, [])
 
-    async def test_rejects_oversized_request_without_dispatch(self):
+    async def test_rejects_oversized_request_without_dispatch(self) -> None:
         request = {"version": 1, "command": "x" * (2 * 1024 * 1024), "cwd": "/workspace", "timeoutSec": 20, "stdinData": None}
         with self.assertRaises((ValueError, RuntimeError)):
             await asyncio.to_thread(request_once, self.socket, request, 5)
         self.assertEqual(self.calls, [])
 
-    async def test_client_rejects_an_unavailable_socket_without_local_fallback(self):
+    async def test_client_rejects_an_unavailable_socket_without_local_fallback(self) -> None:
         missing = Path(self.temp.name) / "missing.sock"
         with self.assertRaises((FileNotFoundError, ConnectionError, OSError)):
             await asyncio.to_thread(request_once, missing, {
@@ -86,11 +89,11 @@ class HarborTaskTerminalTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.calls, [])
 
 
-    async def test_timeout_cancels_the_bound_harbor_exec(self):
+    async def test_timeout_cancels_the_bound_harbor_exec(self) -> None:
         started = asyncio.Event()
         cancelled = asyncio.Event()
 
-        async def execute(command, cwd, timeout_sec, stdin_data):
+        async def execute(command: str, cwd: str, timeout_sec: float, stdin_data: bytes | None) -> object:
             started.set()
             try:
                 await asyncio.Event().wait()
@@ -108,11 +111,11 @@ class HarborTaskTerminalTransportTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(cancelled.wait(), 1)
         self.assertEqual(response["returnCode"], 124)
 
-    async def test_broker_shutdown_cancels_active_request_without_returning_success(self):
+    async def test_broker_shutdown_cancels_active_request_without_returning_success(self) -> None:
         started = asyncio.Event()
         cancelled = asyncio.Event()
 
-        async def execute(command, cwd, timeout_sec, stdin_data):
+        async def execute(command: str, cwd: str, timeout_sec: float, stdin_data: bytes | None) -> object:
             started.set()
             try:
                 await asyncio.Event().wait()
@@ -135,10 +138,10 @@ class HarborTaskTerminalTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.broker.active_requests, 0)
         self.assertFalse(self.socket.exists())
 
-    async def test_output_is_capped_before_crossing_the_socket(self):
+    async def test_output_is_capped_before_crossing_the_socket(self) -> None:
         await self.broker.close()
 
-        async def execute(command, cwd, timeout_sec, stdin_data):
+        async def execute(command: str, cwd: str, timeout_sec: float, stdin_data: bytes | None) -> object:
             return {"stdout": "x" * (5 * 1024 * 1024), "stderr": "", "return_code": 0}
 
         self.broker = HarborTaskExecBroker(self.socket, execute)
@@ -149,10 +152,10 @@ class HarborTaskTerminalTransportTests(unittest.IsolatedAsyncioTestCase):
         }, 10)
         self.assertEqual(response, {"version": 1, "stdout": "", "stderr": "task output exceeds limit", "returnCode": 125})
 
-    async def test_json_escaping_cannot_exceed_the_client_frame_limit(self):
+    async def test_json_escaping_cannot_exceed_the_client_frame_limit(self) -> None:
         await self.broker.close()
 
-        async def execute(command, cwd, timeout_sec, stdin_data):
+        async def execute(command: str, cwd: str, timeout_sec: float, stdin_data: bytes | None) -> object:
             # Each raw field fits, but JSON escape expansion doubles newline bytes.
             return {"stdout": "\n" * (3 * 1024 * 1024), "stderr": "\n" * (3 * 1024 * 1024), "return_code": 0}
 
@@ -164,7 +167,7 @@ class HarborTaskTerminalTransportTests(unittest.IsolatedAsyncioTestCase):
         }, 12)
         self.assertEqual(response, {"version": 1, "stdout": "", "stderr": "task output exceeds limit", "returnCode": 125})
 
-    async def test_nul_bytes_are_rejected_before_task_dispatch(self):
+    async def test_nul_bytes_are_rejected_before_task_dispatch(self) -> None:
         for modification in ({"command": "echo\x00secret"}, {"cwd": "/workspace/path\x00private"}):
             request = {
                 "version": 1, "command": "pwd", "cwd": "/workspace",
@@ -174,7 +177,7 @@ class HarborTaskTerminalTransportTests(unittest.IsolatedAsyncioTestCase):
                 await asyncio.to_thread(request_once, self.socket, request, 2)
         self.assertEqual(self.calls, [])
 
-    async def test_bound_workspace_root_can_use_a_non_default_absolute_task_path(self):
+    async def test_bound_workspace_root_can_use_a_non_default_absolute_task_path(self) -> None:
         request = {
             "version": 1, "command": "pwd", "cwd": "/tmp/repo", "timeoutSec": 5,
             "stdinData": None,
@@ -183,6 +186,15 @@ class HarborTaskTerminalTransportTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((command, cwd), ("pwd", "/tmp/repo"))
         with self.assertRaises(ValueError):
             validate_request({**request, "cwd": "/tmp/repo/../secrets"}, "/tmp/repo")
+
+class HarborResponseValidationTests(unittest.TestCase):
+    def test_response_requires_integer_protocol_version_and_exit_code(self) -> None:
+        good = {"version": 1, "stdout": "", "stderr": "", "returnCode": 0}
+        self.assertEqual(validate_response(good), good)
+        for malformed in ({"version": True}, {"version": 1.0}, {"returnCode": False}):
+            with self.assertRaises(ValueError):
+                validate_response({**good, **malformed})
+
 
 class HarborRoundProfileTests(unittest.TestCase):
     def test_native_hooks_report_metadata_without_request_content(self) -> None:
