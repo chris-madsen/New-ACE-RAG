@@ -40,4 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           export PATH="/nix/var/nix/profiles/default/bin:$PATH"
-          nix --extra-experimental-features 'nix-command flakes' develop ./infra/nix --no-write-lock-file --command bash -ec 'osv-scanner scan source --lockfile "$RUNNER_TEMP/hermes-source/uv.lock" --lockfile "$RUNNER_TEMP/harbor-source/uv.lock" || { code=$?; test "$code" = 1; }'
+          nix --extra-experimental-features 'nix-command flakes' develop ./infra/nix --no-write-lock-file --command bash -s <<'NIX_COMMAND'
+          set -euo pipefail
+          osv-scanner scan source --lockfile "$RUNNER_TEMP/hermes-source/uv.lock" --lockfile "$RUNNER_TEMP/harbor-source/uv.lock" || { code=$?; test "$code" = 1; }
+          NIX_COMMAND

@@ -35,7 +35,10 @@ jobs:
       - name: Verify and render pinned OCI chart and task policy
         run: |
           export PATH="/nix/var/nix/profiles/default/bin:$PATH"
-          nix --extra-experimental-features 'nix-command flakes' develop ./infra/nix --no-write-lock-file --command bash -ec 'out="$RUNNER_TEMP/gitops-candidate"; chart=$(jq -er .chart "$out/plan.json"); helm template new-ace-harbor-runner "$chart" --namespace ace-harbor-trusted -f "$out/runner-values.yaml" > "$out/runner.rendered.yaml"; kubectl kustomize "$out/configuration/infra/k8s/harbor" > "$out/task-policy.rendered.yaml"'
+          nix --extra-experimental-features 'nix-command flakes' develop ./infra/nix --no-write-lock-file --command bash -s <<'NIX_COMMAND'
+          set -euo pipefail
+          out="$RUNNER_TEMP/gitops-candidate"; chart=$(jq -er .chart "$out/plan.json"); helm template new-ace-harbor-runner "$chart" --namespace ace-harbor-trusted -f "$out/runner-values.yaml" > "$out/runner.rendered.yaml"; kubectl kustomize "$out/configuration/infra/k8s/harbor" > "$out/task-policy.rendered.yaml"
+          NIX_COMMAND
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: exact-gitops-candidate
