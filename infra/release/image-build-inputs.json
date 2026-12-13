@@ -6,6 +6,7 @@
   "nonImageInputs": [
     ".github/",
     ".agents/",
+    ".gitattributes",
     ".gitignore",
     "AGENTS.md",
     "README.md",

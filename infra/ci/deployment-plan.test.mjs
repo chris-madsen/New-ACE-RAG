@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { selectImageTargets, selectPendingImages, validateImageDigests, updateDigestVariable } from '../release/deployment-plan.mjs';
 import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 test('legacy change selector: docs skip; codegraph inputs select; unknown paths fail', () => {
   assert.deepEqual(selectImageTargets(['docs/README.md', 'infra/nix/pnpm.nix']), []);
   assert.deepEqual(selectImageTargets(['infra/oci-images/Dockerfile.codegraph']), ['codegraph']);
@@ -14,4 +15,9 @@ test('unpromoted image not deployable; digest update and catch-up use legacy con
   assert.throws(() => updateDigestVariable(marker, 'CODEGRAPH_IMAGE_DIGEST', 'sha256:' + '0'.repeat(64)));
   const digest = 'sha256:' + 'a'.repeat(64);
   assert.deepEqual(validateImageDigests('local-k3s', updateDigestVariable(marker, 'CODEGRAPH_IMAGE_DIGEST', digest)), {codegraph:digest});
+});
+
+test('all tracked repository files have an explicit image impact classification', () => {
+  const paths = execFileSync('git', ['ls-files', '-z']).toString('utf8').split('\0').filter(Boolean);
+  assert.deepEqual(selectImageTargets(paths), ['codegraph']);
 });

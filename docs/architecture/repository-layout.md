@@ -27,7 +27,7 @@ New-ACE-RAG/
   scripts/                  bounded tooling only
   infra/
     nix/                    flake, lock, development/build toolchain
-    oci-images/                 Dockerfiles, artifact inputs
+    oci-images/             Dockerfiles, artifact inputs
     helm/                   chart pins and values
     k8s/                    task policy, GitOps manifests
     scripts/                infrastructure tooling

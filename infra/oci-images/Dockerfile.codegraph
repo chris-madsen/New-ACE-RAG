@@ -8,6 +8,7 @@ RUN python3 -c 'import json,urllib.request,hashlib,pathlib; p=json.load(open("/t
  && tar xzf /tmp/codegraph.tar.gz -C /opt/codegraph --strip-components=1 \
  && rm /tmp/codegraph.tar.gz /tmp/codegraph-release.json \
  && /opt/codegraph/bin/codegraph --version
+RUN install -d -o 10001 -g 10001 -m 0750 /work
 ENV PATH=/opt/codegraph/bin:$PATH CODEGRAPH_TELEMETRY=0 HOME=/work
 WORKDIR /work
 USER 10001:10001
