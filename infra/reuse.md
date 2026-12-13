@@ -147,3 +147,16 @@ infra/k8s/flux/local-k3s/release-qualification is intentionally job-based:
 exact release values plus platform-owned workspace bindings, local pinned
 Gin task image, distinct output claim per attempt. It does not modify the old
 ACE application deployment or claim production-wide stable status.
+
+The two-version controlled rollback drill succeeded: Flux applied New ACE
+0.2.1 qualification manifests at 171bc46, then reverted desired state via
+PR #30 to the exact 0.1.1 published digest at 162ff82. Both completed real
+Harbor Gin runs with integrity reward 1 and native CodeGraph Explore.
+The local-k3s ledger active/stable pointer now denotes the isolated qualified
+runtime target, not full product quality or token savings certification.
+Highest assigned version remains 0.2.1; neither successful version is marked
+failed. Failure-triggered unattended production rollback remains unqualified.
+GHCR inventory 49162662445 verified both releases and their manifest graphs,
+12 manifests, zero deletion candidates. The scheduled prune is restricted to
+verified untagged orphans. Existing App repository installation and key remain
+an external administrative prerequisite for automatic release-ledger PRs.
