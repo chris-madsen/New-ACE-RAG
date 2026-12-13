@@ -19,14 +19,6 @@
       "model_upgrade_enabled": false
     }
   },
-  "skills": {
-    "auto_load": [],
-    "project_discovery": false,
-    "trusted_project_dirs": [],
-    "external_dirs": [],
-    "create_dir": "",
-    "inline_shell": false
-  },
   "delegation": {
     "worktree_isolation": false
   }

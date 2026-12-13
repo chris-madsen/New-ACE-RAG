@@ -10,7 +10,8 @@
       "strategy": "flux-kustomize",
       "digestFile": "infra/release/candidate-digests.yaml",
       "imageDigestVariables": {
-        "codegraph": "CODEGRAPH_IMAGE_DIGEST"
+        "codegraph": "CODEGRAPH_IMAGE_DIGEST",
+        "harbor-runner": "HARBOR_RUNNER_IMAGE_DIGEST"
       },
       "releaseBundle": {
         "stateFile": "infra/release/state.json"
