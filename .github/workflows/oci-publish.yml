@@ -57,7 +57,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          sh infra/ci/verify.sh
+          bash infra/nix/sync-toolchain.sh --check
+          nix --extra-experimental-features 'nix-command flakes' develop ./infra/nix#ci --no-write-lock-file --command sh infra/ci/verify.sh
           bash infra/scripts/fetch-harbor-kubernetes-source.sh "$RUNNER_TEMP/harbor-source"
           bash infra/scripts/fetch-hermes-runtime-source.sh "$RUNNER_TEMP/hermes-source"
           mkdir "$RUNNER_TEMP/release-assets"
@@ -171,7 +172,7 @@ jobs:
           See the release bundle for exact benchmark evidence and limitations. No deployment promotion, stable pointer, automatic rollback or total token savings qualification is implied.
           Existing shared platform and OpenBao credential authority are external dependencies. No credentials included.
           NOTES
-          (cd "$assets"; sha256sum * > SHA256SUMS; sha256sum -c SHA256SUMS)
+          (cd "$assets"; sha256sum -- * > SHA256SUMS; sha256sum -c SHA256SUMS)
       - name: Retain release bundle and publication receipts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

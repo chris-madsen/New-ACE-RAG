@@ -5,17 +5,34 @@
   outputs = { nixpkgs, riftri-src, ... }: let
     system = "x86_64-linux";
     pkgs = import nixpkgs { inherit system; };
-    nodeVersion = builtins.replaceStrings ["\n" "\r"] ["" ""] (builtins.readFile ./node-version);
     pnpm = import ./pnpm.nix { inherit pkgs; };
     riftri = import ./riftri-source.nix { inherit pkgs riftri-src; };
-  in assert pkgs.nodejs_24.version == nodeVersion; {
-    packages.${system} = { ace-pnpm = pnpm; ace-riftri = riftri; ace-riftri-upstream = import ./riftri.nix { inherit pkgs; }; };
-    devShells.${system}.default = pkgs.mkShell {
-      packages = with pkgs; [ python314 uv nodejs_24 git curl jq kubernetes-helm kubectl buildkit runc skopeo osv-scanner yq-go ] ++ [ pnpm riftri ];
+    # Single locked package selection for the complete and lean CI shells.
+    ciTools = with pkgs; [ python314 uv nodejs_24 git kubectl ] ++ [ pnpm ];
+    ciShell = pkgs.mkShellNoCC {
+      packages = ciTools;
       LD_LIBRARY_PATH = "${pkgs.stdenv.cc.cc.lib}/lib";
-      OPENSPEC_TELEMETRY = "0";
-      OPENSPEC_NO_UPDATE_CHECK = "1";
-      CODEGRAPH_TELEMETRY = "0";
+    };
+  in {
+    packages.${system} = { ace-pnpm = pnpm; ace-riftri = riftri; ace-riftri-upstream = import ./riftri.nix { inherit pkgs; }; };
+    # A generated receipt lets fast hosted CI use the identical versions
+    # without fetching the Nix closure for every application-only PR.
+    lib.toolchainVersions = {
+      python = pkgs.python314.version;
+      node = pkgs.nodejs_24.version;
+      uv = pkgs.uv.version;
+      pnpm = pnpm.version;
+      nixpkgs = nixpkgs.rev;
+    };
+    devShells.${system} = {
+      ci = ciShell;
+      default = pkgs.mkShell {
+        packages = ciTools ++ (with pkgs; [ curl jq kubernetes-helm buildkit runc skopeo osv-scanner yq-go ]) ++ [ riftri ];
+        LD_LIBRARY_PATH = "${pkgs.stdenv.cc.cc.lib}/lib";
+        OPENSPEC_TELEMETRY = "0";
+        OPENSPEC_NO_UPDATE_CHECK = "1";
+        CODEGRAPH_TELEMETRY = "0";
+      };
     };
   };
 }

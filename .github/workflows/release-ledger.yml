@@ -58,7 +58,13 @@ jobs:
             echo changed=true >> "$GITHUB_OUTPUT"
             echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
           fi
-          sh infra/ci/verify.sh
+      - name: Verify staged ledger in locked Nix environment
+        run: |
+          set -euo pipefail
+          bash infra/scripts/bootstrap-local-nix.sh
+          export PATH="/nix/var/nix/profiles/default/bin:$PATH"
+          bash infra/nix/sync-toolchain.sh --check
+          nix --extra-experimental-features 'nix-command flakes' develop ./infra/nix#ci --no-write-lock-file --command sh infra/ci/verify.sh
       - name: Retain verified ledger bytes
         if: steps.ledger.outputs.changed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

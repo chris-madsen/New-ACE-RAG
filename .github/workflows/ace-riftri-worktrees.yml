@@ -37,7 +37,7 @@ jobs:
           node-version-file: .node-version
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: '3.14'
+          python-version-file: infra/nix/python-version
       - name: Install only the pinned Hermes probe dependency
         run: |
           python - <<'PY'
