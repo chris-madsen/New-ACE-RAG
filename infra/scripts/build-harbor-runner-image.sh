@@ -62,6 +62,7 @@ install -m 0444 "$root/infra/hermes/native-runtime.json" "$root/infra/hermes/har
 find "$context/ace" -name __pycache__ -type d -prune -exec rm -rf {} +
 for name in prune auxiliary_lineage usage; do
   sed 's/from infra.scripts.harbor_/from scripts.harbor_/g' "$root/infra/hermes/tests/test_native_$name.py" > "$context/harbor_native_${name}_test.py"
+  chmod 0444 "$context/harbor_native_${name}_test.py"
 done
 install -m 0444 "$root/infra/hermes/tests/runner_profile_smoke.py" "$context/runner_profile_smoke.py"
 python3 - "$context/ace" "$ace_commit" "$revision" "$hermes_revision" <<'PYMANIFEST'
