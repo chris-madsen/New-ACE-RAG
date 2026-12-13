@@ -47,13 +47,13 @@ Example: Architect/Max Intelligence prepares plan and ACs; Programmer/Turbo exec
 
 | Route | Stages | Example |
 | --- | --- | --- |
-| Full / T2 | R → S → A → OpenSpec → P → X → I → V | New capability or material architecture/security decision |
+| Full / T2 | R → S (PRDs + OpenSpec behavior) → A (design/ADRs) → P → X → I → V | New capability or material architecture/security decision |
 | Feature / T1 | R → P (focused S/A as needed) → I → V | Contained change under accepted contracts |
 | Hotfix | Focused P → I → V, escalate to T2 if warranted | Reproduced local regression |
 | Direct / T0 | Inspect → edit → verify | Docs or trivial non-material change |
 | Explicit stage/resume | Selected stage and verified prerequisites | Implement existing phase, resume architecture |
 
-The owner-approved foundation order is PRDs, architecture/model/ADRs, OpenSpec, TypeSpec only when a selected versioned wire contract warrants it, dependency DAG/phase briefs, implementation/verification. Use transferred SDLC skills on demand. A new task has one canonical plan. Independent reviewers must actually be independent. No automated approval, duplicate task ledger or production claim from structural checks.
+The owner-approved foundation order is PRDs, OpenSpec proposal and behavior specs, architecture/model/ADRs and design.md, TypeSpec only when a selected versioned wire contract warrants it, dependency DAG/phase briefs, implementation/verification. Use transferred SDLC skills on demand. A new task has one canonical plan. Independent reviewers must actually be independent. No automated approval, duplicate task ledger or production claim from structural checks.
 
 ### Benchmark workflow
 
@@ -65,4 +65,4 @@ Rewriting the existing ACE, mandatory Bifröst or a Kubernetes dependency inside
 
 ## Requirements-to-verification handoff
 
-The PRD owns user outcomes; architecture determines interfaces, ownership, platform and safe switching mechanism. Each FR and linked NFR must map to OpenSpec scenarios and independent acceptance oracles during A/P/X. No invented provider features or installed scripts. Pending exact fixture IDs, quality rubrics, performance budgets and provider version pins are qualification/design inputs, not additional owner interviews unless materially conflicting. See NFR document for metrics. No implementation authorized by this requirements document alone.
+The PRD owns user outcomes; architecture determines interfaces, ownership, platform and safe switching mechanism. Each FR and linked NFR maps to OpenSpec scenarios during S; A/P/X specifies independent acceptance oracles. No invented provider features or installed scripts. Pending exact fixture IDs, quality rubrics, performance measurement boundaries and provider version pins are qualification/design inputs, not additional owner interviews unless materially conflicting. See NFR document for metrics. No implementation authorized by this requirements document alone.

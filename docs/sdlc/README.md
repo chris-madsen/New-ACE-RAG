@@ -6,9 +6,9 @@ The [project flow](../../README.md) defines the foundation sequence and candidat
 | --- | --- | --- |
 | T0 docs, simple answer | AGENTS; inspect relevant files | scoped edit/check or answer; no full SDLC |
 | Research R | ace-sdlc; reference/source/commands/research_codebase.md | source facts, pin, gaps; reuse completed research |
-| Requirements S | ace-sdd-prepare, grill-me, grilling, grill-with-docs, to-spec; domain-modeling if domain ambiguity | FR/NFR PRDs for foundation; existing OpenSpec for applicable later changes |
-| Architecture A | ace-architecture-design, domain-modeling, codebase-design; relevant full design command | domain model, views, proposed ADRs, G02 crosswalk |
-| Specs | openspec-propose/update-change; ace-typespec-codegen only for selected versioned wire | canonical behavior/ACs, design; TypeSpec where justified |
+| Requirements S | ace-sdd-prepare, grill-me, grilling, grill-with-docs, to-spec; domain-modeling if domain ambiguity | FR/NFR PRDs, then OpenSpec proposal and behavior specs before A; update existing change for later features |
+| Specs (S, before A) | pinned OpenSpec CLI; ace-sdd-prepare staged mode | proposal and behavior/ACs; design/tasks deliberately absent |
+| Architecture A | ace-architecture-design, domain-modeling, codebase-design; relevant full design command | domain model, views, proposed ADRs, design.md, G02 crosswalk; ace-typespec-codegen only for selected versioned wire |
 | Plan P/X | ace-to-tickets, to-tickets, ace-phase-plan; ace-plan-refinement for material T2; ace-stage-handoff for stacked PRs | tasks.md DAG, one brief per phase, independent A/B synthesis C where needed |
 | Implement I | openspec-apply-change, tdd; Ponytail if relevant; full implement_backend.md | one phase, RED/GREEN, four gates, scoped Harbor and PR |
 | Verify V | openspec-verify-change, code-review; sync/archive only after acceptance | independent evidence and owner-controlled acceptance |

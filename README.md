@@ -2,7 +2,7 @@
 
 **Status:** bootstrap execution plan, proposed for owner review.  
 **Repository:** New-ACE-RAG (greenfield, separate from Hybrid-RAG).  
-**Current stage:** S — Requirements. Preliminary R is available from the owner discussion on 2026-12-13; source-level qualification of selected integrations is still required at the relevant seam. This document is a flow, not an accepted PRD, ADR, implementation plan, or claim of working software.
+**Current stage:** S — OpenSpec behavior. Preliminary R is available from the owner discussion on 2026-12-13; source-level qualification of selected integrations is still required at the relevant seam. This document is a flow, not an accepted PRD, ADR, implementation plan, or claim of working software.
 
 [Engineering rules](AGENTS.md) · [SDLC skill routing](docs/sdlc/README.md) · [Proposed repository layout](docs/architecture/repository-layout.md)
 
@@ -38,10 +38,10 @@ Authority: explicit owner decisions → accepted New ACE PRDs/ADRs → applicabl
 ```mermaid
 flowchart TD
     R["R — Preliminary research reused; close only material factual gaps"] --> S["S — GrillMe + grill-with-docs: FR/NFR PRDs"]
-    S --> A["A — Domain model, architecture views, ADRs"]
-    S --> PA["Independent candidate A: free-form design and plan"]
-    A --> O["OpenSpec behavior; TypeSpec only for selected wire contracts"]
-    O --> P["P — to-tickets: canonical dependency DAG"]
+    S --> O["S — OpenSpec proposal and behavior specs"]
+    O --> PA["Independent candidate A: free-form design and plan"]
+    O --> A["A — Domain model, architecture views, ADRs, design.md; optional TypeSpec"]
+    A --> P["P — to-tickets: canonical dependency DAG"]
     P --> X["X — executable phase briefs"]
     PA --> C["Synthesize A/B into one canonical C"]
     X --> C
@@ -63,8 +63,8 @@ Planning may overlap review on stacked branches, with provisional status and inp
 | --- | --- | --- |
 | R — Research | Reuse owner discussion and existing benchmark artifacts. Prepare short fact-only `docs/research/codegraph-baseline.md` with source pins, observed successful tool calls, results/limitations, candidate gaps and links to immutable evidence. Inspect upstream code/tests/licenses only for relevant unanswered questions. | Sufficient evidence for requirements; facts vs hypotheses explicit. No repeat landscape survey. |
 | S — Requirements | Run pinned `grill-me` / `grilling`, then `grill-with-docs` against actual upstream docs and the developing PRDs. Resolve the owner's functional and non-functional choices, glossary, out-of-scope and measurable ACs. Produce `docs/product/PRD-functional.md` and `PRD-nonfunctional.md` in the same directory; trace FR/NFR/AC IDs. Use `to-spec` for requirement synthesis; a single requirements authority, not parallel competing task trackers. | Reviewable PRDs; material unresolved choices explicitly marked. Use at most two rounds of three independent questions per grilling pass per existing overlay; no questions answered by source or prior owner decision. |
-| A — Architecture | `ace-architecture-design`, `domain-modeling`, `codebase-design`; Event Storming, bounded contexts, immutable ADTs/pure invariants, explicit effectful resource lifecycle, Meyer DbC. Use C4 context/container and key component, sequence/DFD views with trust boundaries; FSM only where justified. `docs/architecture/README.md`, model views, `docs/adr/` (proposed/accepted status); compare reuse alternatives. Existing TypeScript/Effect convention is a reference, not a reason to introduce a second runtime when a native Hermes plugin suffices. Decide implementation language/deployment via evidence and ADR. | Reviewable domain model, ownership, failure/partial states, compatibility and source-policy design. No coding against unresolved new material architecture. |
-| OpenSpec — S/A contract finalization | Following the requested PRD → architecture → specs order, materialize the approved behavior in one canonical OpenSpec change `openspec/changes/new-ace-foundation/`: proposal, design, capability specs with scenarios/ACs. Reconcile PRDs/architecture instead of duplicating requirements. Use pinned CLI status/instructions and strict validation. TypeSpec only if A selects a versioned public machine/wire interface; generate DTO/schema/SDK and validate drift. No new HTTP API just to satisfy TypeSpec. | AC → decision → interface → deterministic and applicable real-provider oracle. No fabricated commands or approvals. |
+| S — OpenSpec behavior | Pinned CLI; create proposal.md and specs/**/spec.md in `openspec/changes/new-ace-foundation/` from PRDs before A. Stable ACs, positive/negative scenarios. | Behavior validated; design.md and tasks.md intentionally pending. |
+| A — Architecture | `ace-architecture-design`, `domain-modeling`, `codebase-design`; Event Storming, bounded contexts, immutable ADTs/pure invariants, explicit effectful resource lifecycle, Meyer DbC. Use C4 context/container and key component, sequence/DFD views with trust boundaries; FSM only where justified. OpenSpec `design.md`, `docs/architecture/README.md`, model views, `docs/adr/` (proposed/accepted status); compare reuse alternatives. Existing TypeScript/Effect convention is a reference, not a reason to introduce a second runtime when a native Hermes plugin suffices. Decide implementation language/deployment via evidence and ADR. TypeSpec only for selected versioned public wire contracts. | Reviewable domain model, ownership, failure/partial states, compatibility and source-policy design. No coding against unresolved new material architecture. |
 | P — Plan | `ace-to-tickets`: dependency-aware vertical slices, code vs integration vs write-conflict dependencies, ACs and RED/GREEN. Canonical `tasks.md` is the only implementation completion ledger. Aim ~700–1,200 handwritten changed lines incl. tests when appropriate; smaller complete slices preferred for native adapters and risk seams. | DAG reviewable; independent chunks ready; no parallel writes to same files. |
 | X — Detailed phases | `ace-phase-plan` with `phases/<ID>.md`: exact files, upstream functions/tests, contracts, commands, expected outcomes, negative cases, rollback and dependencies. For material T2 run `ace-plan-refinement` PREPARE after R/S: fresh isolated free-form A vs skills-led B (A/P/X on identical inputs), then SYNTHESIZE canonical C after X. No second permanent plan or ledger. | Validate actual OpenSpec/phase linkage and G02 crosswalk, review independence only if attested. Obtain specific owner decisions before dependent code; do not wait on unrelated review to prepare ready slices. |
 | I — Implement | `openspec-apply-change` limited to one approved phase, pinned upstream-first, `tdd`, full `implement_backend.md`. RED→GREEN where applicable; narrow tests, then bounded PR verification and separate BUILD/ARCH/SEC/PLAN. Parallel isolated workers only for dependency-ready phases; single integration owner. | Focused PR, exact head/checks, observed integration evidence or explicit NOT-RUN. |
@@ -143,7 +143,7 @@ These are design inputs, not final API shapes, deployment topology or accepted A
 
 ## 6. Next action and definition of done
 
-**Next requested stage: S.** Start with GrillMe and grill-with-docs on the known inputs, write FR/NFR PRDs in English and open the reviewable requirements PR. Architecture may progress provisionally after coherent requirements; resolve G02 for new material decisions and move directly to implementable OpenSpec slices after approval. No implementation in this bootstrap documentation change.
+**Next stage: A — Architecture.** PRDs and OpenSpec behavior are reviewable; consume the pinned requirements, create design.md/model/ADRs, then P/X and G02 before dependent implementation. No implementation is authorized by the requirements artifacts.
 
 MVP candidate done when Hermes + CodeGraph, proven incremental optimizers and role/mode profiles run on approved local/reference workloads, with independently accepted quality and measured token economics, reproducible pinned artifacts, documented setup/rollback and no required policy or isolation failure. Optional semantic/runtime/factory capabilities have their own acceptance gates. Final thresholds are set in PRDs; do not assert production readiness, full factory savings or a fixed calendar estimate before evidence.
 

@@ -16,7 +16,7 @@ New-ACE-RAG/
     sdlc/                   process entry, provenance, inherited reference material
     operations/             actual setup/runbooks after working implementation
     research/               source-pinned findings, not process manuals
-  openspec/                 one canonical change/spec store (after A)
+  openspec/                 one canonical change/spec store (S behavior, A design, P/X plan)
   src/                      core + ports + native runtime adapters (after A)
   tests/                    deterministic unit/contract/integration tests
   benchmarks/               reproducible Harbor configs/rubrics/analysis
