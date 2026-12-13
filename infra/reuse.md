@@ -41,3 +41,13 @@ warning observed in the migrated test. The original shared auth record and
 Lease coordinates are retained, not migrated into a separate credential store.
 See hermes/README.md. Runner Helm values reuse the existing trusted identity,
 with separate New ACE image/input/job names and unpublished digest marker.
+
+## Release version policy and ledger
+
+Source Hybrid-RAG at 68bcf196bc39405dc650f9439625553476ec6a20.
+Ported version parsing/allocation, impact declaration/classification, state
+transitions, failure/rollback contract and configuration-manifest hashing
+from infra/deployment/deployment-release.mjs, with selected original tests.
+Keep the same release ledger directory structure and independent counters;
+adapt the component names, relocated path impact rules and target registry.
+No old product versions, stable pointer, or credentials imported.

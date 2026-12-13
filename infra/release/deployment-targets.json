@@ -14,7 +14,31 @@
         "harbor-runner": "HARBOR_RUNNER_IMAGE_DIGEST"
       },
       "releaseBundle": {
-        "stateFile": "infra/release/state.json"
+        "stateFile": "infra/deployment/releases/local-k3s/state.json",
+        "manifestDirectory": "infra/deployment/releases/local-k3s/versions",
+        "resultDirectory": "infra/deployment/releases/local-k3s/e2e-results",
+        "bootstrapBaselineFile": "infra/deployment/releases/local-k3s/bootstrap-baseline.json",
+        "versionPolicyFile": "infra/deployment/releases/local-k3s/version-policy.json",
+        "initialVersion": "0.0.0",
+        "versionVariable": "ACE_DEPLOYMENT_VERSION",
+        "configurationPaths": [
+          "infra/nix/",
+          "infra/helm/",
+          "infra/k8s/",
+          "infra/hermes/",
+          "infra/patches/",
+          "infra/worktrees/",
+          "infra/pnpm/",
+          "infra/oci-images/",
+          "infra/scripts/",
+          "integrations/",
+          "profiles/",
+          "pnpm-workspace.yaml",
+          "infra/release/deployment-targets.json",
+          "infra/release/deployment-impact.json",
+          "infra/release/image-build-inputs.json",
+          ".github/workflows/"
+        ]
       }
     }
   }
