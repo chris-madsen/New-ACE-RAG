@@ -4,7 +4,7 @@
 **Reviewed repository:** `chris-madsen/New-ACE-RAG`  
 **Reviewed main commit:** `d857b25c549406cf1f007bd71715dd45339855d4`  
 **Review type:** static architecture, requirements-to-design, threat-boundary and implementation-readiness review  
-**Decision:** **NEEDS_RESEARCH / NOT_READY_FOR_G02_ACCEPTANCE**. Suitable for carefully scoped **offline feasibility work**, not for claiming the design accepted, live provider qualification passed, or production-ready.
+**Decision (owner-prioritized): KEEP THE ARCHITECTURE; START WITH A WORKING LOCAL PROTOTYPE.** The review identifies one concrete plan/DAG inconsistency (Headroom's unnecessary RTK dependency) and later integration/qualification risks. Absence of production proofs is expected at architecture stage and must **not** block a local Hermes + original CodeGraph prototype. G02/release/provider claims remain separate.
 
 ## Scope, evidence and limitations
 
@@ -18,20 +18,22 @@ Primary sources: [docs/product/PRD-functional.md](https://github.com/chris-madse
 
 The architecture is **directionally strong and notably better than an architecture consisting only of a list of tools**. CodeGraph-first exploration, risk-based Serena verification, upstream-first integration, Hermes-owned runtime/scheduler, bounded optimizer admission, exact source and physical-send trust, independent quality-first benchmarks, and the decision not to create a gateway/index/scheduler/database are well-motivated. The four logical bounded contexts are coherent in a Python modular monolith; proposed DDD/Event Storming/DbC, C4/DFD/deployment views and eight proposed ADRs are appropriately separated from PRDs and behavioral specifications. All 36 behavioral AC IDs have design ownership/crosswalk and provisional phase allocations. Deferral of documentation RAG, temporal memory, external factories and diagnostics is explicit, rather than a silent omission.
 
-However **the highest-risk interfaces are simultaneously unproven**: remotely scoped native MCP in the trusted-runner/untrusted-task topology; protected native Kanban acceptance; same-application capability switching; and secure final model sends under concurrency. These are not cosmetic TODOs: a negative feasibility result can force an architectural change. The 180-second full Minimal requirement is an already documented feasibility conflict, and no independently graded, matched release baseline exists. Therefore **do not treat the design as signed off or the phase DAG as executable**.
+**Review calibration (owner clarification, 2026-12-13):** do not mistake missing runtime proofs for defects in an as-yet-unimplemented architecture. Start with Hermes + original CodeGraph operating locally and observe real tool calls and useful token/quality signals. The more demanding Harbor isolation, native Kanban protection, role-switching UI, full benchmark and deployment qualification belong to the phases that need them, not to an artificial pre-prototype checklist. The one immediate structural fix is to remove F04 as a hard predecessor of F05; see [PR #8](https://github.com/chris-madsen/New-ACE-RAG/pull/8).
 
 | Dimension | Assessment | Why |
 | --- | --- | --- |
 | Product scope / FR-NFR trace | **Good, provisional** | Distinct FR/NFR and 36 ACs; targets and deferred scope explicit. |
 | DDD and decomposition | **Good start, needs precision** | Reasonable bounded contexts, but some consistency boundaries and state proofs are conceptual. |
 | Native/upstream reuse | **Good intent, unqualified seams** | Reuse avoids reinvention; source-level compatibility is not runtime proof. |
-| Security and concurrency | **Sound threat direction, high-risk gap** | Correct separation described; key remote execution and enforcement mechanics not demonstrated. |
-| Benchmark design | **Strong principles, blocked feasibility** | Native matching, all-attempt usage and independent quality required; fixtures, oracles and timing still unknown. |
-| Implementation readiness | **Provisional only** | ADRs proposed; independent synthesis and phase briefs missing; no executable code. |
+| Security and concurrency | **Sound direction; test when integrated** | Defer advanced threat qualification until Harbor/managed execution; retain basic isolation and no secret/egress bypass. |
+| Benchmark design | **Strong principles; measurements pending** | Prototype with diagnostic trials first; exact suites and time targets matter at the benchmark acceptance stage. |
+| Implementation readiness | **Proceed with F01 prototype; staged gates later** | There is no New ACE runtime yet. Missing formal evidence is expected; do not report it as an architecture failure. |
 
-## Blockers to design approval or dependent acceptance
+## Later-stage verification risks — not blockers to the first local prototype
 
-### B-01 — Task-scoped CodeGraph/Serena execution seam is not proven (Critical feasibility)
+The items below are useful integration test questions for **their respective phases**, not prerequisites to getting the first Hermes + CodeGraph slice running. The original review over-prioritized security/acceptance machinery at architecture stage. If a probe reveals a genuine incompatible interface, that is the point to revisit the affected ADR; otherwise avoid additional custom machinery.
+
+### R-01 — Task-scoped CodeGraph/Serena execution seam: verify at Harbor integration
 
 **Evidence:** [docs/architecture/views/runtime.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/architecture/views/runtime.md#L21-L49); [docs/architecture/views/security-deployment.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/architecture/views/security-deployment.md); [openspec/changes/new-ace-foundation/tasks.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/openspec/changes/new-ace-foundation/tasks.md#L68-L84). The design places Hermes in a trusted runner and graph/LSP/terminal in a separate task domain. CodeGraph's upstream installer configures a local stdio MCP server; neither its installation nor Hermes between-turn MCP refresh proves that the MCP process runs in the **same isolated task worktree** as the terminal, without trusted runner file/credential access.
 
@@ -39,7 +41,7 @@ However **the highest-risk interfaces are simultaneously unproven**: remotely sc
 
 **Required closure:** before F03, demonstrate local and Kubernetes task-pod end-to-end using the **actual pinned** Hermes + original CodeGraph MCP, native terminal and changed/untracked source; prove same canonical root and bytes, denied out-of-scope paths, no credentials/sockets in task, independent concurrent worktrees, cancellation and restart. Choose existing supported transport if possible. If impossible, propose a minimal transport change in ADR/G02 **before** implementing a custom broker. **Owner:** A feasibility gate, F01/F02. **Status:** NOT-VERIFIED.
 
-### B-02 — Native Kanban cannot yet be trusted as an acceptance authority (Critical integrity)
+### R-02 — Kanban acceptance authority: important for managed pipelines, not F01
 
 **Evidence:** [docs/architecture/views/quality-governance.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/architecture/views/quality-governance.md#L5-L48); [docs/adr/ADR-005.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/adr/ADR-005.md); [openspec/changes/new-ace-foundation/tasks.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/openspec/changes/new-ace-foundation/tasks.md#L135-L148). The design correctly declares OpenSpec authoritative and native Kanban operational, but protected claim-to-acceptance enforcement depends on a legacy guard patch or an upstream transaction not qualified for the selected Hermes revision.
 
@@ -47,7 +49,7 @@ However **the highest-risk interfaces are simultaneously unproven**: remotely sc
 
 **Required closure:** enumerate *all* native task mutation/dispatch paths and their authority; define a single protected transaction/fencing seam and exact persisted task/claim/input/reviewer identities. Test forged receipts, direct card edits, replay, worker crash, duplicate projected cards, conflicts and 2/4-way refill on the pinned version. If a Hermes patch is truly necessary, record patch provenance, narrow upstream delta, compatibility pin and upgrade/rollback test. Do not equate card status with acceptance. **Owner:** ADR-005 / F09, with F02 trust. **Status:** NOT-VERIFIED.
 
-### B-03 — Same-application role/mode/SDLC switching is not an established native capability (High feasibility)
+### R-03 — Interactive switching: implement and verify when building F07
 
 **Evidence:** [docs/product/PRD-functional.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/product/PRD-functional.md#L21-L28); [docs/architecture/views/runtime.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/architecture/views/runtime.md#L98-L116); [docs/adr/ADR-004.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/adr/ADR-004.md); [docs/research/architecture-source-evidence.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/research/architecture-source-evidence.md). Native command registration and a between-turn MCP refresh exist, but **do not prove** safe removal of previously exposed tools, capability mutation, Desktop selectors or task-preserving checkpoint/resume. Better Capabilities is a candidate, not an installed compatibility guarantee.
 
@@ -55,7 +57,7 @@ However **the highest-risk interfaces are simultaneously unproven**: remotely sc
 
 **Required closure:** test the four role/mode combinations, all SDLC routes and pending/failed changes on an actual Hermes CLI and Desktop build. Record a requested-vs-observed configuration fingerprint, active tool inventory/authorization, safe turn epoch, and task-preserving checkpoint/resume. If the supported Desktop seam cannot implement the required UI, return a narrowly framed choice to G02 rather than shipping CLI-only as complete FR-07. **Owner:** ADR-004 / F07. **Status:** NOT-VERIFIED.
 
-### B-04 — Minimal 180-second budget and independent acceptance are not yet feasible on evidence (High acceptance)
+### R-04 — Minimal benchmark timing and quality: measure in F03/F11
 
 **Evidence:** [docs/product/PRD-nonfunctional.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/product/PRD-nonfunctional.md#L28-L47); [docs/product/PRD-nonfunctional.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/product/PRD-nonfunctional.md#L102-L124); [docs/architecture/views/quality-governance.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/architecture/views/quality-governance.md#L50-L59). Minimal requires Gin, Excalidraw, OkHttp and one **real** code-change case. Historical Excalidraw Native alone took 181 s including setup; no selected fixed edit case, frozen quality rubrics, repeat design or qualified complete candidate timing exists. Original aggregate CodeGraph savings are ungraded, exclude unknown original timed-out spend, and cannot be advertised as accepted-task savings.
 
@@ -63,7 +65,7 @@ However **the highest-risk interfaces are simultaneously unproven**: remotely sc
 
 **Required closure:** freeze the real short case, independent source-grounded rubrics/holdout and all-arm identities; distinguish *candidate invocation vs full matched experimental cycle* in the 180 s contract; prewarm separately and report it, measure queue/preparation/provider/verification and wall clock; qualify reuse of an independently accepted Native reference with exact invalidation; run actual matched repeats and report per-case regressions, acceptance rate, usage completeness and uncertainty. If infeasible, provide measured alternatives to the owner rather than editing the requirement silently. **Owner:** ADR-008 / F03/F11. **Status:** NOT-VERIFIED; explicit existing feasibility warning.
 
-### B-05 — Actual final-send authorization and concurrency must be re-established for New ACE (High security)
+### R-05 — Authorized final-send and concurrency: keep inherited controls, verify in F02
 
 **Evidence:** [docs/architecture/views/security-deployment.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/architecture/views/security-deployment.md); [docs/adr/ADR-006.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/adr/ADR-006.md); [openspec/changes/new-ace-foundation/specs/runtime-platform/spec.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/openspec/changes/new-ace-foundation/specs/runtime-platform/spec.md). The selected live route reuses authorized native subscription Responses through existing Bifröst and scoped OpenBao CAS; the standalone core remains gateway-independent. This separation is correct. But the new runner, model transport, exact final-byte/source authorization and refresh-only coordination are not yet qualified as a **single real path**.
 
@@ -71,7 +73,7 @@ However **the highest-risk interfaces are simultaneously unproven**: remotely sc
 
 **Required closure:** pin actual runner, source policy, model route and physical-send proof surfaces. Run offline negative tests for replay, bad destination, denied source, revoked/rotated token, cancellation, partial stream, missing usage and forbidden fallback. After explicit live egress approval, test real send identity and two concurrent workers including refresh contention. Keep all credentials outside task. **Owner:** ADR-006/007 / F02. **Status:** NOT-VERIFIED; no authorization inferred from design.
 
-### B-06 — Canonical A/B/C synthesis and executable phase briefs are absent (Process blocker)
+### R-06 — A/B/C and phase briefs: planning artifacts for later formal acceptance
 
 **Evidence:** [openspec/changes/new-ace-foundation/design.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/openspec/changes/new-ace-foundation/design.md#L82-L89); [docs/architecture/views/quality-governance.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/architecture/views/quality-governance.md#L68-L71); [openspec/changes/new-ace-foundation/tasks.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/openspec/changes/new-ace-foundation/tasks.md#L54-L66). The candidate explicitly marks independence not attested, G02 pending, and P provisional. The phase ledger points to `phases/F01.md`–`F11.md`, but these files are not present in the reviewed tree.
 
@@ -93,7 +95,7 @@ However **the highest-risk interfaces are simultaneously unproven**: remotely sc
 
 ### H-03 — The optimizer DAG conflates qualification with default activation
 
-**Evidence:** [openspec/changes/new-ace-foundation/tasks.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/openspec/changes/new-ace-foundation/tasks.md#L10-L19); [openspec/changes/new-ace-foundation/tasks.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/openspec/changes/new-ace-foundation/tasks.md#L94-L115); [docs/adr/ADR-003.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/adr/ADR-003.md). F05 has a hard F04 dependency and F11 depends on F04/F05, while the agreed product rule is that RTK or Headroom can be **rejected and disabled** if quality/economics fail. A rejected RTK experiment must not indefinitely block independent Headroom qualification or the rest of the valid baseline.
+**Evidence:** [openspec/changes/new-ace-foundation/tasks.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/openspec/changes/new-ace-foundation/tasks.md#L10-L19); [openspec/changes/new-ace-foundation/tasks.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/openspec/changes/new-ace-foundation/tasks.md#L94-L115); [docs/adr/ADR-003.md](https://github.com/chris-madsen/New-ACE-RAG/blob/d857b25c549406cf1f007bd71715dd45339855d4/docs/adr/ADR-003.md). At the reviewed source commit F05 has a hard F04 dependency and F11 depends on F04/F05, while the product rule allows RTK and Headroom to be **rejected and disabled** independently. This is a genuine DAG defect: Headroom experimentation must not require successful RTK qualification or admission. A minimal correction has been proposed in [PR #8](https://github.com/chris-madsen/New-ACE-RAG/pull/8); it is not assumed merged into the reviewed main commit.
 
 **Refinement:** represent an optimizer trial result explicitly as `Admitted(config,evidence) | RejectedDisabled(reason,evidence) | Unqualified`. F05 needs the F04 **disposition**, not RTK enabled; compare Headroom against whichever stack was accepted. F11 requires resolved safe dispositions and still checks requirements, not forced optimizer enablement. Update the existing tasks DAG/briefs, not create a new backlog. **Owner:** EP + ER / P/X F04/F05/F11.
 
@@ -140,22 +142,23 @@ However **the highest-risk interfaces are simultaneously unproven**: remotely sc
 3. **Platform reuse is reasonable.** Nix/k3s/BuildKit/Flux/OpenBao separation is a sound direction; mark all Helm and rollback identity proofs as future F10 evidence. Do not treat inherited source files or the legacy cluster as an installed New ACE release.
 4. **README and document ownership are good.** Keep root README marketing-oriented; PRD owns targets, OpenSpec owns behavior/tasks, ADRs own rationale, reviews hold non-normative findings. This file must not become an alternative acceptance ledger.
 
-## Recommended next actions, in dependency order
+## Recommended next actions — prototype first
 
-| Order | Action | Existing owner / acceptance | Exit criterion |
+| Priority | Action | Existing owner | Exit criterion |
 | --- | --- | --- | --- |
-| 1 | Prove local original CG/Hermes and trusted task-pod workspace/credentials contract (offline) | F01/F02; AC-001/004/017/028/032 | Source/credential/isolation/cancellation negative cases observed |
-| 2 | Verify existing approved final-send, OAuth CAS, and concurrency **offline**, then scoped authorized live evidence | F02; AC-025/031/032 | Real physical-send binding; no forbidden fallback; two workers overlap |
-| 3 | Resolve Desktop/CLI capability switching and native protected Kanban mutation/guard design with actual pinned APIs | F07/F09; AC-008/009/013/036 | Effective tool receipt and forged/replay/direct-mutation denial |
-| 4 | Freeze real short Minimal edit, independent rubrics, usage reconciliation and 180-s measurement boundary; run smallest genuine paired trial | F03; AC-018–022/034 | Complete trustworthy diagnostic and explicit timing feasibility |
-| 5 | Clarify evidence completeness, shell-write verification, optimizer trial disposition and raw-output recovery in the **existing** model/ADRs/tasks | CE/EP/EW; AC-002/003/005–007/029/030 | Typed outcomes, no false verified claim or forced optimizer |
-| 6 | Produce executable X briefs and genuine independent A/B/C synthesis, then obtain scoped G02 decisions | A/P/X; AC-035 | Frozen inputs, independently attested candidates or explicitly waived per owner, canonical C and 11 valid briefs |
-| 7 | Implement smallest proven vertical slices; run real deterministic/native/Harbor oracles and qualify full integrated release only on accepted evidence | I/V; AC-001–036 as applicable | No false PASS, accepted quality, actual savings, budgets and source-bound release |
+| **Now** | Run local Hermes with pinned original CodeGraph and ordinary native tools; observe an actual `explore` call. No Harbor/Kanban/production-hardening prerequisite. | F01 / AC-001 | One usable source-backed agent investigation, truthful activation and native fallback |
+| **Now** | Apply the real F04→F05 DAG correction from [PR #8](https://github.com/chris-madsen/New-ACE-RAG/pull/8); prototype small independent RTK and Headroom experiments after the comparison base exists. | P/F03/F04/F05 | Headroom trial works whether RTK is admitted or rejected |
+| **Next** | Record practical first-run token usage and response quality against Native for a few representative tasks; diagnose actual regressions instead of building all benchmark machinery first. | F03 | Honest diagnostic table, limitations disclosed |
+| **Later as integrated** | Add Serena risk-triggered checks and independent Role/Mode controls. Qualify actual Hermes support when touching those features. | F06/F07 | Working integration and user-observable behavior |
+| **Later as integrated** | Integrate Harbor workers, protected native Kanban and security/concurrency checks at the boundaries that actually need them; adapt upstream rather than invent a new system. | F02/F09 | Task identity/worktree, provider and managed acceptance evidence |
+| **Formal readiness** | Complete phase briefs, independent planning where required, benchmark suites, timing budgets, source/usage proofs and deploy/rollback gates. | X/F10/F11/G02 | Qualified acceptance; no fake PASS or production claim |
+
+The priority order distinguishes **first functioning prototype** from later production qualification. It does not waive authorization for an actual private-source provider send or endorse leaking credentials. It does avoid forcing complete hardening, full benchmark or Kanban proofs before the first local tool call.
 
 ## Final verdict
 
 **Architectural direction: retain.** There is no evidence that New ACE needs to be redesigned around another agent loop, custom code index, generic context gateway, extra scheduler or event bus. The proposed modular functional domain design is defensible and covers the approved scope.
 
-**Architectural completeness: not yet.** The gaps above are concentrated around the hardest runtime/trust transitions and test feasibility. Close B-01–B-05 with **actual narrowly scoped upstream-native proofs**, and B-06 with executable planning and owner approval; apply H refinements at their owning stages. Only then change ADR status from Proposed or declare G02 readiness. Until then: **NEEDS_RESEARCH**, no release/readiness/economics claim.
+**Architectural sufficiency for implementation discovery: yes, proceed with a minimal local CodeGraph/Hermes vertical slice.** The earlier list of unverified integrations is a future engineering/acceptance checklist, **not** a reason to block initial functionality. The immediate corrective architecture work is the independent Headroom/RTK DAG, proposed in [PR #8](https://github.com/chris-madsen/New-ACE-RAG/pull/8). Address other risks when their phases are implemented and observed, without inventing extra gateways, stores or gates. Keep ADR acceptance, live provider permissions and production qualification honest and distinct; no release or verified savings is claimed by this document.
 
 **No files modified by this review except this review artifact.**
