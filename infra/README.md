@@ -1,0 +1,15 @@
+# Infrastructure
+
+All infrastructure definitions and build/release tooling live here. Run Nix from the repository root with `nix develop ./infra/nix`. GitHub Actions entrypoints remain in `.github/workflows` by platform convention; their shared scripts belong in `infra/ci`. Root `scripts/` is for local product diagnostics, not deployment.
+
+- `nix/`: pinned development/build environment; no host service installation.
+- `images/`: Dockerfiles and immutable upstream image/tool inputs. OCI builds use BuildKit, not a Docker daemon.
+- `helm/`: pinned upstream chart reference and workload values.
+- `k8s/`: scoped manifests and GitOps boundary. No automatic apply.
+- `scripts/`: exact source fetch and infrastructure tooling.
+- `ci/`: local/CI verification entrypoints.
+- `release/`: reusable evidence contracts, eventual promotion tooling.
+
+See [reuse inventory](reuse.md). Do not duplicate the old host platform, import old credentials or activate legacy GitOps resources. Initial artifacts are local/render candidates, not a production deployment.
+
+Local validation observed: pinned Nix flake evaluated to a derivation offline, Helm 4.3.2 pulled the exact app-template digest and lint/render passed for the isolated builder, kubectl kustomize rendered task isolation (cross-namespace controller subject retained), and the warm deterministic CI script passed. The OCI build and full Nix environment realization are not yet run. GitHub-hosted CI execution and CD promotion remain unqualified.

@@ -40,3 +40,7 @@ TDD configuration test: RED (missing profile), GREEN (one test executed); ordina
 ## Remaining F01 / related qualification
 
 Nix/uv pins, current dirty-tree and generation/race/cancel checks, scoped path and exact-byte evidence contracts, actual model-selected invocation and token receipts under existing authorized route, and F02 task boundary. Actual provider/agent evaluation, independent BUILD/ARCH/SEC/PLAN gates and formal F01 acceptance remain NOT-RUN. Keep F01 unchecked in canonical tasks. No fresh matched baseline yet; historical version/model/runtime changes prohibit reusing old numbers as current treatment evidence.
+
+## Same-metadata dirty edit diagnostic
+
+After infrastructure consolidation, the original Hermes native MCP server was exercised in a disposable one-file Go repository. Replace both `alphaValue` and `alpha_value` with equal-length alternatives, restore mtime, leave HEAD and size unchanged, then query the new symbol on the same live server. Two runs returned the new displayed source on the first subsequent call (0.167 s and 0.152 s; initial calls 0.675 s and 0.567 s). The old literal was absent. Reproduce with `PYTHONPATH="$HERMES_SRC" "$HERMES_PYTHON" scripts/probe-codegraph-freshness.py --codegraph "$CODEGRAPH"`. The script creates its own fixture and isolated profile; no real source edits or model calls. This proves displayed source freshness in this narrow case, not full index edge correctness, concurrent worktree isolation or cancellation guarantees. F01 remains unchecked.
