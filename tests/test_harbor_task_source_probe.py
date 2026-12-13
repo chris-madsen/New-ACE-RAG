@@ -1,0 +1,89 @@
+"""Behavioral regression: coding agents may edit and commit task files.
+
+This checks the shell probe produced for native Harbor Dispatch without a
+provider, cluster, Hermes installation or credentials.
+"""
+from __future__ import annotations
+
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from integrations.hermes.harbor_task_terminal import _workspace_probe_command
+
+
+class HarborTaskSourceProbeTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name) / "repo with spaces"
+        self.root.mkdir()
+        self.git("init", "-q")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.invalid")
+        (self.root / "source.py").write_text("value = 1\n")
+        self.git("add", "source.py")
+        self.git("commit", "-qm", "task base")
+        self.binding = {
+            "remoteRoot": str(self.root),
+            "sourceCommit": self.git("rev-parse", "HEAD").stdout.strip(),
+            "sourceTree": self.git("rev-parse", "HEAD^{tree}").stdout.strip(),
+        }
+
+    def git(self, *args):
+        return subprocess.run(
+            ["git", "-C", str(self.root), *args],
+            text=True, capture_output=True, check=True,
+        )
+
+    def probe(self, **overrides):
+        return subprocess.run(
+            ["bash", "-c", _workspace_probe_command({**self.binding, **overrides})],
+            cwd=self.root, text=True, capture_output=True, check=False,
+        )
+
+    def test_allows_normal_modified_and_untracked_source(self):
+        self.assertEqual((self.probe().returncode, self.probe().stdout),
+                         (0, "ACE_TASK_SOURCE_BOUND"))
+        (self.root / "source.py").write_text("value = 2\n")
+        (self.root / "new_source.py").write_text("value = 3\n")
+        result = self.probe()
+        self.assertEqual((result.returncode, result.stdout),
+                         (0, "ACE_TASK_SOURCE_BOUND"), result.stderr)
+
+    def test_allows_descendant_commit_after_agent_edits(self):
+        (self.root / "source.py").write_text("value = 2\n")
+        self.git("add", "source.py")
+        self.git("commit", "-qm", "agent code edit")
+        self.assertNotEqual(self.git("rev-parse", "HEAD").stdout.strip(),
+                            self.binding["sourceCommit"])
+        result = self.probe()
+        self.assertEqual((result.returncode, result.stdout),
+                         (0, "ACE_TASK_SOURCE_BOUND"), result.stderr)
+
+    def test_rejects_replaced_checkout_history(self):
+        self.git("checkout", "--orphan", "foreign")
+        self.git("rm", "-q", "--cached", "source.py")
+        (self.root / "foreign.py").write_text("other = True\n")
+        self.git("add", "foreign.py")
+        self.git("commit", "-qm", "unrelated history")
+        result = self.probe()
+        self.assertEqual((result.returncode, result.stdout),
+                         (42, "ACE_TASK_SOURCE_MISMATCH"), result.stderr)
+
+    def test_rejects_wrong_base_tree(self):
+        result = self.probe(sourceTree="0" * 40)
+        self.assertEqual((result.returncode, result.stdout),
+                         (42, "ACE_TASK_SOURCE_MISMATCH"), result.stderr)
+
+    def test_rejects_different_checkout_root(self):
+        sibling = Path(self.temp.name) / "other repo"
+        sibling.mkdir()
+        result = self.probe(remoteRoot=str(sibling))
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotEqual(result.stdout, "ACE_TASK_SOURCE_BOUND")
+
+
+if __name__ == "__main__":
+    unittest.main()
