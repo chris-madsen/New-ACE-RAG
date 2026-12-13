@@ -12,4 +12,9 @@ RUN install -d -o 10001 -g 10001 -m 0750 /work
 ENV PATH=/opt/codegraph/bin:$PATH CODEGRAPH_TELEMETRY=0 HOME=/work
 WORKDIR /work
 USER 10001:10001
-ENTRYPOINT ["/opt/codegraph/bin/codegraph"]
+# Harbor Kubernetes replaces the image CMD with ["sleep", "infinity"] while
+# keeping ENTRYPOINT. An ENTRYPOINT of codegraph would turn the pod keepalive
+# into 'codegraph sleep infinity' and make every benchmark task fail to start.
+# A default CMD keeps standalone image execution convenient without hijacking
+# Harbor's task-pod keepalive.
+CMD ["/opt/codegraph/bin/codegraph"]
