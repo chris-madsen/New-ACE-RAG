@@ -1,19 +1,25 @@
 """OpenBao KVv2 access for the trusted Harbor Hermes Runner only."""
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from http.client import HTTPResponse
+from importlib import import_module
 import json
 import re
 import stat
 from pathlib import Path
-from typing import Any, cast
+from types import TracebackType
+from typing import Protocol, cast, runtime_checkable
 from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from urllib.parse import urlsplit
 
 
 class _RejectRedirects(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
+    def redirect_request(self, req: object, fp: object, code: int, msg: str,
+                         headers: object, newurl: str) -> None:
         return None
 
 
@@ -31,25 +37,56 @@ class OpenBaoLogin:
         return f"OpenBaoLogin(lease_duration={self.lease_duration}, renewable={self.renewable})"
 
 
+def _object(value: object) -> dict[str, object] | None:
+    if not isinstance(value, dict):
+        return None
+    mapping = cast(dict[object, object], value)
+    if not all(isinstance(key, str) for key in mapping):
+        return None
+    return cast(dict[str, object], mapping)
+
+
+def _child(value: object, key: str) -> object:
+    mapping = _object(value)
+    return mapping.get(key) if mapping is not None else None
+
+
+def _require_object(value: object) -> dict[str, object]:
+    result = _object(value)
+    if result is None:
+        raise ValueError("Malformed OAuth object")
+    return result
+
+
+def _decode(raw: bytes | str) -> dict[str, object]:
+    return _require_object(cast(object, json.loads(raw)))
+
+
+def _valid_pair(row: object) -> bool:
+    for key in ("access_token", "refresh_token"):
+        value = _child(row, key)
+        if not isinstance(value, str) or not value.strip():
+            return False
+    return True
+
+
+def _text(row: dict[str, object], key: str) -> str:
+    value = row.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise OpenBaoError("Invalid OAuth credential field")
+    return value
+
+
 def validate_auth_store(raw: bytes | str) -> None:
     """Accept only the two pinned Hermes openai-codex OAuth store layouts."""
     try:
-        value = json.loads(raw)
-        if not isinstance(value, dict):
-            raise ValueError
-        providers = value.get("providers")
-        legacy = providers.get("openai-codex") if isinstance(providers, dict) else None
-        tokens = legacy.get("tokens") if isinstance(legacy, dict) else None
-        pool = value.get("credential_pool")
-        entries = pool.get("openai-codex") if isinstance(pool, dict) else None
-        current = entries[0] if isinstance(entries, list) and entries and isinstance(entries[0], dict) else None
-        legacy_valid = (isinstance(legacy, dict) and legacy.get("auth_mode") == "chatgpt"
-                        and isinstance(tokens, dict) and all(
-                            isinstance(tokens.get(key), str) and tokens[key].strip()
-                            for key in ("access_token", "refresh_token")))
-        current_valid = (isinstance(current, dict) and current.get("auth_type") == "oauth"
-                         and all(isinstance(current.get(key), str) and current[key].strip()
-                                 for key in ("access_token", "refresh_token")))
+        value = _decode(raw)
+        legacy = _child(value.get("providers"), "openai-codex")
+        rows = _child(value.get("credential_pool"), "openai-codex")
+        entries = cast(list[object], rows) if isinstance(rows, list) else []
+        current = entries[0] if entries else None
+        legacy_valid = _child(legacy, "auth_mode") == "chatgpt" and _valid_pair(_child(legacy, "tokens"))
+        current_valid = _child(current, "auth_type") == "oauth" and _valid_pair(current)
         if not (legacy_valid or current_valid):
             raise ValueError
     except (ValueError, TypeError, UnicodeError):
@@ -73,13 +110,13 @@ class OpenBaoClient:
             raise ValueError("OpenBao KV path is invalid")
         if timeout_seconds <= 0 or timeout_seconds > 60:
             raise ValueError("OpenBao timeout is outside the allowed bound")
-        self.address = normalized
-        self.role = role
-        self.service_account_jwt_path = Path(service_account_jwt_path)
-        self.timeout_seconds = timeout_seconds
-        self.kv_path = kv_path
+        self.address: str = normalized
+        self.role: str = role
+        self.service_account_jwt_path: Path = Path(service_account_jwt_path)
+        self.timeout_seconds: float = timeout_seconds
+        self.kv_path: str = kv_path
 
-    def _request(self, method: str, path: str, *, payload: dict[str, Any] | None = None, token: str | None = None) -> dict[str, Any]:
+    def _request(self, method: str, path: str, *, payload: dict[str, object] | None = None, token: str | None = None) -> dict[str, object]:
         body = json.dumps(payload, separators=(",", ":")).encode("utf-8") if payload is not None else None
         headers = {"Accept": "application/json"}
         if body is not None:
@@ -88,18 +125,21 @@ class OpenBaoClient:
             headers["X-Vault-Token"] = token
         request = Request(self.address + "/v1/" + path.lstrip("/"), data=body, headers=headers, method=method)
         try:
-            with build_opener(ProxyHandler({}), _RejectRedirects()).open(request, timeout=self.timeout_seconds) as response:
+            opened = cast(object, build_opener(ProxyHandler({}), _RejectRedirects()).open(request, timeout=self.timeout_seconds))
+            if not isinstance(opened, HTTPResponse):
+                raise OpenBaoError("OpenBao returned an invalid HTTP response")
+            with opened as response:
                 # The documented revoke-self success may have no body (HTTP 204).
                 if path == "auth/token/revoke-self" and response.status == 204:
                     return {}
-                decoded = json.loads(response.read())
+                decoded = _object(cast(object, json.loads(response.read())))
         except HTTPError as exc:
             code = exc.code
             exc.close()
             raise OpenBaoError(f"OpenBao request failed with HTTP {code}") from None
         except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
             raise OpenBaoError(f"OpenBao request failed ({type(exc).__name__})") from None
-        if not isinstance(decoded, dict):
+        if decoded is None:
             raise OpenBaoError("OpenBao returned a malformed response")
         return decoded
 
@@ -116,9 +156,9 @@ class OpenBaoClient:
             raise OpenBaoError("Trusted Runner Kubernetes identity is malformed")
         result = self._request("POST", "auth/kubernetes/login", payload={"role": self.role, "jwt": jwt})
         auth = result.get("auth")
-        token = auth.get("client_token") if isinstance(auth, dict) else None
-        lease = auth.get("lease_duration", 0) if isinstance(auth, dict) else 0
-        renewable = auth.get("renewable", False) if isinstance(auth, dict) else False
+        token = _child(auth, "client_token")
+        lease = _child(auth, "lease_duration")
+        renewable = (_object(auth) or {}).get("renewable", False)
         if not isinstance(token, str) or not token or type(lease) is not int or lease <= 0 or not isinstance(renewable, bool):
             raise OpenBaoError("OpenBao Kubernetes login returned an invalid lease")
         return OpenBaoLogin(token=token, lease_duration=lease, renewable=renewable)
@@ -126,8 +166,8 @@ class OpenBaoClient:
     def read_workspace_routing_key(self, token: str) -> bytes:
         response = self._request("GET", "kv/data/ace/local/hermes-routing", token=token)
         data = response.get("data")
-        data = data.get("data") if isinstance(data, dict) else None
-        value = data.get("workspace-routing-key") if isinstance(data, dict) else None
+        data = _child(data, "data")
+        value = _child(data, "workspace-routing-key")
         if not isinstance(value, str) or not re.fullmatch(r"[a-f0-9]{64}", value):
             raise OpenBaoError("OpenBao workspace routing key is malformed")
         return bytes.fromhex(value)
@@ -135,11 +175,11 @@ class OpenBaoClient:
     def read_auth_store(self, token: str) -> tuple[bytes, int]:
         response = self._request("GET", f"kv/data/{self.kv_path}", token=token)
         data = response.get("data")
-        data = data.get("data") if isinstance(data, dict) else None
+        data = _child(data, "data")
         metadata = response.get("data")
-        metadata = metadata.get("metadata") if isinstance(metadata, dict) else None
-        raw = data.get("auth_json") if isinstance(data, dict) else None
-        version = metadata.get("version") if isinstance(metadata, dict) else None
+        metadata = _child(metadata, "metadata")
+        raw = _child(data, "auth_json")
+        version = _child(metadata, "version")
         if not isinstance(raw, str) or type(version) is not int or version < 1:
             raise OpenBaoError("OpenBao Hermes OAuth record is incomplete")
         try:
@@ -155,7 +195,7 @@ class OpenBaoClient:
         response = self._request("POST", f"kv/data/{self.kv_path}", token=token,
             payload={"data": {"auth_json": raw.decode("utf-8")}, "options": {"cas": expected_version}})
         data = response.get("data")
-        version = data.get("version") if isinstance(data, dict) else None
+        version = _child(data, "version")
         if type(version) is not int or version != expected_version + 1:
             raise OpenBaoError("OpenBao did not confirm the OAuth CAS update")
         return version
@@ -180,8 +220,8 @@ class OpenBaoClient:
     def renew(self, token: str) -> OpenBaoLogin:
         response = self._request("POST", "auth/token/renew-self", token=token, payload={})
         auth = response.get("auth")
-        lease = auth.get("lease_duration", 0) if isinstance(auth, dict) else 0
-        renewable = auth.get("renewable", False) if isinstance(auth, dict) else False
+        lease = _child(auth, "lease_duration")
+        renewable = (_object(auth) or {}).get("renewable", False)
         if type(lease) is not int or lease <= 0 or not isinstance(renewable, bool):
             raise OpenBaoError("OpenBao token renewal returned an invalid lease")
         return OpenBaoLogin(token=token, lease_duration=lease, renewable=renewable)
@@ -191,27 +231,32 @@ class OpenBaoClient:
 
 # Only the trusted single-subscription Runner shares a pool row. Multi-account
 # stores retain the original serialized path until per-row routing is qualified.
-def single_codex_row(raw: bytes) -> dict[str, Any] | None:
+def single_codex_row(raw: bytes) -> dict[str, object] | None:
     validate_auth_store(raw)
-    store = json.loads(raw)
-    rows = (store.get("credential_pool") or {}).get("openai-codex")
-    if not isinstance(rows, list) or len(rows) != 1:
+    store = _decode(raw)
+    rows = _child(store.get("credential_pool"), "openai-codex")
+    entries = cast(list[object], rows) if isinstance(rows, list) else []
+    if len(entries) != 1:
         return None
-    row = rows[0]
-    if (not isinstance(row, dict) or row.get("auth_type") != "oauth"
-            or not isinstance(row.get("id"), str)
-            or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", row["id"])
-            or any(not isinstance(row.get(k), str) or not row[k] for k in ("access_token", "refresh_token"))
-            or (store.get("providers") or {}).get("openai-codex")):
+    row = _object(entries[0])
+    providers = store.get("providers")
+    if row is None or (providers is not None and _object(providers) is None):
+        return None
+    identity = row.get("id")
+    if (row.get("auth_type") != "oauth"
+            or not isinstance(identity, str)
+            or not re.fullmatch(r"[a-zA-Z0-9_-]{1,128}", identity)
+            or not _valid_pair(row)
+            or _child(providers, "openai-codex")):
         return None
     return row
 
 
-def _pair(row: dict[str, Any]) -> tuple[str, str]:
-    return row["access_token"], row["refresh_token"]
+def _pair(row: dict[str, object]) -> tuple[str, str]:
+    return _text(row, "access_token"), _text(row, "refresh_token")
 
 
-def _encode(store: dict[str, Any]) -> bytes:
+def _encode(store: dict[str, object]) -> bytes:
     return (json.dumps(store, separators=(",", ":"), sort_keys=True) + chr(10)).encode("utf-8")
 
 
@@ -245,7 +290,7 @@ except AuthError as error:
 """
 
 
-def native_auth_operation(request: dict[str, Any]) -> dict[str, Any]:
+def native_auth_operation(request: dict[str, object]) -> dict[str, object]:
     import os
     import subprocess
     env = dict(os.environ)
@@ -255,28 +300,58 @@ def native_auth_operation(request: dict[str, Any]) -> dict[str, Any]:
             ["/opt/hermes/bin/python", "-I", "-c", _NATIVE_AUTH_OPERATION],
             input=json.dumps(request), text=True, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, env=env, timeout=75, check=False)
-        result = json.loads(process.stdout)
-        if process.returncode or not isinstance(result, dict):
+        result = _object(cast(object, json.loads(process.stdout)))
+        if process.returncode or result is None:
             raise ValueError
         return result
     except (OSError, ValueError, subprocess.SubprocessError):
         raise OpenBaoError("Native Hermes OAuth operation failed") from None
 
 
-async def rotate_shared_codex(client, lease, request, *, native_operation=native_auth_operation):
+class OAuthClientPort(Protocol):
+    def login(self) -> OpenBaoLogin: ...
+    def read_auth_store(self, token: str) -> tuple[bytes, int]: ...
+    def read_workspace_routing_key(self, token: str) -> bytes: ...
+    def write_auth_store(self, token: str, expected_version: int, raw: bytes, /) -> int: ...
+    def renew(self, token: str) -> OpenBaoLogin: ...
+    def revoke(self, token: str) -> None: ...
+
+
+class RefreshClient(OAuthClientPort, Protocol):
+    def write_pending_refresh(self, token: str, expected_version: int, raw: bytes, /) -> int: ...
+
+
+@runtime_checkable
+class RefreshLease(Protocol):
+    @property
+    def lost(self) -> asyncio.Event: ...
+    async def acquire(self) -> None: ...
+    async def start_heartbeat(self) -> None: ...
+    def assert_held(self) -> None: ...
+    async def release(self) -> None: ...
+    async def close(self) -> None: ...
+    async def __aenter__(self) -> object: ...
+    async def __aexit__(self, exc_type: type[BaseException] | None,
+                        exc: BaseException | None, traceback: TracebackType | None, /) -> bool | None: ...
+
+
+async def rotate_shared_codex(client: RefreshClient, lease: RefreshLease, request: object, *,
+                              native_operation: Callable[[dict[str, object]], dict[str, object]] = native_auth_operation) -> dict[str, object]:
     """Short read/refresh/CAS transaction, with stale-observer adoption.
 
     Refresh is serialized with the existing serial Runner and all other
     refreshers. Never return a rotated pair until the authoritative CAS
     commits. Never retry a token POST after an uncertain rotation.
     """
-    import asyncio
-    if (not isinstance(request, dict)
-            or set(request) != {"id", "access_token", "refresh_token", "timeout_seconds"}
-            or any(not isinstance(request.get(k), str) or not request[k] or len(request[k]) > 65536
-                   for k in ("id", "access_token", "refresh_token"))
-            or type(request["timeout_seconds"]) not in (int, float)
-            or not 0 < request["timeout_seconds"] <= 60):
+    observed = _object(request)
+    if observed is None or set(observed) != {"id", "access_token", "refresh_token", "timeout_seconds"}:
+        raise OpenBaoError("Invalid shared Codex refresh request")
+    for key in ("id", "access_token", "refresh_token"):
+        value = observed.get(key)
+        if not isinstance(value, str) or not value or len(value) > 65536:
+            raise OpenBaoError("Invalid shared Codex refresh request")
+    timeout = observed.get("timeout_seconds")
+    if not isinstance(timeout, (int, float)) or type(timeout) not in (int, float) or not 0 < timeout <= 60:
         raise OpenBaoError("Invalid shared Codex refresh request")
     token = ""
     try:
@@ -285,15 +360,18 @@ async def rotate_shared_codex(client, lease, request, *, native_operation=native
             token = login.token
             raw, version = await asyncio.to_thread(client.read_auth_store, token)
             row = single_codex_row(raw)
-            if row is None or row["id"] != request["id"]:
+            if row is None or row["id"] != observed["id"]:
                 raise OpenBaoError("Shared Codex credential identity changed")
             lease.assert_held()
-            rotating = _pair(row) == _pair(request)
+            rotating = _pair(row) == _pair(observed)
             if rotating:
                 version = await asyncio.to_thread(client.write_pending_refresh, token, version, raw)
                 lease.assert_held()
-            result = await asyncio.to_thread(native_operation, {"operation": "refresh", "row": row, "observed": request})
-            if result.get("error"):
+            result = await asyncio.to_thread(native_operation, {"operation": "refresh", "row": row, "observed": observed})
+            error = result.get("error", False)
+            if type(error) is not bool:
+                raise OpenBaoError("Native refresh returned invalid error state")
+            if error:
                 # The native 429 classification explicitly guarantees no
                 # rotation. Other failures can be ambiguous: retain the
                 # durable fence, never replay the old refresh token.
@@ -301,18 +379,17 @@ async def rotate_shared_codex(client, lease, request, *, native_operation=native
                     lease.assert_held()
                     await asyncio.to_thread(client.write_auth_store, token, version, raw)
                 return result
-            if any(not isinstance(result.get(k), str) or not result[k]
-                   for k in ("access_token", "refresh_token")):
+            if not _valid_pair(result):
                 raise OpenBaoError("Native refresh returned invalid credentials")
             lease.assert_held()
             if rotating:
-                store = json.loads(raw)
-                updated = single_codex_row(raw)
+                store = _decode(raw)
+                updated = dict(row)
                 updated.update({k: result[k] for k in ("access_token", "refresh_token", "last_refresh") if k in result})
                 for k in ("last_status", "last_status_at", "last_error_code", "last_error_reason",
                           "last_error_message", "last_error_reset_at", "failure_reason", "status_cleared_at"):
                     updated.pop(k, None)
-                store["credential_pool"]["openai-codex"] = [updated]
+                _require_object(store.get("credential_pool"))["openai-codex"] = [updated]
                 await asyncio.to_thread(client.write_auth_store, token, version, _encode(store))
                 lease.assert_held()
             elif _pair(result) != _pair(row):
@@ -330,15 +407,15 @@ async def rotate_shared_codex(client, lease, request, *, native_operation=native
 class OpenBaoOAuthStoreSession:
     """Hold one cluster-wide refresh Lease and stage Hermes OAuth in memory only."""
 
-    client: OpenBaoClient
-    lease: Any
+    client: OAuthClientPort
+    lease: RefreshLease
     auth_path: Path
     token: str = field(default="", repr=False)
     initial_auth: bytes = field(default=b"", repr=False)
     version: int = 0
     lease_duration: int = 0
-    _stop: Any = field(default=None, repr=False)
-    _renewal_task: Any = field(default=None, repr=False)
+    _stop: asyncio.Event | None = field(default=None, repr=False)
+    _renewal_task: asyncio.Task[None] | None = field(default=None, repr=False)
     _renewal_error: BaseException | None = field(default=None, repr=False)
     _entered: bool = False
     _authoritative_auth: bytes = field(default=b"", repr=False)
@@ -367,7 +444,10 @@ class OpenBaoOAuthStoreSession:
                 raise OpenBaoError("Hermes memory profile is not a private directory")
             os.chmod(parent, 0o700)
             temporary = parent / (".auth-" + uuid.uuid4().hex + ".tmp")
-            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+            no_follow = cast(object, getattr(os, "O_NOFOLLOW", 0))
+            if type(no_follow) is not int:
+                raise OpenBaoError("Invalid private profile open flags")
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow
             descriptor = os.open(temporary, flags, 0o600)
             try:
                 os.write(descriptor, self.initial_auth)
@@ -401,8 +481,8 @@ class OpenBaoOAuthStoreSession:
                 self.client.write_auth_store, self.token, self.version, current)
         self.initial_auth = current
         await self.lease.release()
-        self._parallel_identity = row["id"]
-        return row["id"]
+        self._parallel_identity = _text(row, "id")
+        return self._parallel_identity
 
     async def _write_parallel_status(self) -> None:
         """Merge native cooldown metadata, never write back a stale grant."""
@@ -433,17 +513,20 @@ class OpenBaoOAuthStoreSession:
                 else:
                     updated.pop(k, None)
             if updated != disk:
-                store = json.loads(raw)
-                store["credential_pool"]["openai-codex"] = [updated]
+                store = _decode(raw)
+                _require_object(store.get("credential_pool"))["openai-codex"] = [updated]
                 self.lease.assert_held()
                 await asyncio.to_thread(self.client.write_auth_store, self.token, version, _encode(store))
 
     async def _renew_token(self) -> None:
         import asyncio
-        while not self._stop.is_set():
+        stop = self._stop
+        if stop is None:
+            raise OpenBaoError("OAuth renewal stop signal is unavailable")
+        while not stop.is_set():
             delay = max(1.0, self.lease_duration / 2)
             try:
-                await asyncio.wait_for(self._stop.wait(), timeout=delay)
+                await asyncio.wait_for(stop.wait(), timeout=delay)
                 return
             except TimeoutError:
                 pass
@@ -474,7 +557,6 @@ class OpenBaoOAuthStoreSession:
 
     async def _cleanup(self, *, release: bool, writeback: bool) -> None:
         import asyncio
-        import os
 
         errors: list[BaseException] = []
         if writeback and self.token and self.auth_path.is_file() and not self.auth_path.is_symlink():
@@ -519,35 +601,45 @@ class OpenBaoOAuthStoreSession:
                 await self.lease.release()
             except BaseException as error:
                 errors.append(error)
-        close_lease_client = getattr(self.lease, "close", None)
-        if close_lease_client is not None:
-            try:
-                await close_lease_client()
-            except BaseException as error:
-                errors.append(error)
+        try:
+            await self.lease.close()
+        except BaseException as error:
+            errors.append(error)
         self._entered = False
         if errors:
             raise OpenBaoError("OpenBao Hermes OAuth transaction cleanup failed") from None
 
-    async def __aexit__(self, exc_type, exc, traceback) -> bool:
+    async def __aexit__(self, exc_type: type[BaseException] | None,
+                        exc: BaseException | None, traceback: TracebackType | None) -> bool:
         await self._cleanup(release=True, writeback=True)
         return False
 
 
-async def _refresh_main(request: dict[str, Any]) -> dict[str, Any]:
+def _sdk_method(owner: object, name: str) -> Callable[..., object]:
+    method = cast(object, getattr(owner, name, None))
+    if not callable(method):
+        raise OpenBaoError("Pinned Kubernetes SDK operation unavailable")
+    return method
+
+
+async def _refresh_main(request: dict[str, object]) -> dict[str, object]:
     import os
     import sys
     # -I excludes PYTHONPATH; import only the immutable Runner source.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from kubernetes import client as kube_client, config as kube_config
-    from scripts.harbor_oauth_lease import KubernetesLeaseLock
+    kube_client = import_module("kubernetes.client")
+    kube_config = import_module("kubernetes.config")
+    lease_module = import_module("scripts.harbor_oauth_lease")
     if request.get("id") != os.environ.get("ACE_HARBOR_SHARED_OAUTH_ID"):
         raise OpenBaoError("Shared refresh is not bound to the active Runner")
-    configuration = kube_client.Configuration()
-    kube_config.load_incluster_config(client_configuration=configuration)
-    api = kube_client.CoordinationV1Api(api_client=kube_client.ApiClient(configuration=configuration))
-    lock = KubernetesLeaseLock(cast(object, api), os.environ["ACE_HARBOR_TRUSTED_NAMESPACE"],
+    configuration = _sdk_method(kube_client, "Configuration")()
+    _sdk_method(kube_config, "load_incluster_config")(client_configuration=configuration)
+    api_client = _sdk_method(kube_client, "ApiClient")(configuration=configuration)
+    api = _sdk_method(kube_client, "CoordinationV1Api")(api_client=api_client)
+    lock = _sdk_method(lease_module, "KubernetesLeaseLock")(api, os.environ["ACE_HARBOR_TRUSTED_NAMESPACE"],
                               lease_seconds=120, acquire_timeout_seconds=60)
+    if not isinstance(lock, RefreshLease):
+        raise OpenBaoError("Pinned Kubernetes refresh Lease interface unavailable")
     client = OpenBaoClient(os.environ["ACE_HARBOR_OPENBAO_ADDR"],
                            os.environ["ACE_HARBOR_OPENBAO_ROLE"],
                            os.environ.get("ACE_HARBOR_SERVICE_ACCOUNT_JWT",
@@ -562,9 +654,7 @@ if __name__ == "__main__":
     try:
         if sys.argv[1:] != ["refresh"]:
             raise OpenBaoError("Invalid shared OAuth operation")
-        request = json.loads(sys.stdin.read(196608))
-        if not isinstance(request, dict):
-            raise OpenBaoError("Invalid shared OAuth request")
+        request = _decode(sys.stdin.read(196608))
         result = asyncio.run(_refresh_main(request))
         print(json.dumps(result, separators=(",", ":")))
     except BaseException:

@@ -7,24 +7,27 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from types import TracebackType
+from infra.scripts.harbor_oauth_lease import KubernetesLeaseLock
+from typing import ClassVar, cast, final
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from infra.scripts.harbor_openbao_oauth import OpenBaoClient, OpenBaoError, validate_auth_store
+from infra.scripts.harbor_openbao_oauth import OpenBaoClient, OpenBaoError, OpenBaoLogin, single_codex_row, validate_auth_store
 
 
-VALID_AUTH = {"credential_pool": {"openai-codex": [{"auth_type": "oauth", "access_token": "synthetic-access", "refresh_token": "synthetic-refresh"}]}}
+VALID_AUTH: dict[str, object] = {"credential_pool": {"openai-codex": [{"auth_type": "oauth", "access_token": "synthetic-access", "refresh_token": "synthetic-refresh"}]}}
 
 
 class OpenBaoFixture(BaseHTTPRequestHandler):
-    requests = []
-    conflict = False
+    requests: ClassVar[list[tuple[str, str, str | None, object]]] = []
+    conflict: ClassVar[bool] = False
 
-    def log_message(self, *_args):
+    def log_message(self, format: str, *args: object) -> None:
         return
 
-    def _respond(self, status: int, value: dict):
+    def _respond(self, status: int, value: dict[str, object]) -> None:
         body = json.dumps(value).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
@@ -32,9 +35,9 @@ class OpenBaoFixture(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def do_POST(self):
+    def do_POST(self) -> None:
         body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
-        payload = json.loads(body or b"{}")
+        payload = cast(object, json.loads(body or b"{}"))
         type(self).requests.append(("POST", self.path, self.headers.get("X-Vault-Token"), payload))
         if self.path == "/v1/auth/kubernetes/login":
             self._respond(200, {"auth": {"client_token": "fixture-openbao-token", "lease_duration": 60, "renewable": True}})
@@ -49,7 +52,7 @@ class OpenBaoFixture(BaseHTTPRequestHandler):
         else:
             self._respond(404, {"errors": ["not found"]})
 
-    def do_GET(self):
+    def do_GET(self) -> None:
         type(self).requests.append(("GET", self.path, self.headers.get("X-Vault-Token"), None))
         if self.path == "/v1/kv/data/ace/local/harbor-hermes-oauth":
             self._respond(200, {"data": {"data": {"auth_json": json.dumps(VALID_AUTH)}, "metadata": {"version": 7}}})
@@ -59,9 +62,13 @@ class OpenBaoFixture(BaseHTTPRequestHandler):
             self._respond(404, {"errors": ["not found"]})
 
 
+@final
 class OpenBaoOAuthTests(unittest.TestCase):
+    server: ClassVar[ThreadingHTTPServer]
+    thread: ClassVar[threading.Thread]
+    address: ClassVar[str]
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         OpenBaoFixture.requests = []
         OpenBaoFixture.conflict = False
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), OpenBaoFixture)
@@ -70,7 +77,7 @@ class OpenBaoOAuthTests(unittest.TestCase):
         cls.address = f"http://127.0.0.1:{cls.server.server_port}"
 
     @classmethod
-    def tearDownClass(cls):
+    def tearDownClass(cls) -> None:
         cls.server.shutdown()
         cls.server.server_close()
         cls.thread.join(timeout=2)
@@ -129,7 +136,7 @@ class OpenBaoOAuthTests(unittest.TestCase):
         writes = [r for r in OpenBaoFixture.requests if r[1] == "/v1/kv/data/ace/local/harbor-hermes-oauth" and r[0] == "POST"]
         self.assertEqual(len(writes), 1)
         self.assertEqual(writes[0][2], "fixture-openbao-token")
-        self.assertEqual(writes[0][3]["options"], {"cas": 7})
+        self.assertEqual(object_dict(writes[0][3])["options"], {"cas": 7})
         self.assertNotIn("fixture-openbao-token", repr(self.client))
         self.assertEqual(OpenBaoFixture.requests[-1][1], "/v1/auth/token/revoke-self")
         with self.assertRaises(ValueError):
@@ -152,35 +159,95 @@ class OpenBaoOAuthTests(unittest.TestCase):
 
 
 
+def object_dict(value: object) -> dict[object, object]:
+    assert isinstance(value, dict)
+    return cast(dict[object, object], value)
+
+
+@final
 class FakeOAuthLock:
-    def __init__(self):
+    def __init__(self) -> None:
         self.lost = asyncio.Event()
         self.released = False
         self.closed = False
-    async def acquire(self): pass
-    async def start_heartbeat(self): pass
-    def assert_held(self):
-        if self.lost.is_set(): raise RuntimeError("lease lost")
-    async def release(self): self.released = True
-    async def close(self): self.closed = True
 
+    async def acquire(self) -> None:
+        pass
+
+    async def start_heartbeat(self) -> None:
+        pass
+
+    def assert_held(self) -> None:
+        if self.lost.is_set():
+            raise RuntimeError("lease lost")
+
+    async def release(self) -> None:
+        self.released = True
+
+    async def close(self) -> None:
+        self.closed = True
+
+    async def __aenter__(self) -> FakeOAuthLock:
+        await self.acquire()
+        await self.start_heartbeat()
+        return self
+
+    async def __aexit__(self, exc_type: type[BaseException] | None,
+                        exc: BaseException | None, traceback: TracebackType | None) -> None:
+        await self.release()
+
+
+@final
 class FakeOAuthClient:
-    def __init__(self, raw):
-        from infra.scripts.harbor_openbao_oauth import OpenBaoLogin
-        self.raw, self.writes, self.revoked = raw, [], []
+    def __init__(self, raw: bytes) -> None:
+        self.raw = raw
+        self.writes: list[tuple[str, int, bytes]] = []
+        self.revoked: list[str] = []
+        self.version: int = 7
+        self.fail_final_cas = False
         self.login_result = OpenBaoLogin("fixture-openbao-token", 60, True)
-    def login(self): return self.login_result
-    def read_auth_store(self, token):
-        assert token == "fixture-openbao-token"
-        return self.raw, 7
-    def write_auth_store(self, token, version, raw):
-        self.writes.append((token, version, raw))
-        return version + 1
-    def renew(self, token): return self.login_result
-    def revoke(self, token): self.revoked.append(token)
 
+    def login(self) -> OpenBaoLogin:
+        return self.login_result
+
+    def read_workspace_routing_key(self, token: str) -> bytes:
+        return bytes(32)
+
+    def read_auth_store(self, token: str) -> tuple[bytes, int]:
+        assert token == "fixture-openbao-token"
+        try:
+            validate_auth_store(self.raw)
+        except ValueError:
+            raise OpenBaoError("Uncertain refresh is fenced") from None
+        return self.raw, self.version
+
+    def _write(self, token: str, version: int, raw: bytes) -> int:
+        if version != self.version:
+            raise OpenBaoError("CAS conflict")
+        self.writes.append((token, version, raw))
+        self.raw = raw
+        self.version += 1
+        return self.version
+
+    def write_auth_store(self, token: str, version: int, raw: bytes) -> int:
+        if self.fail_final_cas:
+            raise OpenBaoError("CAS conflict")
+        return self._write(token, version, raw)
+
+    def write_pending_refresh(self, token: str, version: int, raw: bytes) -> int:
+        return self._write(token, version, json.dumps({"ace_harbor_pending_refresh": {
+            "previous_auth_json": raw.decode()}}).encode())
+
+    def renew(self, token: str) -> OpenBaoLogin:
+        return self.login_result
+
+    def revoke(self, token: str) -> None:
+        self.revoked.append(token)
+
+
+@final
 class OpenBaoOAuthStoreSessionTests(unittest.IsolatedAsyncioTestCase):
-    async def test_stages_rotated_auth_only_in_runner_memory_and_cas_writes_then_cleans(self):
+    async def test_stages_rotated_auth_only_in_runner_memory_and_cas_writes_then_cleans(self) -> None:
         from infra.scripts.harbor_openbao_oauth import OpenBaoOAuthStoreSession
         initial = json.dumps({"providers": {"openai-codex": {
             "auth_mode": "chatgpt", "tokens": {"access_token": "a", "refresh_token": "r"}}}}).encode()
@@ -199,7 +266,7 @@ class OpenBaoOAuthStoreSessionTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(lease.closed)
             self.assertFalse(auth_path.exists())
 
-    async def test_lease_loss_fails_closed_and_still_revokes_and_removes_auth(self):
+    async def test_lease_loss_fails_closed_and_still_revokes_and_removes_auth(self) -> None:
         from infra.scripts.harbor_openbao_oauth import OpenBaoOAuthStoreSession
         initial = json.dumps({"providers": {"openai-codex": {
             "auth_mode": "chatgpt", "tokens": {"access_token": "a", "refresh_token": "r"}}}}).encode()
@@ -209,52 +276,33 @@ class OpenBaoOAuthStoreSessionTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(OpenBaoError):
                 async with OpenBaoOAuthStoreSession(client, lease, auth_path) as session:
                     lease.lost.set()
-                    with self.assertRaises(OpenBaoError): session.assert_healthy()
+                    with self.assertRaises(OpenBaoError):
+                        session.assert_healthy()
             self.assertEqual(client.writes, [])
             self.assertEqual(client.revoked, ["fixture-openbao-token"])
             self.assertFalse(auth_path.exists())
 
+@final
 class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         from test_harbor_oauth_lease import FakeLeaseApi
         self.api = FakeLeaseApi()
-        self.row = {"id": "test-subscription", "auth_type": "oauth",
+        self.row: dict[str, str] = {"id": "test-subscription", "auth_type": "oauth",
                     "access_token": "fixture-a", "refresh_token": "fixture-r"}
         self.raw = json.dumps({"credential_pool": {"openai-codex": [self.row]}}).encode()
         self.client = FakeOAuthClient(self.raw)
-        self.client.version = 7
-        def read(token):
-            try:
-                validate_auth_store(self.client.raw)
-            except ValueError:
-                raise OpenBaoError("Uncertain refresh is fenced") from None
-            return self.client.raw, self.client.version
-        def write(token, version, raw):
-            if version != self.client.version:
-                raise OpenBaoError("CAS conflict")
-            self.client.writes.append((token, version, raw))
-            self.client.raw = raw
-            self.client.version += 1
-            return self.client.version
-        self.client.read_auth_store = read
-        self.client.write_auth_store = write
-        def pending(token, version, raw):
-            return write(token, version, json.dumps({"ace_harbor_pending_refresh": {
-                "previous_auth_json": raw.decode()}}).encode())
-        self.client.write_pending_refresh = pending
         self.rotations = 0
 
-    def lock(self):
-        from infra.scripts.harbor_oauth_lease import KubernetesLeaseLock
+    def lock(self) -> KubernetesLeaseLock:
         return KubernetesLeaseLock(self.api, "ace-harbor-trusted", acquire_timeout_seconds=4,
                                   sleep=lambda _: asyncio.sleep(0.005), heartbeat_seconds=15)
 
-    def request(self, **overrides):
+    def request(self, **overrides: object) -> dict[str, object]:
         return {**{k: self.row[k] for k in ("id", "access_token", "refresh_token")},
                 "timeout_seconds": 20, **overrides}
 
-    def native(self, request):
-        row, observed = request["row"], request["observed"]
+    def native(self, request: dict[str, object]) -> dict[str, object]:
+        row, observed = object_dict(request["row"]), object_dict(request["observed"])
         if row["refresh_token"] != observed["refresh_token"]:
             return {k: row[k] for k in ("access_token", "refresh_token")}
         self.rotations += 1
@@ -262,7 +310,7 @@ class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
         time.sleep(0.03)
         return {"access_token": "fixture-b", "refresh_token": "fixture-s", "last_refresh": "now"}
 
-    async def test_parallel_sessions_overlap_and_one_refresh_is_committed(self):
+    async def test_parallel_sessions_overlap_and_one_refresh_is_committed(self) -> None:
         from infra.scripts.harbor_openbao_oauth import OpenBaoOAuthStoreSession, rotate_shared_codex
         with tempfile.TemporaryDirectory() as directory:
             p = Path(directory)
@@ -286,11 +334,13 @@ class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
                 one.assert_healthy()
             # Both sessions exited using old local snapshots; neither reverted the chain.
             self.assertEqual(len(self.client.writes), 2)
-            self.assertEqual(json.loads(self.client.raw)["credential_pool"]["openai-codex"][0]["refresh_token"], "fixture-s")
+            row = single_codex_row(self.client.raw)
+            assert row is not None
+            self.assertEqual(row["refresh_token"], "fixture-s")
             self.assertFalse(one.auth_path.exists())
             self.assertFalse(two.auth_path.exists())
 
-    async def test_stale_identity_rejected_before_provider_operation(self):
+    async def test_stale_identity_rejected_before_provider_operation(self) -> None:
         from infra.scripts.harbor_openbao_oauth import rotate_shared_codex
         with self.assertRaises(OpenBaoError):
             await rotate_shared_codex(self.client, self.lock(), self.request(id="wrong"), native_operation=self.native)
@@ -298,11 +348,9 @@ class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.client.writes, [])
         self.assertEqual(self.api.holder, "")
 
-    async def test_cas_failure_never_returns_rotated_pair(self):
+    async def test_cas_failure_never_returns_rotated_pair(self) -> None:
         from infra.scripts.harbor_openbao_oauth import rotate_shared_codex
-        def conflict(*_):
-            raise OpenBaoError("CAS conflict")
-        self.client.write_auth_store = conflict
+        self.client.fail_final_cas = True
         with self.assertRaises(OpenBaoError):
             await rotate_shared_codex(self.client, self.lock(), self.request(), native_operation=self.native)
         self.assertEqual(self.rotations, 1)
@@ -313,11 +361,11 @@ class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
             await rotate_shared_codex(self.client, self.lock(), self.request(), native_operation=self.native)
         self.assertEqual(self.rotations, 1)
 
-    async def test_provider_rate_limit_restores_original_without_retry(self):
+    async def test_provider_rate_limit_restores_original_without_retry(self) -> None:
         from infra.scripts.harbor_openbao_oauth import rotate_shared_codex
-        failure = {"error": True, "code": "codex_rate_limited", "retry_after": 15}
-        calls = []
-        def native(request):
+        failure: dict[str, object] = {"error": True, "code": "codex_rate_limited", "retry_after": 15}
+        calls: list[object] = []
+        def native(request: dict[str, object]) -> dict[str, object]:
             calls.append(request["operation"])
             return failure
         result = await rotate_shared_codex(self.client, self.lock(), self.request(), native_operation=native)
@@ -326,15 +374,28 @@ class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(self.client.writes), 2)
         self.assertEqual(self.client.raw, self.raw)
 
-    async def test_multi_row_store_preserves_serial_mode(self):
+    async def test_malformed_rate_limit_never_reopens_fence(self) -> None:
+        from infra.scripts.harbor_openbao_oauth import rotate_shared_codex
+
+        def native(request: dict[str, object]) -> dict[str, object]:
+            return {"error": "true", "code": "codex_rate_limited"}
+
+        with self.assertRaises(OpenBaoError):
+            await rotate_shared_codex(self.client, self.lock(), self.request(), native_operation=native)
+        with self.assertRaises(ValueError):
+            validate_auth_store(self.client.raw)
+        self.assertEqual(len(self.client.writes), 1)
+        self.assertEqual(self.api.holder, "")
+
+    async def test_multi_row_store_preserves_serial_mode(self) -> None:
         from infra.scripts.harbor_openbao_oauth import OpenBaoOAuthStoreSession
-        store = json.loads(self.raw)
-        store["credential_pool"]["openai-codex"].append({**self.row, "id": "other"})
+        store = {"credential_pool": {"openai-codex": [self.row, {**self.row, "id": "other"}]}}
         self.client.raw = json.dumps(store).encode()
         with tempfile.TemporaryDirectory() as directory:
-            async with OpenBaoOAuthStoreSession(self.client, self.lock(), Path(directory) / "auth.json") as session:
+            lock = self.lock()
+            async with OpenBaoOAuthStoreSession(self.client, lock, Path(directory) / "auth.json") as session:
                 self.assertIsNone(await session.enable_parallel())
-                self.assertEqual(self.api.holder, session.lease.identity)
+                self.assertEqual(self.api.holder, lock.identity)
             self.assertEqual(self.client.writes, [])
 
 
