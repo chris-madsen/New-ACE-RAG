@@ -53,3 +53,23 @@ Required BUILD/ARCH/SEC/PLAN gates SHALL report actual independent evidence and 
 #### Scenario: Incomplete verification
 - **WHEN** tests are missing or G02 is not approved
 - **THEN** no false PASS, merge/release approval or production claim is emitted
+
+### Requirement: AC-035 — Protected acceptance and independent planning
+
+Managed SDLC SHALL preserve independently protected verification, artifact authority and risk floors, including isolated A/B planning and canonical C synthesis for material T2. (Trace: FR-10,11; NFR-03,05,09,10)
+
+#### Scenario: Independent planning
+- **WHEN** material T2 requires plan refinement
+- **THEN** A and B use fresh isolated contexts on identical frozen inputs; only C owns the resulting canonical design/tasks/briefs, and missing isolation is disclosed
+
+#### Scenario: Protected review
+- **WHEN** a worker attempts to change tests, scope, status or a required approval through an alternate surface
+- **THEN** mandatory acceptance is not advanced by worker assertions, stale or forged evidence, unavailable judge or changed protected tests
+
+#### Scenario: Pinned skills
+- **WHEN** a task invokes an approved SDLC stage
+- **THEN** relevant pinned project skills are discoverable with verifiable provenance, loaded only as needed and subordinate to accepted policy; answered owner questions are not repeated
+
+#### Scenario: Observable contracts
+- **WHEN** an actual capability is accepted
+- **THEN** applicable Meyer preconditions, postconditions, invariants, frame and exceptional conditions have real boundary evidence; structural or mock-only results cannot grant production approval

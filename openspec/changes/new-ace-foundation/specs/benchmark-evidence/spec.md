@@ -93,3 +93,27 @@ Benchmark evidence SHALL bind exact source, runtime, configuration, dependency a
 #### Scenario: Evidence publication
 - **WHEN** a report is published
 - **THEN** only approved redacted aggregates are exposed; raw sensitive traces stay protected
+
+### Requirement: AC-034 — Protected holdout and causal evidence
+
+Evaluation SHALL distinguish tuning from frozen held-out acceptance and actual model-visible treatment effects from configuration-only differences, with protected tests and complete reconciled resource and usage evidence. (Trace: FR-12,15; NFR-01,02,03,05)
+
+#### Scenario: Holdout qualification
+- **WHEN** a savings claim is evaluated on Full
+- **THEN** fixed held-out task and oracle identities are frozen before qualification and expected patches and hidden tests are inaccessible to implementation workers
+
+#### Scenario: No activation
+- **WHEN** candidate tokens are lower but the relevant treatment was not observed
+- **THEN** the observed difference is reported without causal attribution to that component
+
+#### Scenario: Invalid receipt
+- **WHEN** usage records are duplicate, cumulative, wrong-arm/model/attempt or incomplete
+- **THEN** reconciliation rejects double counting and marks unresolved usage unknown rather than certifying an invalid result
+
+#### Scenario: Cost and resources
+- **WHEN** a matched workload is evaluated
+- **THEN** report tokens and billed usage where available, auxiliary and infrastructure costs where applicable, disk/CPU/RAM and elapsed time, independently accepted outcomes and false acceptance
+
+#### Scenario: Unsupported model selection
+- **WHEN** a requested exact supported model or reasoning configuration cannot be supplied
+- **THEN** the run is blocked or labelled unsupported rather than silently normalized

@@ -65,3 +65,57 @@ Index access SHALL remain revision-correct, isolated and incrementally refreshed
 #### Scenario: Incremental refresh
 - **WHEN** an indexed supported file changes
 - **THEN** the updated result matches current source and incremental refresh is used where supported; cold/warm timing is recorded
+
+### Requirement: AC-028 — Safe workspace and exact read boundary
+
+Code discovery SHALL be read-only with respect to user source, and SHALL resolve canonical workspace and file identities under the authorized scope before accessing or citing bytes. (Trace: FR-01,02; NFR-07,08,09)
+
+#### Scenario: Path escape
+- **WHEN** a requested path or symlink resolves outside the authorized workspace
+- **THEN** access is denied with a redacted security event
+
+#### Scenario: Concurrent dirty source
+- **WHEN** a tracked or untracked file changes during observation or materialization, even with the same size/mtime or HEAD
+- **THEN** the mismatch is detected by trustworthy source observation or coverage is marked uncertain; stale bytes are not reported current
+
+#### Scenario: Exact artifact expansion
+- **WHEN** an authorized large source artifact contains Unicode and mixed newline sequences
+- **THEN** expansion reconstructs identical bytes and a maintained versioned digest without silently modifying the worktree
+
+
+### Requirement: AC-029 — Trustworthy completeness and recovery
+
+Complete evidence SHALL require valid results or verified empty outcomes from all required sources. Native index generation, cancellation and recovery SHALL not expose stale or partial observations as current. (Trace: FR-01,02,05; NFR-04,07,09)
+
+#### Scenario: Missing required evidence
+- **WHEN** an applicable required source fails or returns unverifiable evidence
+- **THEN** available evidence remains attributed and the result identifies missing coverage as partial, unavailable or denied
+
+#### Scenario: Stale generation or restart
+- **WHEN** an older index update races a newer source observation or a provider crashes during update
+- **THEN** the result cannot roll back verified source or claim completeness from partial publication
+
+#### Scenario: Cancelled operation
+- **WHEN** a native operation stalls or is cancelled before a subsequent healthy request
+- **THEN** the subsequent request completes within bounds or reports unavailability; late results cannot be attributed to its turn
+
+
+### Requirement: AC-030 — Relevant native evidence and provenance
+
+Code discovery SHALL prefer maintained native discovery and exact current evidence, distinguish lexical, structural and verified semantic claims, and avoid unnecessary repeat delivery. (Trace: FR-01,02,05,08; NFR-03,04,07,10)
+
+#### Scenario: Behavior and symbol lookup
+- **WHEN** a task describes behavior without a symbol or asks for an exact identifier
+- **THEN** authorized native capabilities or explicit supported fallback find relevant evidence; unavailable semantic capability is not presented as verified semantic retrieval
+
+#### Scenario: Repeated unchanged evidence
+- **WHEN** the consumer has already received unchanged evidence and can resolve its identity
+- **THEN** reuse avoids unnecessary retransmission where supported, while changed digest/range is disclosed and exact expansion remains available
+
+#### Scenario: Provider provenance
+- **WHEN** a result is registered, retrieved, delivered or independently checked
+- **THEN** the evidence states which stages were actually observed and the effective provider identity; registration or policy admission alone does not prove delivery
+
+#### Scenario: Semantic precision
+- **WHEN** a task requires definitions, references, types, diagnostics or write-access distinctions
+- **THEN** supported real semantic capabilities are tested against independent oracles; an outline or lexical approximation is not credited as exact LSP verification

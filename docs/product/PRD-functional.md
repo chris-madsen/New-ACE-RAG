@@ -2,7 +2,7 @@
 
 **Stage S / Requirements · 2026-12-13 · Owner decisions Q1–Q9 and infrastructure/UI clarification**
 
-Status: owner requirements agreed in the conversation; this document is the synthesized wording for review. Architecture, actual compatibility, and implementation evidence remain unapproved/unverified. Source: [AI SDLC Flow](../../README.md), [SDLC routing](../sdlc/README.md), [repository layout](../architecture/repository-layout.md). Companion: [Non-functional PRD](PRD-nonfunctional.md). Terms: [Glossary](GLOSSARY.md).
+Status: owner requirements agreed in the conversation; this document is the synthesized wording for review. Architecture, actual compatibility, and implementation evidence remain unapproved/unverified. Source: [AI SDLC Flow](../sdlc/flow.md), [SDLC routing](../sdlc/README.md), [repository layout](../architecture/repository-layout.md). Companion: [Non-functional PRD](PRD-nonfunctional.md). Terms: [Glossary](GLOSSARY.md).
 
 ## Problem and outcome
 
@@ -62,6 +62,10 @@ Minimal: three original CodeGraph prompts (Gin, Excalidraw, OkHttp) plus one fix
 ## Out of scope for MVP
 
 Rewriting the existing ACE, mandatory Bifröst or a Kubernetes dependency inside ACE Core, a new parser/index/LLM proxy/scheduler, implementing all factory candidates, full documentation RAG/temporal memory, custom language servers, native Windows/macOS qualification, production certification, and compulsory installation of every optimizer. Post-MVP features are explicit future work, not abandoned.
+
+## Legacy acceptance refinements
+
+The [legacy specification reconciliation](../research/legacy-spec-reconciliation.md) refines FR-01/02/05, FR-09–14 and related acceptance criteria: canonical read-only source access, verified coverage and cancellation, protected native role pipelines, trusted worker identity, and immutable deployment evidence. These are reviewable refinements of approved scope; no new mandatory graph, gateway, scheduler or post-MVP service. Deferred document and memory requirements remain recorded for later changes.
 
 ## Requirements-to-verification handoff
 

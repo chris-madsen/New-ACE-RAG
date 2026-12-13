@@ -1,6 +1,6 @@
 # New ACE SDLC — selective skill routing
 
-The [project flow](../../README.md) defines the foundation sequence and candidate scope. This is the compact operational entrypoint. The inherited detailed skill set lives at `.agents/skills`; [provenance](skill-provenance.json) records the source snapshot. `reference/` contains detailed historical procedures, examples and templates; their old runtime assumptions, paths and command names are not active New ACE policy. For any full historical reference not included locally, inspect the pinned Hybrid-RAG source from the provenance record.
+The [stage flow](flow.md) defines the artifact-production sequence. This is the compact operational entrypoint. The inherited detailed skill set lives at `.agents/skills`; [provenance](skill-provenance.json) records the source snapshot. `reference/` contains detailed historical procedures, examples and templates; their old runtime assumptions, paths and command names are not active New ACE policy. For any full historical reference not included locally, inspect the pinned Hybrid-RAG source from the provenance record.
 
 | Intent / risk | Read on demand | Output |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Use the exact stage and fresh inputs. A skill is instructions, not proof of exec
 
 ## Install / discovery
 
-Use native Hermes project-skill discovery, not a second installer or global copied prompts. Clone the repo, run the agent from its worktree, and in the intended Hermes profile explicitly trust that reviewed project using `hermes skills trust <absolute-project-root>` **if supported by the installed version**. In the pinned Hermes source inspected for this bootstrap, `.agents/skills` is a supported project directory and trust is per root. Each separate worktree may need explicit trust. Do not trust arbitrary clones or copy skills into shared/global profiles. Confirm actual discovery and stage invocation; an index of names/descriptions is not the same as loading all bodies. For older Hermes versions use its documented project-scoped external skills directory only after verifying behavior. For Codex use native repo-local `.agents/skills`. The ChatGPT conversation runtime cannot permanently install arbitrary local SKILL.md files; read the repository skills through the GitHub connector as needed.
+Use native Hermes project-skill discovery, not a second installer or global copied prompts. Clone the repo, run the agent from its worktree, and in the intended Hermes profile explicitly trust that reviewed project using `hermes skills trust <absolute-project-root>` **if supported by the installed version**. In the pinned Hermes source inspected for this bootstrap, `.agents/skills` is a supported project directory and trust is per root. Each separate worktree may need explicit trust. Do not trust arbitrary clones or copy skills into shared/global profiles. Confirm actual discovery and stage invocation; an index of names/descriptions is not the same as loading all bodies. For older Hermes versions use its documented project-scoped external skills directory only after verifying behavior. For Codex use native repo-local `.agents/skills`. When a host does not support native skill invocation, read and apply the relevant project instructions explicitly and record that invocation was not observed.
 
 ## Historical reference usage
 

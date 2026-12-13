@@ -61,3 +61,23 @@ Parallel workers SHALL isolate writable workspace, session and profile state, cr
 #### Scenario: Foreign context
 - **WHEN** a worker attempts to access unauthorized state from another task
 - **THEN** access is denied and no foreign credentials or dirty source enter its context
+
+### Requirement: AC-036 — Protected native pipeline lifecycle
+
+Managed role pipelines SHALL preserve exact task/run/profile/workspace identity, dependency and write-scope constraints, idempotent native dispatch, and evidence-gated successor release. (Trace: FR-09,10,11,14; NFR-08,09,10,12)
+
+#### Scenario: Replay or interrupted publication
+- **WHEN** a canonical OpenSpec phase graph is projected or reconciled in native Kanban
+- **THEN** duplicate or partial runnable cards, missing dependencies, cycles and conflicting writable scopes are prevented; native status does not automatically grant canonical acceptance
+
+#### Scenario: Parallel refill
+- **WHEN** a qualified worker slot becomes free while other independent tasks run
+- **THEN** the next eligible dependency-ready task can claim it without an artificial batch barrier or conflict with another writer
+
+#### Scenario: Protected successor
+- **WHEN** a worker claims completion, review or retry
+- **THEN** current scoped run, claim, actual profile/worktree, source and verification evidence are checked before protected successors become ready
+
+#### Scenario: Recovery or operator control
+- **WHEN** a managed task is paused, cancelled, retried or crashes
+- **THEN** bounded operator-authorized controls preserve logical identity and completed effects; untrusted learning cannot change mandatory policy

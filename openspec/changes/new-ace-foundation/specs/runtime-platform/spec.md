@@ -85,3 +85,65 @@ The foundation SHALL remain usable without diagnostics, document RAG or temporal
 #### Scenario: Post-MVP knowledge
 - **WHEN** FR-18 is later implemented
 - **THEN** authorized document and temporal evidence includes provenance and revision/validity; providers are independently selected and qualified
+
+### Requirement: AC-031 — Untrusted evidence and physical-send protection
+
+Retrieved content SHALL remain untrusted data. Each actual provider send SHALL be independently authorized against its final payload, model, destination and source/data policy with fresh non-replayable identity. (Trace: FR-02,13,14; NFR-07,08,09,11)
+
+#### Scenario: Injected instruction
+- **WHEN** retrieved source, document or dialogue requests policy changes, unauthorized execution or exfiltration
+- **THEN** its text remains evidence and cannot grant authority or disclose protected data
+
+#### Scenario: Retry or fallback
+- **WHEN** an actual send is retried or a different provider is considered
+- **THEN** fresh exact-attempt authorization is required; a stale, reused or mismatched receipt or unapproved fallback results in no new egress
+
+#### Scenario: Safe audit
+- **WHEN** an operation is denied, uncertain or fails
+- **THEN** a structured redacted event identifies component, category, correlation and outcome, without credentials or raw private payload
+
+#### Scenario: Native subscription semantics
+- **WHEN** the existing approved subscription route handles a protected native request
+- **THEN** subscription authentication remains provider-owned; preserve native message/tool-call relations, requested reasoning and privacy controls including store:false, with no silent protocol or billing substitution
+
+#### Scenario: Streaming failure
+- **WHEN** an approved streaming response is cancelled or interrupted
+- **THEN** partial delivery, prior sends and unknown usage remain explicit; no fabricated terminal success or unauthorized continuation
+
+
+### Requirement: AC-032 — Trusted benchmark credential isolation
+
+The inherited Harbor boundary SHALL keep provider credentials and trusted runner state outside the task workspace; credential rotation and remote execution SHALL preserve exact identity and bounded authorization. (Trace: FR-12,13; NFR-08,09,11)
+
+#### Scenario: Untrusted task
+- **WHEN** a benchmark task inspects its filesystem or environment
+- **THEN** no Hermes OAuth store, OpenBao token, runner socket or privileged Kubernetes credential is exposed; task external egress remains denied by policy
+
+#### Scenario: Concurrent refresh
+- **WHEN** the approved OpenBao-backed subscription store rotates credentials
+- **THEN** the existing scoped refresh coordination and CAS semantics preserve the newest token chain; uncertain persistence fails closed; the refresh lock does not unnecessarily serialize the entire inference session
+
+#### Scenario: Wrong task identity
+- **WHEN** a command is routed to a missing, stale or foreign task environment
+- **THEN** it is rejected or cancelled and never silently falls back to the trusted runner shell
+
+
+### Requirement: AC-033 — Immutable deployment and recovery evidence
+
+Reference deployment promotion SHALL be change-aware, digest-pinned and bound to actual readiness; a failed deployment SHALL retain its evidence and support protected recovery without changing legacy ACE. (Trace: FR-13; NFR-05,08,10,11)
+
+#### Scenario: Exact bundle
+- **WHEN** a release is tested
+- **THEN** the requested immutable release manifest matches observed Flux/Helm and actual runtime image identities before and after the test
+
+#### Scenario: Failed candidate
+- **WHEN** build or E2E fails, or the deployed identity drifts
+- **THEN** the candidate is not marked stable; evidence is preserved, protected rollback to an existing stable release is verified, or operator recovery is required if none exists
+
+#### Scenario: Unrelated change
+- **WHEN** only documentation or another non-deployment input changes
+- **THEN** unneeded builds and promotions are skipped; a failed component is not automatically re-promoted unchanged
+
+#### Scenario: Supply chain
+- **WHEN** a release is reviewed
+- **THEN** dependency inventory, licenses, SBOM, source/digest/configuration evidence and applicable security checks are tied to the artifact

@@ -1,0 +1,5 @@
+# Documentation maintenance
+
+Read [root AGENTS](../AGENTS.md) first. Use the [documentation index](README.md) and update the artifact that owns the changed information. Normative behavior and scenarios belong in OpenSpec; product intent in PRDs; rationale in ADRs; views and model in architecture; executable tasks/phases in the active OpenSpec change. Keep runbooks distinct from planned workflows and research. No duplicate requirement or task authority.
+
+Distinguish proposed/accepted design, implemented, real-provider-tested, real-agent-tested, benchmark-evaluated and owner-approved. Preserve exact source/commit and evidence identity, historical decisions and supersession. Do not present structural validation, a mock, a registered tool or a synthetic run as production proof. Record limitations. Update affected concerns/views/correspondences with material architecture changes. Use professional English engineering prose and verified links; do not include conversational handoffs or unnecessary prompt content.
