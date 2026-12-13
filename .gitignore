@@ -1,0 +1,21 @@
+# Local execution / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.ace/
+.codegraph/
+.hermes/
+.serena/
+.worktrees/
+.worktree/
+artifacts/
+.cache/
+node_modules/
+.venv/
+__pycache__/
+dist/
+build/
+coverage/
+.pytest_cache/
