@@ -1,7 +1,20 @@
-# Architecture description
+# New ACE architecture description
 
-Status: architecture not yet designed or accepted. A consumes the [behavioral specifications](../../openspec/README.md) and PRDs. The [repository layout](repository-layout.md) is a proposal, not a module or deployment decision.
+**AD:** NACE-AD-001, edition 0.1 (proposed). **Requirements baseline:** `0e6fd28b17170c837ecefd60a39ab28d52f444d4`. No product runtime is implemented in this repository yet. The architecture describes a proposed target, not a deployed system or certification.
 
-Reuse the organizing concepts of ISO/IEC/IEEE 42010:2022 from [Hybrid-RAG's architecture description](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/docs/architecture/README.md), without claiming formal conformance. During A establish entity of interest, stakeholders and concerns, viewpoint catalog, model kinds and correspondences. Keep one coherent model: strategic DDD, Event Storming, tactical DDD/ADTs, explicit lifecycle/DbC; FSM only if justified. Create the required context, functional, information, runtime, security, deployment, quality and governance views when there is actual content. Record essential decisions in [ADR register](../adr/README.md), trace ACs to decisions/interfaces/oracles in OpenSpec design.md, and document architecture fitness contracts and evidence limits. Executable rules/tests belong outside the documentation tree. Avoid duplicate diagrams or a second canonical design.
+The structure adopts ISO/IEC/IEEE 42010:2022 concepts used by Hybrid-RAG, not a claim of formal conformance. The canonical change is [New ACE foundation](../../openspec/changes/new-ace-foundation/design.md).
 
-[Documentation index](../README.md)
+| Artifact | Concern / purpose |
+| --- | --- |
+| [Architecture model](model.md) | Strategic DDD, Event Storming, tactical functional model, module seams |
+| [Runtime and integration views](views/runtime.md) | C4 context/container/component, sequences, role/mode switching |
+| [Security and deployment views](views/security-deployment.md) | DFD/trust boundaries, worktree and provider isolation, Nix/k3s/GitOps |
+| [Quality and governance views](views/quality-governance.md) | Kanban lifecycle, benchmark design, DbC and fitness functions |
+| [Upstream qualification](../research/architecture-source-evidence.md) | Observed source facts, reusable mechanisms and gaps |
+| [Decision register](../adr/README.md) | Proposed ADRs, alternatives, consequences and status |
+| [AC crosswalk](../../openspec/changes/new-ace-foundation/design.md#acceptance-crosswalk) | All 36 behavioral ACs to owner, interface, decision and oracle |
+| [Repository layout](repository-layout.md) | Target placement; create source modules only with implementation |
+
+Stakeholders: developer (low overhead and intuitive controls); Architect (reliable evidence and decisions); Programmer (correct scoped edits); reviewer (independent oracles); operator (reproducible, secure release/recovery); external orchestrator (native worker lifecycle); evaluator (matched complete cost and quality). Their concerns are addressed by the linked views and AC crosswalk. Conflicting interests (latency vs semantic coverage, compression vs fidelity, concurrency vs security) are explicit in ADRs. Correspondence: task/workspace/turn/attempt identities in runtime, security and quality views refer to the same scoped run; an operational card or a tool receipt never grants canonical acceptance or provider permission.
+
+All ADRs are proposed until owner review. No G02, deployment, actual benchmark, or independent planning synthesis is claimed.
