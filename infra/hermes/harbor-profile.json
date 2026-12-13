@@ -1,0 +1,33 @@
+{
+  "auth": {
+    "adopt_external_logins": false
+  },
+  "tools": {
+    "tool_search": {
+      "enabled": "off"
+    }
+  },
+  "compression": {
+    "codex_responses_native": false,
+    "codex_app_server_auto": "off"
+  },
+  "tool_budget": {
+    "mcp_result_size_chars": 100000
+  },
+  "auxiliary": {
+    "title_generation": {
+      "model_upgrade_enabled": false
+    }
+  },
+  "skills": {
+    "auto_load": [],
+    "project_discovery": false,
+    "trusted_project_dirs": [],
+    "external_dirs": [],
+    "create_dir": "",
+    "inline_shell": false
+  },
+  "delegation": {
+    "worktree_isolation": false
+  }
+}

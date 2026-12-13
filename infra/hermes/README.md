@@ -1,0 +1,58 @@
+# Native Hermes runtime reuse
+
+The same reviewed fork as Hybrid-RAG is pinned in the runner inputs:
+chris-madsen/hermes-agent at 9527545eb284651cfa73297a1893a90a905c0d7c.
+The fork already contains the native improvements. Never reapply historical patch
+receipts 0001–0008. The first two were historical worktree patches against an
+earlier runtime; the selected fork must be qualified on its own merits.
+native-runtime.json records exact fork tree, source hashes and historical patch
+hashes, taken from the old builder and runtime checks.
+
+Reused: native file search, evidence-preserving pruning, auxiliary usage lineage,
+selective eager tool search, request component observations, eager MCP bridge
+recovery, structured file reads and replay, shared native OAuth refresh. The
+pinned fork is a runtime dependency, not a benchmark-only modification.
+
+The Harbor candidate profile is a source-controlled common policy; it retains the
+old native compression path and result budget, prevents external-login adoption
+and unrelated title inference. Compact skill restrictions are for the isolated
+Harbor profile only. Do not silently use the historical CBM-specific eager tool
+list or alter the native comparison arm. The profile is not yet installed by a
+New ACE Runner.
+
+## Shared subscription credentials
+
+Owner-authorized reuse of the existing subscription, **not a second copy of the
+refresh grant**. The nonsecret coordinates in shared-oauth.json correspond to the
+existing OpenBao KV record, Kubernetes service account and refresh Lease.
+The reused runner values reference these same coordinates. The existing Lease
+and service account were observed on the cluster. Do not provision a second KV
+record for the same grant, duplicate its Lease, or copy auth.json into source,
+images, task pods or logs. Each trusted Runner stages its own auth.json in
+memory and retains the original native CAS/refresh protocol. The old fork's
+refresh transport requires /opt/ace/scripts/harbor_openbao_oauth.py and
+/opt/harbor/bin/python; the runner build must stage the reused scripts at those
+paths. The repository location is infra/scripts, not a new runtime protocol.
+
+The existing workspace-routing and task terminal plugins are imported unchanged.
+For the Harbor signing path, nativeCbmBinary and managed CBM settings must remain
+unset; the optional CBM bootstrap was intentionally not copied. The same
+approved native Responses route and workspace binding are required. No alternate
+API-key or direct-provider route is introduced. Existing protected Kanban/SDLC
+guards remain a separate integration phase.
+
+The runner values are a rendering candidate with an unpublished zero digest.
+No live Runner, OpenBao login, credential read, refresh, model call, deployment,
+or change to existing platform resources has occurred. Qualification remains:
+adapt the complete agent adapter and builder, publish/build an actual OCI
+candidate, bind CodeGraph's native stdio server to the actual task pod, then
+run the matched benchmark. Do not apply the zero-digest template.
+
+## Qualification
+
+Run `bash infra/hermes/qualify.sh HERMES_CHECKOUT HERMES_PYTHON` with the exact
+clean fork and a prepared dependency environment. This checks source hashes,
+native pruning, auxiliary lineage, usage, profile settings, native refresh and
+the existing routing signer. The normal deterministic CI runs portable tests
+for the reused refresh Lease, OpenBao CAS, terminal transport and routing.
+No live provider or real credentials are used by these fixtures.

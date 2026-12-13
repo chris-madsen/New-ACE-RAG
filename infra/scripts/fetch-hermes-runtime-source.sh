@@ -26,3 +26,5 @@ git -C "$destination" checkout --detach "$revision"
 [[ "$(git -C "$destination" rev-parse HEAD)" == "$revision" ]]
 [[ "$(git -C "$destination" rev-parse HEAD^{tree})" == "$tree" ]]
 git -C "$destination" diff --quiet HEAD --
+
+python3 "$root/hermes/verify-native-runtime.py" "$destination"

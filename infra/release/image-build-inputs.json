@@ -34,7 +34,8 @@
     "infra/worktrees/",
     "infra/release/",
     "infra/scripts/",
-    "infra/oci-images/"
+    "infra/oci-images/",
+    "infra/hermes/"
   ],
   "images": {
     "codegraph": [

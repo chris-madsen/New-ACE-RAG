@@ -27,3 +27,17 @@ Also reused the pinned legacy Nix bootstrap (not executed here). The local OCI b
 - `.github/workflows/ace-harbor-runner-publish.yml`: existing pinned checkout, Nix bootstrap, trusted BuildKit startup/shutdown, Skopeo digest-preserving publication and SBOM/attestation steps adapted to CodeGraph image only, manual main dispatch. No automatic cluster promotion.
 
 The full legacy deployment-release/e2e scripts, trusted Runner with OAuth/terminal integration, and Flux release promotion are coupled to legacy components and remain to be adapted together in F02/F10. Do not claim a migrated or active CD system from a candidate image workflow. No provider, cluster, operator profile or old repository changes here.
+
+## Hermes runtime and shared subscription reuse
+
+Source Hybrid-RAG at 817faf87ece9e968155cee237a0c510fc9a699a2.
+Imported historical patch receipts 0003–0008, the exact old native source
+checks, original Harbor OAuth Lease/OpenBao/usage modules, task-terminal plugin
+with its upstream Dispatch license, and existing workspace-routing plugin
+(without optional CBM bootstrap). The imported Python tests have only path
+adaptations and selected non-CBM routing cases. Close the inherited HTTPError
+response before rethrowing the same redacted error; this fixes the resource
+warning observed in the migrated test. The original shared auth record and
+Lease coordinates are retained, not migrated into a separate credential store.
+See hermes/README.md. Runner Helm values reuse the existing trusted identity,
+with separate New ACE image/input/job names and unpublished digest marker.

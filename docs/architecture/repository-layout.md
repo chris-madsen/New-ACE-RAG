@@ -27,6 +27,7 @@ New-ACE-RAG/
   scripts/                  bounded tooling only
   infra/
     nix/                    flake, lock, development/build toolchain
+    hermes/                 pinned native runtime, profile policy and qualification
     oci-images/             Dockerfiles, artifact inputs
     helm/                   chart pins and values
     k8s/                    task policy, GitOps manifests
