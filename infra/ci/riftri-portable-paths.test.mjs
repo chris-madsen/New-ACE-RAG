@@ -10,7 +10,7 @@ test('Riftri portable upstream control resolves the actual New ACE repository', 
   // The script resides in infra/worktrees/tests; two levels only reach infra.
   assert.match(script, /ace="\$\(cd "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)\/\.\.\/\.\.\/\.\." && pwd -P\)"/u);
   const root = resolve(dirname(scriptPath), '../../..');
-  assert.equal(root, '.'.replace('.', resolve('.')));
+  assert.equal(root, resolve('.'));
   for (const required of [
     'infra/worktrees/git-worktree-lifecycle.mjs',
     'infra/worktrees/tests/riftri-portable-qualification.sh',
