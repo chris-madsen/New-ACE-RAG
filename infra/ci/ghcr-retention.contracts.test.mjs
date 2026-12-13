@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { assertUnchangedInventory, deletionOrder, planPackageRetention } from './ghcr-retention.mjs';
+import { assertUnchangedInventory, deletionOrder, planPackageRetention, protectedRegistryRoots } from './ghcr-retention.mjs';
 
 const version = (id, day, tags = [`commit-${id}`]) => ({
   id,
@@ -86,4 +86,14 @@ test('incomplete graph for even an unprotected candidate stops retention', () =>
   const graph = new Map(versions.slice(1).map((item) => [item.name, { children: [] }]));
   assert.throws(() => planPackageRetention({ versions, activeDigests: [], now: '2026-12-05T00:00:00Z', manifestGraph: graph }), /incomplete OCI graph/u);
   assert.throws(() => planPackageRetention({ versions: [...versions, versions[0]], activeDigests: [], now: '2026-12-05T00:00:00Z' }), /duplicate registry/u);
+});
+
+test('live retention protects all tagged releases, unknown experiments, attestation tags and archived roots',()=>{
+  const versions=[version(1,1,['old-experiment']),version(2,1,['sha256-'+ 'a'.repeat(64)]),version(3,1,[]),version(4,1,[]),version(5,1,[])];
+  const [exp,attestation,archived,orphan,release]=versions.map(v=>v.name);
+  const graph=new Map(versions.map(v=>[v.name,{children:[]}]));
+  const roots=protectedRegistryRoots(versions,[release],[archived,'sha256:'+'f'.repeat(64)]);
+  assert.deepEqual(new Set(roots),new Set([exp,attestation,archived,release]));
+  const plan=planPackageRetention({versions,activeDigests:roots,now:'2026-12-10T00:00:00Z',manifestGraph:graph});
+  assert.deepEqual(deletionOrder(plan,graph).map(x=>x.digest),[orphan]);
 });

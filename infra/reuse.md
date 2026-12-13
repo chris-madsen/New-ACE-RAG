@@ -124,3 +124,12 @@ its repository installation and Actions variable/secret via the owner's
 authorized GitHub settings. A new 0.2.1 publication request checkpoints the
 infrastructure changes and provides a second artifact for a later real
 rollback qualification. Publication is independent of stable deployment.
+
+GHCR live inventory workflow 49160321310 returned 0 deletion candidates,
+three OCI manifests per package including attestation objects. Scheduled
+retention is now limited to untagged verified orphans, preserving all tagged
+roots (including unknown experimental tags), all release ledger roots and any
+archived benchmark roots actually present in the registry. Deletion is deferred
+while a release request is not recorded; complete graph and unchanged inventory
+checks remain inherited. Push and manual dispatch remain read-only. No real
+manifest deletion has occurred yet.
