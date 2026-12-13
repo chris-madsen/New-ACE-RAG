@@ -4,24 +4,29 @@ Keep one obvious location per artifact; not a copy of the old monorepo. The init
 
 ```text
 New-ACE-RAG/
-  README.md                 product entry + foundation flow
+  README.md                 concise product entry and links
   AGENTS.md                 short routing and durable rules
   .agents/
     skills/                 canonical project skills; one directory per skill
     *-manifest.json         pinned upstream integrity + license metadata
   docs/
+    README.md               documentation map
+    AGENTS.md               documentation-specific rules
     product/                FR/NFR PRDs and glossary (S)
     architecture/           domain/context model, views and layout (A)
     adr/                    one decision ledger (A)
     sdlc/                   process entry, provenance, inherited reference material
     operations/             actual setup/runbooks after working implementation
     research/               source-pinned findings, not process manuals
-  openspec/                 one canonical change/spec store (after A)
+    reviews/                dated findings, not task tracking
+  architecture/             executable fitness rules and rule tests (when justified)
+  openspec/                 one canonical change/spec store (S behavior, A design, P/X plan)
   src/                      core + ports + native runtime adapters (after A)
   tests/                    deterministic unit/contract/integration tests
   benchmarks/               reproducible Harbor configs/rubrics/analysis
   scripts/                  bounded tooling only
-  deploy/                   optional deployment manifests when justified
+  nix/                      pinned host/toolchain definitions
+  infra/                    reference k3s/GitOps deployment manifests
   .github/                  scoped CI and PR templates when installed
 ```
 

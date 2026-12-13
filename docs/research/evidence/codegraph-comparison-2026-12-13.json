@@ -1,0 +1,1392 @@
+{
+  "benchmark": "CodeGraph README seven single-question tasks; GPT-6 Luna medium; Hermes 7d251d3; full native tools; one diagnostic repeat per arm",
+  "upstreamRevision": "6b9839fe13e62d8ea2836f49dbd043b0ef05b398",
+  "initialUpdated": "2026-12-13T09:32:00.291273+00:00",
+  "retryUpdated": "2026-12-13T10:04:20.315450+00:00",
+  "note": "Diagnostic aggregate export; successful retry rows retained separately from failed first attempts. Unknown failed-attempt usage is not zero. No independent quality grading. Not release or accepted-task economics evidence.",
+  "rows": [
+    {
+      "repo": "gin",
+      "source": {
+        "url": "https://github.com/gin-gonic/gin",
+        "prompt": "How does gin route requests through its middleware chain?",
+        "revision": "be25bc22a6b1ac7a4567a049627923f00004909d",
+        "tree": "9494a494e10c99354d59b1e91e10dca3648f5e63",
+        "trackedFiles": 130
+      },
+      "arms": {
+        "native": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-gin-native-r1-1213",
+          "totalTokens": 25629,
+          "rounds": 3,
+          "toolCalls": 5,
+          "toolNames": {
+            "terminal": 1,
+            "read_file": 4
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T08:34:43.667842Z",
+            "finished_at": "2026-12-13T08:36:07.581655Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T08:34:51.352911Z",
+              "finished_at": "2026-12-13T08:36:05.049509Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T08:34:43.699962Z",
+              "finished_at": "2026-12-13T08:34:45.827203Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T08:34:45.827250Z",
+              "finished_at": "2026-12-13T08:34:51.352504Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T08:36:05.584961Z",
+              "finished_at": "2026-12-13T08:36:06.322564Z"
+            }
+          },
+          "savingVsNativePercent": 0.0
+        },
+        "codegraph": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-gin-cg-r1-1213",
+          "totalTokens": 18616,
+          "rounds": 2,
+          "toolCalls": 1,
+          "toolNames": {
+            "codegraph_explore": 1
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T08:35:15.225357Z",
+            "finished_at": "2026-12-13T08:37:14.369329Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T08:35:24.988407Z",
+              "finished_at": "2026-12-13T08:37:12.367153Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T08:35:15.249370Z",
+              "finished_at": "2026-12-13T08:35:22.528714Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T08:35:22.528769Z",
+              "finished_at": "2026-12-13T08:35:24.987854Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T08:37:12.754926Z",
+              "finished_at": "2026-12-13T08:37:13.327194Z"
+            }
+          },
+          "savingVsNativePercent": 27.364
+        },
+        "ace": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-gin-ace-r1-1213",
+          "totalTokens": 71037,
+          "rounds": 9,
+          "toolCalls": 8,
+          "toolNames": {
+            "tool_search": 1,
+            "mcp__codebase_memory_mcp__get_code_snippet": 7
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T08:36:55.568078Z",
+            "finished_at": "2026-12-13T08:40:21.491966Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T08:37:03.023605Z",
+              "finished_at": "2026-12-13T08:40:18.603869Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T08:36:55.606044Z",
+              "finished_at": "2026-12-13T08:36:56.734988Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T08:36:56.735049Z",
+              "finished_at": "2026-12-13T08:37:03.022586Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T08:40:19.759033Z",
+              "finished_at": "2026-12-13T08:40:20.427960Z"
+            }
+          },
+          "savingVsNativePercent": -177.174
+        },
+        "galaxy": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-gin-gal-r1-1213",
+          "totalTokens": 21698,
+          "rounds": 3,
+          "toolCalls": 2,
+          "toolNames": {
+            "terminal": 1,
+            "search_files": 1
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T08:41:08.197989Z",
+            "finished_at": "2026-12-13T08:44:41.503673Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T08:41:11.844257Z",
+              "finished_at": "2026-12-13T08:44:40.025758Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T08:41:08.257740Z",
+              "finished_at": "2026-12-13T08:41:09.436252Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T08:41:09.436323Z",
+              "finished_at": "2026-12-13T08:41:11.843824Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T08:44:40.219481Z",
+              "finished_at": "2026-12-13T08:44:40.483301Z"
+            }
+          },
+          "savingVsNativePercent": 15.338
+        },
+        "cm": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-gin-cm-r1-1213",
+          "totalTokens": 72603,
+          "rounds": 7,
+          "toolCalls": 10,
+          "toolNames": {
+            "mcp__context_mode__ctx_resume": 1,
+            "search_files": 4,
+            "read_file": 5
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T08:39:55.037540Z",
+            "finished_at": "2026-12-13T08:43:33.156766Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T08:40:03.044346Z",
+              "finished_at": "2026-12-13T08:43:31.658295Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T08:39:55.082954Z",
+              "finished_at": "2026-12-13T08:39:59.898298Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T08:39:59.898369Z",
+              "finished_at": "2026-12-13T08:40:03.043893Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T08:43:31.902753Z",
+              "finished_at": "2026-12-13T08:43:32.139489Z"
+            }
+          },
+          "savingVsNativePercent": -183.285
+        }
+      }
+    },
+    {
+      "repo": "excalidraw",
+      "source": {
+        "url": "https://github.com/excalidraw/excalidraw",
+        "prompt": "How does Excalidraw render and update canvas elements?",
+        "revision": "a0351b808cc3c41286da8f0f0cc5e746dc7cccca",
+        "tree": "67e057aa32dfd0166b11471fc1fd0b89c850a819",
+        "trackedFiles": 1465
+      },
+      "arms": {
+        "native": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-excali-native-r1-1213",
+          "totalTokens": 91493,
+          "rounds": 7,
+          "toolCalls": 10,
+          "toolNames": {
+            "delegate_task": 1,
+            "search_files": 3,
+            "read_file": 6
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T08:45:17.200833Z",
+            "finished_at": "2026-12-13T08:48:18.572427Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T08:45:57.020724Z",
+              "finished_at": "2026-12-13T08:48:16.681728Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T08:45:17.218816Z",
+              "finished_at": "2026-12-13T08:45:55.506808Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T08:45:55.506856Z",
+              "finished_at": "2026-12-13T08:45:57.020305Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T08:48:16.904458Z",
+              "finished_at": "2026-12-13T08:48:17.553000Z"
+            }
+          },
+          "savingVsNativePercent": 0.0
+        },
+        "codegraph": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-excali-cg-r1-1213",
+          "totalTokens": 40375,
+          "rounds": 3,
+          "toolCalls": 2,
+          "toolNames": {
+            "codegraph_explore": 2
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T08:46:25.910160Z",
+            "finished_at": "2026-12-13T08:49:09.488520Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T08:47:12.710070Z",
+              "finished_at": "2026-12-13T08:49:07.545910Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T08:46:25.927753Z",
+              "finished_at": "2026-12-13T08:47:11.246052Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T08:47:11.246105Z",
+              "finished_at": "2026-12-13T08:47:12.709669Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T08:49:07.767190Z",
+              "finished_at": "2026-12-13T08:49:08.467699Z"
+            }
+          },
+          "savingVsNativePercent": 55.871
+        },
+        "ace": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-excali-ace-r1-1213",
+          "totalTokens": 50564,
+          "rounds": 6,
+          "toolCalls": 10,
+          "toolNames": {
+            "tool_search": 1,
+            "tool_describe": 1,
+            "tool_call": 8
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T08:48:54.609799Z",
+            "finished_at": "2026-12-13T08:51:42.532769Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T08:49:11.593949Z",
+              "finished_at": "2026-12-13T08:51:41.000593Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T08:48:54.629484Z",
+              "finished_at": "2026-12-13T08:49:09.794754Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T08:49:09.794806Z",
+              "finished_at": "2026-12-13T08:49:11.593514Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T08:51:41.224045Z",
+              "finished_at": "2026-12-13T08:51:41.507544Z"
+            }
+          },
+          "savingVsNativePercent": 44.735
+        },
+        "galaxy": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-excali-gal-r1-1213",
+          "totalTokens": 69017,
+          "rounds": 7,
+          "toolCalls": 13,
+          "toolNames": {
+            "cbm_index": 1,
+            "cbm_search": 6,
+            "search_files": 1,
+            "cbm_search_code": 1,
+            "cbm_code_snippet": 3,
+            "read_file": 1
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T08:52:19.989260Z",
+            "finished_at": "2026-12-13T08:56:49.048695Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T08:53:12.987937Z",
+              "finished_at": "2026-12-13T08:56:47.544864Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T08:52:20.016077Z",
+              "finished_at": "2026-12-13T08:53:11.407611Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T08:53:11.407720Z",
+              "finished_at": "2026-12-13T08:53:12.986967Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T08:56:47.750210Z",
+              "finished_at": "2026-12-13T08:56:48.028482Z"
+            }
+          },
+          "savingVsNativePercent": 24.566
+        },
+        "cm": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-excali-cm-r1-1213",
+          "totalTokens": 63900,
+          "rounds": 6,
+          "toolCalls": 8,
+          "toolNames": {
+            "mcp__context_mode__ctx_resume": 1,
+            "search_files": 4,
+            "read_file": 3
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T08:51:08.967909Z",
+            "finished_at": "2026-12-13T08:54:18.380965Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T08:51:44.957107Z",
+              "finished_at": "2026-12-13T08:54:16.855129Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T08:51:08.988674Z",
+              "finished_at": "2026-12-13T08:51:43.287789Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T08:51:43.287866Z",
+              "finished_at": "2026-12-13T08:51:44.955951Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T08:54:17.082160Z",
+              "finished_at": "2026-12-13T08:54:17.357329Z"
+            }
+          },
+          "savingVsNativePercent": 30.159
+        }
+      }
+    },
+    {
+      "repo": "tokio",
+      "source": {
+        "url": "https://github.com/tokio-rs/tokio",
+        "prompt": "How does tokio schedule and run async tasks on its runtime?",
+        "revision": "33148bdf2273618f39f051b86594318b86b8965d",
+        "tree": "8a891c6b29324703b2ece29786f32ae043ff6d55",
+        "trackedFiles": 892
+      },
+      "arms": {
+        "native": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-tokio-native-r1-1213",
+          "totalTokens": 7336,
+          "rounds": 1,
+          "toolCalls": 0,
+          "toolNames": {},
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T08:58:40.884556Z",
+            "finished_at": "2026-12-13T09:00:51.356478Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:00:07.852660Z",
+              "finished_at": "2026-12-13T09:00:49.857486Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T08:58:40.902350Z",
+              "finished_at": "2026-12-13T09:00:06.426702Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:00:06.426759Z",
+              "finished_at": "2026-12-13T09:00:07.851379Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:00:50.070612Z",
+              "finished_at": "2026-12-13T09:00:50.338809Z"
+            }
+          },
+          "savingVsNativePercent": 0.0
+        },
+        "codegraph": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-tokio-cg-r2-1213",
+          "totalTokens": 20569,
+          "rounds": 2,
+          "toolCalls": 1,
+          "toolNames": {
+            "codegraph_explore": 1
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:42:54.506581Z",
+            "finished_at": "2026-12-13T09:43:45.281685Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:42:57.102012Z",
+              "finished_at": "2026-12-13T09:43:43.822111Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:42:54.526251Z",
+              "finished_at": "2026-12-13T09:42:55.602162Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:42:55.602212Z",
+              "finished_at": "2026-12-13T09:42:57.101624Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:43:44.024992Z",
+              "finished_at": "2026-12-13T09:43:44.264591Z"
+            }
+          },
+          "savingVsNativePercent": -180.384,
+          "firstAttempt": {
+            "status": "FAILED",
+            "runId": "cg-tokio-cg-r1-1213",
+            "timing": {
+              "started_at": "2026-12-13T08:59:01.961391Z",
+              "finished_at": "2026-12-13T09:11:13.046213Z",
+              "agent_execution": {
+                "started_at": "2026-12-13T09:01:11.382367Z",
+                "finished_at": "2026-12-13T09:11:11.385858Z"
+              },
+              "environment_setup": {
+                "started_at": "2026-12-13T08:59:01.979366Z",
+                "finished_at": "2026-12-13T09:01:09.905093Z"
+              },
+              "agent_setup": {
+                "started_at": "2026-12-13T09:01:09.905166Z",
+                "finished_at": "2026-12-13T09:01:11.381823Z"
+              },
+              "verifier": {
+                "started_at": "2026-12-13T09:11:11.737422Z",
+                "finished_at": "2026-12-13T09:11:12.023526Z"
+              }
+            }
+          }
+        },
+        "ace": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-tokio-ace-r1-1213",
+          "totalTokens": 28333,
+          "rounds": 4,
+          "toolCalls": 5,
+          "toolNames": {
+            "tool_search": 1,
+            "tool_call": 4
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:00:56.006630Z",
+            "finished_at": "2026-12-13T09:05:14.363285Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:00:58.490265Z",
+              "finished_at": "2026-12-13T09:05:12.875613Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:00:56.027946Z",
+              "finished_at": "2026-12-13T09:00:57.123015Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:00:57.123058Z",
+              "finished_at": "2026-12-13T09:00:58.489913Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:05:13.080361Z",
+              "finished_at": "2026-12-13T09:05:13.340941Z"
+            }
+          },
+          "savingVsNativePercent": -286.219
+        },
+        "galaxy": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-tokio-gal-r1-1213",
+          "totalTokens": 66880,
+          "rounds": 7,
+          "toolCalls": 6,
+          "toolNames": {
+            "skill_view": 1,
+            "terminal": 2,
+            "search_files": 2,
+            "read_file": 1
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:01:17.779050Z",
+            "finished_at": "2026-12-13T09:03:08.991293Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:01:20.573441Z",
+              "finished_at": "2026-12-13T09:03:07.517362Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:01:17.805709Z",
+              "finished_at": "2026-12-13T09:01:18.927974Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:01:18.928032Z",
+              "finished_at": "2026-12-13T09:01:20.573053Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:03:07.738672Z",
+              "finished_at": "2026-12-13T09:03:07.973941Z"
+            }
+          },
+          "savingVsNativePercent": -811.668
+        },
+        "cm": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-tokio-cm-r1-1213",
+          "totalTokens": 68011,
+          "rounds": 6,
+          "toolCalls": 9,
+          "toolNames": {
+            "mcp__context_mode__ctx_resume": 1,
+            "terminal": 1,
+            "search_files": 6,
+            "read_file": 1
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:02:20.975347Z",
+            "finished_at": "2026-12-13T09:04:20.925339Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:02:23.571242Z",
+              "finished_at": "2026-12-13T09:04:19.423098Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:02:20.993472Z",
+              "finished_at": "2026-12-13T09:02:22.082951Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:02:22.083017Z",
+              "finished_at": "2026-12-13T09:02:23.570834Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:04:19.635326Z",
+              "finished_at": "2026-12-13T09:04:19.907027Z"
+            }
+          },
+          "savingVsNativePercent": -827.086
+        }
+      }
+    },
+    {
+      "repo": "okhttp",
+      "source": {
+        "url": "https://github.com/square/okhttp",
+        "prompt": "How does OkHttp process a request through its interceptor chain?",
+        "revision": "86886b5856552ad9f2a1276521b39ca8d767da8a",
+        "tree": "057e6d745cbb1bf8dcbcdd9da781e8e53dae0992",
+        "trackedFiles": 849
+      },
+      "arms": {
+        "native": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-okhttp-native-r1-1213",
+          "totalTokens": 14479,
+          "rounds": 2,
+          "toolCalls": 1,
+          "toolNames": {
+            "search_files": 1
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:03:31.763828Z",
+            "finished_at": "2026-12-13T09:06:01.121406Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:03:34.224185Z",
+              "finished_at": "2026-12-13T09:05:59.548638Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:03:31.782004Z",
+              "finished_at": "2026-12-13T09:03:32.868588Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:03:32.868631Z",
+              "finished_at": "2026-12-13T09:03:34.223756Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:05:59.761878Z",
+              "finished_at": "2026-12-13T09:06:00.099698Z"
+            }
+          },
+          "savingVsNativePercent": 0.0
+        },
+        "codegraph": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-okhttp-cg-r1-1213",
+          "totalTokens": 37928,
+          "rounds": 3,
+          "toolCalls": 2,
+          "toolNames": {
+            "codegraph_explore": 2
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:04:01.951928Z",
+            "finished_at": "2026-12-13T09:06:45.787418Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:04:08.518272Z",
+              "finished_at": "2026-12-13T09:06:44.211690Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:04:01.972801Z",
+              "finished_at": "2026-12-13T09:04:06.085177Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:04:06.085229Z",
+              "finished_at": "2026-12-13T09:04:08.517801Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:06:44.438081Z",
+              "finished_at": "2026-12-13T09:06:44.768895Z"
+            }
+          },
+          "savingVsNativePercent": -161.952
+        },
+        "ace": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-okhttp-ace-r1-1213",
+          "totalTokens": 23678,
+          "rounds": 3,
+          "toolCalls": 2,
+          "toolNames": {
+            "tool_search": 1,
+            "mcp__codebase_memory_mcp__get_code_snippet": 1
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:04:46.356728Z",
+            "finished_at": "2026-12-13T09:08:50.511379Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:04:48.818883Z",
+              "finished_at": "2026-12-13T09:08:49.023265Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:04:46.376190Z",
+              "finished_at": "2026-12-13T09:04:47.473213Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:04:47.473307Z",
+              "finished_at": "2026-12-13T09:04:48.818524Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:08:49.221101Z",
+              "finished_at": "2026-12-13T09:08:49.487369Z"
+            }
+          },
+          "savingVsNativePercent": -63.533
+        },
+        "galaxy": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-okhttp-gal-r1-1213",
+          "totalTokens": 76762,
+          "rounds": 7,
+          "toolCalls": 10,
+          "toolNames": {
+            "terminal": 3,
+            "read_file": 7
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:05:37.054965Z",
+            "finished_at": "2026-12-13T09:08:00.254269Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:05:39.587392Z",
+              "finished_at": "2026-12-13T09:07:58.766653Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:05:37.078095Z",
+              "finished_at": "2026-12-13T09:05:38.168098Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:05:38.168143Z",
+              "finished_at": "2026-12-13T09:05:39.586986Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:07:58.962497Z",
+              "finished_at": "2026-12-13T09:07:59.236255Z"
+            }
+          },
+          "savingVsNativePercent": -430.161
+        },
+        "cm": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-okhttp-cm-r1-1213",
+          "totalTokens": 96739,
+          "rounds": 8,
+          "toolCalls": 9,
+          "toolNames": {
+            "mcp__context_mode__ctx_resume": 1,
+            "search_files": 3,
+            "read_file": 5
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:06:27.395775Z",
+            "finished_at": "2026-12-13T09:10:46.811209Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:06:30.169310Z",
+              "finished_at": "2026-12-13T09:10:45.302483Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:06:27.417245Z",
+              "finished_at": "2026-12-13T09:06:28.517106Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:06:28.517218Z",
+              "finished_at": "2026-12-13T09:06:30.168909Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:10:45.510609Z",
+              "finished_at": "2026-12-13T09:10:45.788680Z"
+            }
+          },
+          "savingVsNativePercent": -568.133
+        }
+      }
+    },
+    {
+      "repo": "alamofire",
+      "source": {
+        "url": "https://github.com/Alamofire/Alamofire",
+        "prompt": "How does Alamofire build, send, and validate a request?",
+        "revision": "e2b7fd322870326a017e5612c99d66862e4256d2",
+        "tree": "02ceb998348de6e3fd58387708afcb15e9702cd9",
+        "trackedFiles": 573
+      },
+      "arms": {
+        "native": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-alamof-native-r1-1213",
+          "totalTokens": 64780,
+          "rounds": 6,
+          "toolCalls": 13,
+          "toolNames": {
+            "delegate_task": 1,
+            "search_files": 6,
+            "read_file": 6
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:07:05.427004Z",
+            "finished_at": "2026-12-13T09:12:00.077891Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:07:08.008319Z",
+              "finished_at": "2026-12-13T09:11:58.430565Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:07:05.452354Z",
+              "finished_at": "2026-12-13T09:07:06.571779Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:07:06.571834Z",
+              "finished_at": "2026-12-13T09:07:08.007939Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:11:58.692540Z",
+              "finished_at": "2026-12-13T09:11:59.058814Z"
+            }
+          },
+          "savingVsNativePercent": 0.0
+        },
+        "codegraph": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-alamof-cg-r1-1213",
+          "totalTokens": 31549,
+          "rounds": 3,
+          "toolCalls": 2,
+          "toolNames": {
+            "codegraph_explore": 2
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:08:28.029896Z",
+            "finished_at": "2026-12-13T09:09:38.253062Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:08:34.584155Z",
+              "finished_at": "2026-12-13T09:09:36.513763Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:08:28.047151Z",
+              "finished_at": "2026-12-13T09:08:32.170109Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:08:32.170216Z",
+              "finished_at": "2026-12-13T09:08:34.583721Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:09:36.819423Z",
+              "finished_at": "2026-12-13T09:09:37.235337Z"
+            }
+          },
+          "savingVsNativePercent": 51.298
+        },
+        "ace": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-alamof-ace-r2-1213",
+          "totalTokens": 68450,
+          "rounds": 6,
+          "toolCalls": 17,
+          "toolNames": {
+            "tool_search": 1,
+            "tool_call": 2,
+            "mcp__codebase_memory_mcp__get_code_snippet": 14
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:44:18.033251Z",
+            "finished_at": "2026-12-13T09:46:01.924773Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:44:20.587443Z",
+              "finished_at": "2026-12-13T09:46:00.441552Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:44:18.053917Z",
+              "finished_at": "2026-12-13T09:44:19.143661Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:44:19.143738Z",
+              "finished_at": "2026-12-13T09:44:20.587014Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:46:00.663571Z",
+              "finished_at": "2026-12-13T09:46:00.908713Z"
+            }
+          },
+          "savingVsNativePercent": -5.665,
+          "firstAttempt": {
+            "status": "FAILED",
+            "runId": "cg-alamof-ace-r1-1213",
+            "timing": {
+              "started_at": "2026-12-13T09:09:15.194389Z",
+              "finished_at": "2026-12-13T09:19:19.432038Z",
+              "agent_execution": {
+                "started_at": "2026-12-13T09:09:17.826616Z",
+                "finished_at": "2026-12-13T09:19:17.830123Z"
+              },
+              "environment_setup": {
+                "started_at": "2026-12-13T09:09:15.214348Z",
+                "finished_at": "2026-12-13T09:09:16.320542Z"
+              },
+              "agent_setup": {
+                "started_at": "2026-12-13T09:09:16.320592Z",
+                "finished_at": "2026-12-13T09:09:17.826117Z"
+              },
+              "verifier": {
+                "started_at": "2026-12-13T09:19:18.073411Z",
+                "finished_at": "2026-12-13T09:19:18.412493Z"
+              }
+            }
+          }
+        },
+        "galaxy": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-alamof-gal-r1-1213",
+          "totalTokens": 129994,
+          "rounds": 8,
+          "toolCalls": 13,
+          "toolNames": {
+            "skill_view": 1,
+            "cbm_index": 1,
+            "search_files": 2,
+            "cbm_search_code": 1,
+            "cbm_search": 1,
+            "read_file": 7
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:10:04.838617Z",
+            "finished_at": "2026-12-13T09:15:11.180090Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:10:07.431728Z",
+              "finished_at": "2026-12-13T09:15:09.717742Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:10:04.856280Z",
+              "finished_at": "2026-12-13T09:10:05.955357Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:10:05.955428Z",
+              "finished_at": "2026-12-13T09:10:07.431250Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:15:09.919677Z",
+              "finished_at": "2026-12-13T09:15:10.161756Z"
+            }
+          },
+          "savingVsNativePercent": -100.67
+        },
+        "cm": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-alamof-cm-r1-1213",
+          "totalTokens": 91943,
+          "rounds": 8,
+          "toolCalls": 11,
+          "toolNames": {
+            "mcp__context_mode__ctx_resume": 1,
+            "search_files": 3,
+            "terminal": 1,
+            "read_file": 6
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:11:14.260820Z",
+            "finished_at": "2026-12-13T09:13:19.369913Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:11:16.851487Z",
+              "finished_at": "2026-12-13T09:13:17.894890Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:11:14.290643Z",
+              "finished_at": "2026-12-13T09:11:15.439951Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:11:15.440001Z",
+              "finished_at": "2026-12-13T09:11:16.851129Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:13:18.088446Z",
+              "finished_at": "2026-12-13T09:13:18.346142Z"
+            }
+          },
+          "savingVsNativePercent": -41.931
+        }
+      }
+    },
+    {
+      "repo": "django",
+      "source": {
+        "url": "https://github.com/django/django",
+        "prompt": "How does Django's ORM build and execute a query from a QuerySet?",
+        "revision": "56b3b1bf02099ec86c6a4ef7ed17dd674689cedd",
+        "tree": "884204ba864025eb03ada928371f4484241e5575",
+        "trackedFiles": 7109
+      },
+      "arms": {
+        "native": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-django-native-r1-1213",
+          "totalTokens": 61279,
+          "rounds": 6,
+          "toolCalls": 13,
+          "toolNames": {
+            "delegate_task": 1,
+            "terminal": 1,
+            "search_files": 6,
+            "read_file": 5
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:12:06.274523Z",
+            "finished_at": "2026-12-13T09:20:24.227938Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:12:10.863456Z",
+              "finished_at": "2026-12-13T09:20:21.974357Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:12:06.292629Z",
+              "finished_at": "2026-12-13T09:12:09.394365Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:12:09.394434Z",
+              "finished_at": "2026-12-13T09:12:10.863071Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:20:22.267861Z",
+              "finished_at": "2026-12-13T09:20:23.175133Z"
+            }
+          },
+          "savingVsNativePercent": 0.0
+        },
+        "codegraph": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-django-cg-r1-1213",
+          "totalTokens": 35622,
+          "rounds": 3,
+          "toolCalls": 2,
+          "toolNames": {
+            "codegraph_explore": 2
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:13:46.315933Z",
+            "finished_at": "2026-12-13T09:16:05.649124Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:13:55.305987Z",
+              "finished_at": "2026-12-13T09:16:03.911814Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:13:46.333644Z",
+              "finished_at": "2026-12-13T09:13:52.450307Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:13:52.450351Z",
+              "finished_at": "2026-12-13T09:13:55.305627Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:16:04.121475Z",
+              "finished_at": "2026-12-13T09:16:04.632356Z"
+            }
+          },
+          "savingVsNativePercent": 41.869
+        },
+        "ace": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-django-ace-r2-1213",
+          "totalTokens": 20185,
+          "rounds": 3,
+          "toolCalls": 2,
+          "toolNames": {
+            "tool_search": 1,
+            "terminal": 1
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:46:28.713091Z",
+            "finished_at": "2026-12-13T09:48:10.917232Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:46:31.145914Z",
+              "finished_at": "2026-12-13T09:48:09.423819Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:46:28.731998Z",
+              "finished_at": "2026-12-13T09:46:29.823874Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:46:29.823921Z",
+              "finished_at": "2026-12-13T09:46:31.145506Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:48:09.629453Z",
+              "finished_at": "2026-12-13T09:48:09.901796Z"
+            }
+          },
+          "savingVsNativePercent": 67.06,
+          "firstAttempt": {
+            "status": "FAILED",
+            "runId": "cg-django-ace-r1-1213",
+            "timing": {
+              "started_at": "2026-12-13T09:14:14.706120Z",
+              "finished_at": "2026-12-13T09:24:21.162313Z",
+              "agent_execution": {
+                "started_at": "2026-12-13T09:14:18.452684Z",
+                "finished_at": "2026-12-13T09:24:18.466069Z"
+              },
+              "environment_setup": {
+                "started_at": "2026-12-13T09:14:14.724257Z",
+                "finished_at": "2026-12-13T09:14:15.831078Z"
+              },
+              "agent_setup": {
+                "started_at": "2026-12-13T09:14:15.831133Z",
+                "finished_at": "2026-12-13T09:14:18.452303Z"
+              },
+              "verifier": {
+                "started_at": "2026-12-13T09:24:19.121286Z",
+                "finished_at": "2026-12-13T09:24:20.105244Z"
+              }
+            }
+          }
+        },
+        "galaxy": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-django-gal-r1-1213",
+          "totalTokens": 89126,
+          "rounds": 9,
+          "toolCalls": 19,
+          "toolNames": {
+            "skill_view": 1,
+            "terminal": 2,
+            "search_files": 7,
+            "cbm_index": 1,
+            "read_file": 8
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:15:12.880137Z",
+            "finished_at": "2026-12-13T09:17:40.635908Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:15:17.937063Z",
+              "finished_at": "2026-12-13T09:17:39.101939Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:15:12.901892Z",
+              "finished_at": "2026-12-13T09:15:16.015229Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:15:16.015280Z",
+              "finished_at": "2026-12-13T09:15:17.936701Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:17:39.307003Z",
+              "finished_at": "2026-12-13T09:17:39.619548Z"
+            }
+          },
+          "savingVsNativePercent": -45.443
+        },
+        "cm": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-django-cm-r1-1213",
+          "totalTokens": 54744,
+          "rounds": 5,
+          "toolCalls": 14,
+          "toolNames": {
+            "mcp__context_mode__ctx_resume": 1,
+            "search_files": 6,
+            "terminal": 1,
+            "read_file": 6
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:16:32.068542Z",
+            "finished_at": "2026-12-13T09:19:05.101980Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:16:36.691975Z",
+              "finished_at": "2026-12-13T09:19:03.355810Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:16:32.089524Z",
+              "finished_at": "2026-12-13T09:16:35.203864Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:16:35.203940Z",
+              "finished_at": "2026-12-13T09:16:36.691601Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:19:03.691201Z",
+              "finished_at": "2026-12-13T09:19:04.078928Z"
+            }
+          },
+          "savingVsNativePercent": 10.664
+        }
+      }
+    },
+    {
+      "repo": "vscode",
+      "source": {
+        "url": "https://github.com/microsoft/vscode",
+        "prompt": "How does the extension host communicate with the main process?",
+        "revision": "5a0880be80b0c885ec4905e00fb105cb5d88cc5b",
+        "tree": "7b963e41aa394ec8800a8e5d8ea91c728f53913c",
+        "trackedFiles": 22612
+      },
+      "arms": {
+        "native": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-vscode-native-r1-1213",
+          "totalTokens": 76682,
+          "rounds": 7,
+          "toolCalls": 6,
+          "toolNames": {
+            "search_files": 5,
+            "read_file": 1
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:17:10.068326Z",
+            "finished_at": "2026-12-13T09:23:20.250297Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:17:21.317123Z",
+              "finished_at": "2026-12-13T09:23:13.496670Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:17:10.087319Z",
+              "finished_at": "2026-12-13T09:17:19.249704Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:17:19.249764Z",
+              "finished_at": "2026-12-13T09:17:21.316763Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:23:14.026444Z",
+              "finished_at": "2026-12-13T09:23:19.205254Z"
+            }
+          },
+          "savingVsNativePercent": 0.0
+        },
+        "codegraph": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-vscode-cg-r1-1213",
+          "totalTokens": 40331,
+          "rounds": 3,
+          "toolCalls": 2,
+          "toolNames": {
+            "codegraph_explore": 2
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:18:10.787886Z",
+            "finished_at": "2026-12-13T09:27:05.017006Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:18:54.015188Z",
+              "finished_at": "2026-12-13T09:26:58.591829Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:18:10.806285Z",
+              "finished_at": "2026-12-13T09:18:51.131504Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:18:51.131547Z",
+              "finished_at": "2026-12-13T09:18:54.014851Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:26:59.138635Z",
+              "finished_at": "2026-12-13T09:27:03.967271Z"
+            }
+          },
+          "savingVsNativePercent": 47.405
+        },
+        "ace": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-vscode-ace-r2-1213",
+          "totalTokens": 61530,
+          "rounds": 7,
+          "toolCalls": 6,
+          "toolNames": {
+            "tool_search": 1,
+            "search_files": 3,
+            "read_file": 2
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:48:41.532111Z",
+            "finished_at": "2026-12-13T09:56:24.046029Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:48:43.930545Z",
+              "finished_at": "2026-12-13T09:56:22.442279Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:48:41.551014Z",
+              "finished_at": "2026-12-13T09:48:42.634359Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:48:42.634408Z",
+              "finished_at": "2026-12-13T09:48:43.930127Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:56:22.691347Z",
+              "finished_at": "2026-12-13T09:56:23.029322Z"
+            }
+          },
+          "savingVsNativePercent": 19.76,
+          "firstAttempt": {
+            "status": "FAILED",
+            "runId": "cg-vscode-ace-r1-1213",
+            "timing": {
+              "started_at": "2026-12-13T09:19:35.161101Z",
+              "finished_at": "2026-12-13T09:29:40.370320Z",
+              "agent_execution": {
+                "started_at": "2026-12-13T09:19:37.774646Z",
+                "finished_at": "2026-12-13T09:29:37.782142Z"
+              },
+              "environment_setup": {
+                "started_at": "2026-12-13T09:19:35.193657Z",
+                "finished_at": "2026-12-13T09:19:36.297049Z"
+              },
+              "agent_setup": {
+                "started_at": "2026-12-13T09:19:36.297104Z",
+                "finished_at": "2026-12-13T09:19:37.774259Z"
+              },
+              "verifier": {
+                "started_at": "2026-12-13T09:29:38.533105Z",
+                "finished_at": "2026-12-13T09:29:39.314297Z"
+              }
+            }
+          }
+        },
+        "galaxy": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-vscode-gal-r2-1213",
+          "totalTokens": 126766,
+          "rounds": 11,
+          "toolCalls": 15,
+          "toolNames": {
+            "terminal": 1,
+            "cbm_index": 1,
+            "cbm_search": 7,
+            "cbm_search_code": 2,
+            "cbm_code_snippet": 2,
+            "search_files": 1,
+            "read_file": 1
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:56:55.839823Z",
+            "finished_at": "2026-12-13T10:04:02.683669Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:56:58.431938Z",
+              "finished_at": "2026-12-13T10:04:02.092689Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:56:55.861006Z",
+              "finished_at": "2026-12-13T09:56:56.941104Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:56:56.941148Z",
+              "finished_at": "2026-12-13T09:56:58.431579Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T10:04:02.293937Z",
+              "finished_at": "2026-12-13T10:04:02.647593Z"
+            }
+          },
+          "savingVsNativePercent": -65.314,
+          "firstAttempt": {
+            "status": "FAILED",
+            "runId": "cg-vscode-gal-r1-1213",
+            "timing": {
+              "started_at": "2026-12-13T09:19:49.184940Z",
+              "finished_at": "2026-12-13T09:30:09.818331Z",
+              "agent_execution": {
+                "started_at": "2026-12-13T09:20:03.245382Z",
+                "finished_at": "2026-12-13T09:30:08.042999Z"
+              },
+              "environment_setup": {
+                "started_at": "2026-12-13T09:19:49.205087Z",
+                "finished_at": "2026-12-13T09:20:00.392259Z"
+              },
+              "agent_setup": {
+                "started_at": "2026-12-13T09:20:00.392314Z",
+                "finished_at": "2026-12-13T09:20:03.244942Z"
+              },
+              "verifier": {
+                "started_at": "2026-12-13T09:30:08.413281Z",
+                "finished_at": "2026-12-13T09:30:08.795807Z"
+              }
+            }
+          }
+        },
+        "cm": {
+          "status": "COMPLETE_UNGRADED",
+          "runId": "cg-vscode-cm-r1-1213",
+          "totalTokens": 60233,
+          "rounds": 5,
+          "toolCalls": 8,
+          "toolNames": {
+            "mcp__context_mode__ctx_resume": 1,
+            "search_files": 5,
+            "read_file": 2
+          },
+          "quality": "NOT_GRADED",
+          "timing": {
+            "started_at": "2026-12-13T09:22:46.937229Z",
+            "finished_at": "2026-12-13T09:31:40.807933Z",
+            "agent_execution": {
+              "started_at": "2026-12-13T09:23:19.644439Z",
+              "finished_at": "2026-12-13T09:31:39.278049Z"
+            },
+            "environment_setup": {
+              "started_at": "2026-12-13T09:22:46.959881Z",
+              "finished_at": "2026-12-13T09:23:16.164427Z"
+            },
+            "agent_setup": {
+              "started_at": "2026-12-13T09:23:16.164483Z",
+              "finished_at": "2026-12-13T09:23:19.643875Z"
+            },
+            "verifier": {
+              "started_at": "2026-12-13T09:31:39.485390Z",
+              "finished_at": "2026-12-13T09:31:39.791362Z"
+            }
+          },
+          "savingVsNativePercent": 21.451
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+# Architecture decision register
+
+No New ACE ADR has been accepted yet. A will introduce numbered decisions with status (Proposed, Accepted, Superseded, Rejected), date, context, alternatives, decision, consequences, verification and explicit supersession. Link each decision to its governing requirements and affected architecture views. Existing owner-approved PRD constraints are inputs, not fabricated ADRs. Historical Hybrid-RAG decisions are references, not New ACE decisions; in particular its gateway-only mandate remains effective for the old repository and is not inherited by the new core.

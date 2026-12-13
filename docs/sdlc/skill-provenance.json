@@ -28,7 +28,7 @@
       "path": ".agents/skills/ace-architecture-design/SKILL.md",
       "sourcePath": ".agents/skills/ace-architecture-design/SKILL.md",
       "sourceSha256": "3cf953af29479b5d943cf6579375017aaa9a804a0a84eca58668b0f625e2131b",
-      "sha256": "eb5fbc4473f227ee1dd0373b2c7cf2733bb88d9d824b5915a17b15f6ec4c2eec",
+      "sha256": "803fc204ab5063c009ecefcdd9d534a6882debee874e9d5a14737456c2c5e60c",
       "adapted": true
     },
     {
@@ -42,7 +42,7 @@
       "path": ".agents/skills/ace-phase-plan/SKILL.md",
       "sourcePath": ".agents/skills/ace-phase-plan/SKILL.md",
       "sourceSha256": "071bb794b779c2d76ce590b65c256efa630704c9d1fd2382b1489347975cc9c9",
-      "sha256": "cf87f082e7c62cc26cf71403c89f0670dea2455f5b72fe701ec2fd6684388a1b",
+      "sha256": "fa73019dfdc3c8dc64e2046f680a139370b8a8de7c25da4a809141af50d2ce06",
       "adapted": true
     },
     {
@@ -56,7 +56,7 @@
       "path": ".agents/skills/ace-plan-refinement/SKILL.md",
       "sourcePath": ".agents/skills/ace-plan-refinement/SKILL.md",
       "sourceSha256": "26f14dccb80e2111fd0fb470d77ca82a09991d68a44391de28e889b1ae0b20ad",
-      "sha256": "36f86cdd05364cd2dd9cde1cba31a03c6818055b889a0322528efbe3fe2cff02",
+      "sha256": "3b9069c635bd68626f82f6df0fcaaf5f983ea032c845e7cfe7b5a0d5b449fedd",
       "adapted": true
     },
     {
@@ -84,7 +84,7 @@
       "path": ".agents/skills/ace-sdd-prepare/SKILL.md",
       "sourcePath": ".agents/skills/ace-sdd-prepare/SKILL.md",
       "sourceSha256": "0aab84a9ee106bbe347551127aa07f95d2637f45286c28ed3214778b4426b216",
-      "sha256": "ba0ae9290ec5edb2108cd704e73f32d86d90e43561575c0f5a178b6a5c1fa04c",
+      "sha256": "a9511f4c68dcc6b9803017ccc8632cb0adde7af24e60f9084ddddf9072a1ce22",
       "adapted": true
     },
     {
@@ -98,7 +98,7 @@
       "path": ".agents/skills/ace-sdlc/SKILL.md",
       "sourcePath": ".agents/skills/ace-sdlc/SKILL.md",
       "sourceSha256": "2a2fee362ac38ee1c60e4ef993683b4e5c981b3268b2295db91c0ee1f7867318",
-      "sha256": "895613d852fec380d5519ab4a45f9f8e3483b6ebdc3e8ab2000f34e55401a7cd",
+      "sha256": "00a2465c3650de054cc5f3229f2f00438afaa4c68716018635f969f83ada9fc9",
       "adapted": true
     },
     {
@@ -112,7 +112,7 @@
       "path": ".agents/skills/ace-stage-handoff/SKILL.md",
       "sourcePath": ".agents/skills/ace-stage-handoff/SKILL.md",
       "sourceSha256": "ae76b770abb32ed63f082486a916593d70752e12ed51c45bde340ba706218c07",
-      "sha256": "508691b4bd2eb7e96a793566ba92a0988a51026572c4381b36c56f24f65a2643",
+      "sha256": "c12c7847ed066193c415c0dadb681f95fd30804f9a3ddc6da116905b7df483ab",
       "adapted": true
     },
     {
@@ -126,7 +126,7 @@
       "path": ".agents/skills/ace-to-tickets/SKILL.md",
       "sourcePath": ".agents/skills/ace-to-tickets/SKILL.md",
       "sourceSha256": "03c2b83aea24b3c90b4803a59f15e8350251362a3305b73f2761d601be495265",
-      "sha256": "cd10a95d9ac52fee2744a3c06ad1f4ea029cf11ee7867d2f1376256ea05b60c5",
+      "sha256": "275305461c422543eb7bfabb73feb69d88a219b2e1f1c1668a340d42c94824da",
       "adapted": true
     },
     {
@@ -140,7 +140,7 @@
       "path": ".agents/skills/ace-typespec-codegen/SKILL.md",
       "sourcePath": ".agents/skills/ace-typespec-codegen/SKILL.md",
       "sourceSha256": "66b12c6141a965e17d629696cc6ec0d567df80f3fac224a636ec09b7cb6e5798",
-      "sha256": "93454d557d7292a72ba99dead0851d599703d78189284aa3e9d6ef33c240c788",
+      "sha256": "bfb6fa51b4b3a5b7264449c5ccb0d3db95a21aea49132b0032089f9d0a0700fd",
       "adapted": true
     },
     {
