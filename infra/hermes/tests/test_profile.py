@@ -16,5 +16,4 @@ class NativeProfileTest(unittest.TestCase):
         self.assertFalse(profile["compression"]["codex_responses_native"])
         self.assertEqual(profile["compression"]["codex_app_server_auto"], "off")
         self.assertFalse(profile["delegation"]["worktree_isolation"])
-        self.assertFalse(profile["skills"]["inline_shell"])
         self.assertNotIn("model", profile)

@@ -11,13 +11,17 @@ test('legacy change selector: docs skip; codegraph inputs select; unknown paths 
 test('unpromoted image not deployable; digest update and catch-up use legacy contract', () => {
   const marker = readFileSync('infra/release/candidate-digests.yaml', 'utf8');
   assert.throws(() => validateImageDigests('local-k3s', marker), /not publishable/);
-  assert.deepEqual(selectPendingImages('local-k3s', marker, () => []), ['codegraph']);
+  assert.deepEqual(selectPendingImages('local-k3s', marker, () => []), ['codegraph', 'harbor-runner']);
   assert.throws(() => updateDigestVariable(marker, 'CODEGRAPH_IMAGE_DIGEST', 'sha256:' + '0'.repeat(64)));
   const digest = 'sha256:' + 'a'.repeat(64);
-  assert.deepEqual(validateImageDigests('local-k3s', updateDigestVariable(marker, 'CODEGRAPH_IMAGE_DIGEST', digest)), {codegraph:digest});
+  assert.deepEqual(validateImageDigests('local-k3s', updateDigestVariable(updateDigestVariable(marker, 'CODEGRAPH_IMAGE_DIGEST', digest), 'HARBOR_RUNNER_IMAGE_DIGEST', digest)), {codegraph:digest, 'harbor-runner':digest});
 });
 
 test('all tracked repository files have an explicit image impact classification', () => {
   const paths = execFileSync('git', ['ls-files', '-z']).toString('utf8').split('\0').filter(Boolean);
-  assert.deepEqual(selectImageTargets(paths), ['codegraph']);
+  assert.deepEqual(selectImageTargets(paths), ['codegraph', 'harbor-runner']);
+});
+
+test('native Runner adapter inputs select only the Runner image', () => {
+  assert.deepEqual(selectImageTargets(['infra/scripts/harbor_hermes_codex_oauth.py']), ['harbor-runner']);
 });

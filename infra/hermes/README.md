@@ -15,10 +15,8 @@ pinned fork is a runtime dependency, not a benchmark-only modification.
 
 The Harbor candidate profile is a source-controlled common policy; it retains the
 old native compression path and result budget, prevents external-login adoption
-and unrelated title inference. Compact skill restrictions are for the isolated
-Harbor profile only. Do not silently use the historical CBM-specific eager tool
-list or alter the native comparison arm. The profile is not yet installed by a
-New ACE Runner.
+and unrelated title inference. The legacy compact CBM skill policy is not carried into the matched arms. Do not silently use the historical CBM-specific eager tool
+list or alter the native comparison arm. The adapted Runner reads this profile during configuration.
 
 ## Shared subscription credentials
 

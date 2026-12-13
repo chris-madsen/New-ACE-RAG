@@ -1,7 +1,8 @@
 {
   "schemaVersion": 1,
   "componentOrder": [
-    "codegraph"
+    "codegraph",
+    "harbor-runner"
   ],
   "nonImageInputs": [
     ".github/",
@@ -44,9 +45,26 @@
       "infra/scripts/build-codegraph-image.sh",
       ".github/workflows/oci-publish.yml",
       "infra/release/image-build-inputs.json"
+    ],
+    "harbor-runner": [
+      "infra/oci-images/Dockerfile.runner",
+      "infra/oci-images/runner-image-inputs.json",
+      "infra/scripts/build-harbor-runner-image.sh",
+      "infra/scripts/fetch-harbor-kubernetes-source.sh",
+      "infra/scripts/fetch-hermes-runtime-source.sh",
+      "infra/hermes/",
+      "infra/patches/hermes/",
+      "integrations/hermes/",
+      "infra/release/image-build-inputs.json",
+      "infra/scripts/harbor_hermes_codex_oauth.py",
+      "infra/scripts/harbor_kubernetes_exec_proxy.py",
+      "infra/scripts/harbor_native_usage.py",
+      "infra/scripts/harbor_oauth_lease.py",
+      "infra/scripts/harbor_openbao_oauth.py"
     ]
   },
   "imageExclusions": {
-    "codegraph": []
+    "codegraph": [],
+    "harbor-runner": []
   }
 }
