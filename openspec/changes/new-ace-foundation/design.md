@@ -88,3 +88,21 @@ Main unresolved risks: task-scoped MCP execution and native metadata coverage, U
 ## Plan-refinement checkpoint and verification
 
 Freeze common neutral R/S inputs at exact source above (PRDs, proposal, specs, source research, owner requirements); record spec tree identity with PR. The skills-led candidate is drafted in this context using actual architecture/domain-modeling/codebase-design and plan-refinement instructions. Native Skill invocation NOT_OBSERVED. Independent fresh A/B contexts have not been run or attested; no candidate A or canonical C synthesis claimed. Prepare isolated A from unchanged frozen baseline before synthesis; B's design/plan/briefs provisional until C after X. No fabricated independent review or second permanent ledger. Current document permits review and provisional P/X only, not dependent code or live provider runs. G02 pending.
+
+## Architecture review reconciliation (H-01–H-09)
+
+Review baseline and disposition: [review](../../../docs/reviews/2026-12-13-new-ace-architecture-review.md). Refine the existing architecture, not the behavioral scope or approved numeric thresholds. See the owning sections:
+
+| Finding | Canonical refinement | Owning phase |
+| --- | --- | --- |
+| H-01 | [Scoped evidence completeness](../../../docs/architecture/views/runtime.md#scoped-evidence-completeness-and-high-risk-closure-h-01h-02) | F01/F06 |
+| H-02 | Actual diff and frozen candidate risk reconciliation, same runtime section | F06/F09 |
+| H-03 | F05 independent of F04; rejected/disabled disposition valid; tasks and briefs reconciled | F04/F05/F11 |
+| H-04 | [Native output recovery](../../../docs/architecture/views/quality-governance.md#optimizer-output-recovery-h-04) | F04/F05 |
+| H-05 | [Context map, Big Picture Event Storming and consistency walkthroughs](../../../docs/architecture/model.md#context-map-and-consistency-ownership-review-h-05) | F07/F09 |
+| H-06 | [Compatibility matrix](../../../docs/research/architecture-source-evidence.md#compatibility-qualification-matrix-h-06) | Each integration owner |
+| H-07 | [Economics/quality contract](../../../docs/architecture/views/quality-governance.md#economics-and-independent-verdict-contract-h-07) | F03/F11 |
+| H-08 | [Native worker boundary](../../../docs/architecture/views/runtime.md#native-worker-boundary-candidate-h-08) | F09 |
+| H-09 | [Historical gate scope](../../../docs/sdlc/README.md#active-gate-boundary-h-09) | SDLC/F01/F10 |
+
+**Prototype-first boundary:** after scoped owner authorization, F01 first proves a local original CodeGraph native MCP invocation on real source with ordinary tools retained and basic authorized scope. A live model-selected invocation and short matched diagnostic may follow only through the already authorized route with appropriate permission; no Harbor/Kanban/Desktop/Full benchmark requirement for this initial local proof. Distinguish diagnostic local evidence, code-ready predecessor artifacts, and final AC acceptance. F01's full real-agent evidence may be collected during F03; F02 proves isolated task/runner trust before Harbor execution. Neither diagnostic completion nor an offline code-ready predecessor is a final ACCEPTED phase. Preserve full qualification obligations and owner G02 for material choices; no fake independent planning. Only demonstrated incompatibility reopens the relevant design, not absence of production proof today. No new runtime or external wire selected; TypeSpec still N/A.
