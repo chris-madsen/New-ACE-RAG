@@ -182,19 +182,20 @@ def _register_round_profile(ctx):
 def _workspace_probe_command(binding: dict[str, str]) -> str:
     root = binding["remoteRoot"]
     git = "git --no-optional-locks -C " + shlex.quote(root)
-    # Capture the exit status of Git itself. In particular, test -z "$(git
-    # status ...)" would otherwise treat a failed status command as clean.
+    # Bind the actual checkout to the immutable task base, NOT to a clean
+    # working tree. Normal coding tasks must edit, add and commit files without
+    # losing terminal/model access on their next turn. Git ancestry pins the
+    # starting source while allowing task-owned descendant commits.
     failed = "{ printf ACE_TASK_SOURCE_PROBE_FAILED; exit 75; }"
     mismatch = "{ printf ACE_TASK_SOURCE_MISMATCH; exit 42; }"
+    base = shlex.quote(binding["sourceCommit"])
     return (
         f'actual_root=$({git} rev-parse --show-toplevel) || {failed}; '
         f'test "$actual_root" = {shlex.quote(root)} || {mismatch}; '
-        f'actual_commit=$({git} rev-parse HEAD) || {failed}; '
-        f'test "$actual_commit" = {shlex.quote(binding["sourceCommit"])} || {mismatch}; '
-        f'actual_tree=$({git} rev-parse "HEAD^{{tree}}") || {failed}; '
-        f'test "$actual_tree" = {shlex.quote(binding["sourceTree"])} || {mismatch}; '
-        f'actual_status=$({git} status --porcelain=v1 --untracked-files=all) || {failed}; '
-        f'test -z "$actual_status" || {mismatch}; printf ACE_TASK_SOURCE_BOUND'
+        f'base_tree=$({git} rev-parse {base}^{{tree}}) || {failed}; '
+        f'test "$base_tree" = {shlex.quote(binding["sourceTree"])} || {mismatch}; '
+        f'{git} merge-base --is-ancestor {base} HEAD || {mismatch}; '
+        'printf ACE_TASK_SOURCE_BOUND'
     )
 
 
