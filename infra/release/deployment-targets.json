@@ -40,7 +40,8 @@
           ".github/workflows/",
           "infra/deployment/platform-runtime.json",
           "infra/deployment/deployment-release.mjs",
-          "infra/deployment/prepare-release-bundle.mjs"
+          "infra/deployment/prepare-release-bundle.mjs",
+          ".node-version"
         ]
       }
     }

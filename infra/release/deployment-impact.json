@@ -160,6 +160,10 @@
     {
       "path": "infra/deployment/reconcile-release-ledger.sh",
       "impact": "none"
+    },
+    {
+      "path": ".node-version",
+      "impact": "infrastructure"
     }
   ]
 }
