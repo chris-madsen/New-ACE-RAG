@@ -192,6 +192,10 @@
     {
       "path": "knip.jsonc",
       "impact": "infrastructure"
+    },
+    {
+      "path": "infra/deployment/release-automation-app.json",
+      "impact": "infrastructure"
     }
   ]
 }

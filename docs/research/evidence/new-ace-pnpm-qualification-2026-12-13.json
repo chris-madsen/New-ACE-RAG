@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "result": "PASS_LINUX_WORKTREE_STORAGE_AND_SMOKE",
+  "modes": {
+    "project": {
+      "sourceCommit": "42fba0e409708574678305da52486b50594ea197",
+      "timings": {
+        "first_install_seconds": 19,
+        "second_install_seconds": 1
+      },
+      "lockIntegrity": {
+        "matched": 215,
+        "sha512": true,
+        "osCpuMatched": true,
+        "libcMetadataDifferences": []
+      },
+      "nativeGraphEdgesMatched": true,
+      "packageVersionInventory": {
+        "installed": 134,
+        "npmLock": 215,
+        "introduced": [],
+        "missingRequired": []
+      },
+      "storage": {
+        "comparedFiles": 3207,
+        "sameInodeFiles": 2826,
+        "sameInodeLogicalBytes": 38443548,
+        "interpretation": "same inode proves reuse; distinct inode may be CoW or a copy; this is not extent accounting"
+      },
+      "migrationParity": "NOT_CERTIFIED_NPM_EDGES_AND_ALL_PLATFORMS"
+    },
+    "global": {
+      "sourceCommit": "92a6426d49199058de3961ee81e674f12924a920",
+      "timings": {
+        "first_install_seconds": 26,
+        "second_install_seconds": 1
+      },
+      "lockIntegrity": {
+        "matched": 215,
+        "sha512": true,
+        "osCpuMatched": true,
+        "libcMetadataDifferences": []
+      },
+      "nativeGraphEdgesMatched": true,
+      "packageVersionInventory": {
+        "installed": 134,
+        "npmLock": 215,
+        "introduced": [],
+        "missingRequired": []
+      },
+      "storage": {
+        "comparedFiles": 3207,
+        "sameInodeFiles": 2840,
+        "sameInodeLogicalBytes": 38512831,
+        "interpretation": "same inode proves reuse; distinct inode may be CoW or a copy; this is not extent accounting"
+      },
+      "migrationParity": "NOT_CERTIFIED_NPM_EDGES_AND_ALL_PLATFORMS"
+    }
+  }
+}
