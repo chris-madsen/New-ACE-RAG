@@ -1,17 +1,17 @@
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
-  name: ace-harbor-run-nace-release-021-gitops-1213
+  name: ace-harbor-run-nace-release-011-rollback-1213
   namespace: ace-harbor-trusted
   labels:
-    ace.local/benchmark-run: nace-release-021-gitops-1213
+    ace.local/benchmark-run: nace-release-011-rollback-1213
   annotations:
-    ace.local/source-commit: b94c386cef355ffa28a4e84b296df29d53051896
-    ace.local/task-manifest-sha256: 760bda00f1f90aff1a117202e73f6c11d026d951831cb584b7e2715077ebfd3d
-    ace.local/release-version: 0.2.1
+    ace.local/source-commit: b019187fe59e5fa4053831c5aafcc77888212948
+    ace.local/task-manifest-sha256: 73c7ba230288afae88a0d8e3bde2985f22230c843cecf4b2c92df0dc684521ce
+    ace.local/release-version: 0.1.1
 spec:
   interval: 1m
-  releaseName: ace-harbor-run-nace-release-021-gitops-1213
+  releaseName: ace-harbor-run-nace-release-011-rollback-1213
   chartRef:
     kind: OCIRepository
     name: app-template
@@ -20,7 +20,7 @@ spec:
     controllers:
       runner:
         type: job
-        forceRename: ace-harbor-run-nace-release-021-gitops-1213
+        forceRename: ace-harbor-run-nace-release-011-rollback-1213
         job:
           backoffLimit: 0
           activeDeadlineSeconds: 1000
@@ -47,7 +47,7 @@ spec:
             nameOverride: harbor
             image:
               repository: ghcr.io/chris-madsen/new-ace-harbor-runner
-              digest: sha256:c31115e80d57fc8ac3eda0f8d911ee9ef797ba69a621c2100819e7751332363b
+              digest: sha256:073d0a1d5b23a46efc2056969bf045265fc57b1209a0d1db02e13acb70912e25
               pullPolicy: IfNotPresent
             command:
             - /bin/bash
@@ -113,7 +113,7 @@ spec:
     persistence:
       input:
         type: configMap
-        name: ace-harbor-input-nace-release-021-gitops-1213
+        name: ace-harbor-input-nace-release-011-rollback-1213
         globalMounts:
         - path: /input
           readOnly: true
@@ -136,7 +136,7 @@ spec:
         retain: true
         globalMounts:
         - path: /output
-        forceRename: ace-harbor-output-88cfdc15f21a9fdd
+        forceRename: ace-harbor-output-419ba21924c18f06
   valuesFrom:
   - kind: ConfigMap
     name: ace-harbor-runner-values

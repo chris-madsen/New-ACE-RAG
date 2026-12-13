@@ -9,6 +9,8 @@ on:
     paths:
       - .github/workflows/ace-ghcr-retention.yml
       - infra/ci/ghcr-retention.mjs
+      - infra/deployment/releases/local-k3s/versions/*.json
+      - infra/k8s/flux/local-k3s/release-qualification/deployment.json
 
 permissions:
   contents: read

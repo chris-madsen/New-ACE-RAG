@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "result": "passed",
+  "version": "0.2.1",
+  "sourceMainSha": "b94c386cef355ffa28a4e84b296df29d53051896",
+  "gitopsConfigSha256": "8e749239376a3479ee52569676a4060f017bba3880d5054d04de69f227fdf587",
+  "startedAt": "2026-12-13T20:51:16.152286Z",
+  "finishedAt": "2026-12-13T20:52:14.809159Z",
+  "suite": "published-runner-gitops-runtime-gin",
+  "observed": {
+    "helmRelease": "ace-harbor-run-nace-release-021-gitops-1213",
+    "runnerImageID": "ghcr.io/chris-madsen/new-ace-harbor-runner@sha256:c31115e80d57fc8ac3eda0f8d911ee9ef797ba69a621c2100819e7751332363b",
+    "fluxRevision": "main@sha1:171bc46dadca4418db1841f000818da34d8831ea",
+    "chart": "oci://ghcr.io/bjw-s-labs/helm/app-template@sha256:1a39cfda7c319682a75f6aa59769327b9d0224e364f822d058d24874fcae4822",
+    "jobComplete": true,
+    "exceptionFree": true,
+    "artifactIntegrity": 1,
+    "codegraph": {
+      "version": "1.6.7",
+      "fileCount": 110,
+      "nodeCount": 2669,
+      "edgeCount": 8074,
+      "indexState": "complete",
+      "seconds": 8.252859217987861
+    },
+    "toolCalls": [
+      "mcp__codegraph__codegraph_explore"
+    ],
+    "tokens": {
+      "n_input_tokens": 15473,
+      "n_output_tokens": 264,
+      "n_cache_tokens": null
+    }
+  },
+  "evidenceHashes": {
+    "trajectory.json": "a9b2e4122e58f93a7d9180e2230016111c7183f77f0e9539eeaed189626aae72",
+    "hermes-main-usage.json": "b2fdffc920f571811ddcbb455ef6284129117c194923c310a32b715dcd1bde2d",
+    "codegraph-index.json": "74ad7ad50d91a7ad8df3982e4d28eeed7a809a34fd650fcc1e2ca71648317b45",
+    "result.json": "30ec9939cba68e357100b86b1e0c665d54b5561c2d2327cae68cd9a768d11f28",
+    "hermes-auxiliary-usage.json": "9d1722d84a1318c386288cd254bda8a1905b01e7cb43dab065684f5916e2b69e",
+    "hermes-round-profile.jsonl": "e86c30049ca89899ebe55e41a2a9bf4c3324d538313aaced0139760019d798c5",
+    "hermes.txt": "bacaa168bca91407955dd37521876972d0f038c9e57df097cc76b3dd8ae8f5ff"
+  },
+  "limitations": "Actual isolated GitOps job; local pinned task image, no independent answer-quality assessment or paired savings claim."
+}
