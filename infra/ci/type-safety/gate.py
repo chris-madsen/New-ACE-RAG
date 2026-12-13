@@ -137,7 +137,7 @@ def validate_baseline(allowed: Ledger, base: str | None) -> None:
             raise RuntimeError("Legacy allowances may shrink, never increase")
     # New suppression comments are not a way around the type-safety gate.
     diff = run(["git", "diff", "--unified=0", base, "--", "*.py", "*.pyi", "*.ts", "*.js", "*.mjs", "*.cjs", "*.mts", "*.cts", "*.tsx", "*.jsx"])
-    suppression = re.compile(r"(?:#\s*(?:type:\s*ignore|pyright:\s*ignore|ruff:\s*noqa|noqa)\b|@ts-(?:ignore|nocheck|expect-error)\b|eslint-disable)")
+    suppression = re.compile(r"(?:#\s*(?:(?:basedpyright|pyright|ruff)\s*:|type\s*:\s*ignore\b|noqa\b)|@ts-(?:ignore|nocheck|expect-error)\b|(?:/\*|//)\s*eslint(?:\s|[-*])|eslint-disable)")
     for line in diff.splitlines():
         if line.startswith("+") and not line.startswith("+++") and suppression.search(line):
             # The policy's own regex literal is not a suppression comment.
