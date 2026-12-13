@@ -1,0 +1,35 @@
+{
+  "legacySource": "817faf87ece9e968155cee237a0c510fc9a699a2",
+  "hermesRepository": "https://github.com/chris-madsen/hermes-agent.git",
+  "hermesRevision": "9527545eb284651cfa73297a1893a90a905c0d7c",
+  "hermesTree": "7ed95bd203e9610e4d58ae1654364fb09ff0196e",
+  "sourceSha256": {
+    "hermes_cli/auth_codex.py": "09b939694a8eec8a986e09cc2747eb0342d5eb2ca66d3fe02bc740c7570f8cd9",
+    "hermes_cli/harbor_oauth_refresh.py": "c38d6d66cd177f4056e3b68cd8789f1617cbcc7950322473c3795306d4638525",
+    "tools/file_operations_search.py": "beb0d54a0fe98a63f14659ad15f3e36fa894c0f49905b4c852e4973c3e4e136d",
+    "agent/context_compressor.py": "28cd8e8088a3717411cd324b59efa1eba2adc4c5b29576fd4d73f02320c79acc",
+    "agent/context_compressor_prune.py": "97b2a4509a74f7749fb142500a09465e8a5c2f45ceea8cb9c60fe374134e2bd0",
+    "hermes_state_usage.py": "a6dc5b11347a8796c375bb8c0eb96cd511e59d11498f4a22060950c5c8189a1f",
+    "tools/tool_search.py": "de5f701c513190443c6ca176918acd6b233e89970d62324562b89f01a219a9ba",
+    "model_tools.py": "79430be12a8ed8c651058a4e94a4031904de7671c14d7e5a66aee46d08db543f",
+    "toolsets.py": "00b9f105d11aa66c05cc808e80f2a753d7a4b615cca6c2edab287d39de70a859",
+    "agent/tool_executor.py": "b7536dfcab3f705839c1965e286308a9a8d09ab605f7334323a2a38fbb4ad8b0",
+    "agent/turn_api_request.py": "e499872e56ce0cd148be96b9df321fe35023fa5485541f6fb375e4027f9d866f",
+    "agent/turn_context.py": "e3a252be2f3e4203b47a3720ce60cb321dc5272230bdab37fa12617bd4171924",
+    "agent/file_result_replay.py": "880d3211f3493dd4019aea0d69876d6132cd2234fb9ebfa18ef23e2868e39898",
+    "tools/file_operations.py": "0d9bd458b558b7e88c5905217e1ddbe53d0674f5ed56cba574a20b26f52830b4",
+    "tools/file_tools.py": "3627d3e80ea9daf555cfef633b9bf0673dd62e2e375ab7c088a94396baa85333",
+    "tools/file_structured_read.py": "7d817f767a35fe86bbc64ad4ad7853f7903bebc94f16194a2db499c67046e96d",
+    "tools/terminal_tool.py": "f71ca8d77a3b0c73a77d777c27ccecaaba57dc9a00ce7345ff4ee5eb333a5931"
+  },
+  "historicalPatchSha256": {
+    "0001-flat-native-worktree-placement.patch": "9f6b9240467ea4858b65a14ca0ea7a9e2a942f99eaa7269fd0d9e383c42c1209",
+    "0002-native-empty-archive-recovery.patch": "b82be48e636df46aaccd35a22dd3c1bc65f53ec0aa2e63da15a6c00e53caaf18",
+    "0003-native-file-search-no-printf.patch": "a8f5518a6eb35a95091e18e9f2dd974dcfb54196dcafd82e3586ff1829c02cf2",
+    "0004-native-prune-preserve-evidence.patch": "d6440f16b6fb2a207411a3528cb8395c477a7dcd2d216653d6e6a735cbf113bb",
+    "0005-native-auxiliary-usage-lineage.patch": "2b22e5d12abc3527ccb18b6876680f8db76d4c77f877ebbfff115aa53fe1063e",
+    "0006-native-tool-search-selective-eager.patch": "08caac65b5ea270754a0af3d9c4774b21432ce619f19bd2c75f89abedcc11164",
+    "0007-native-request-component-observation.patch": "1261588fdab930fdead2e25af702cf7f3b6e2d6e350ddb2cf629563a2d1bd98c",
+    "0008-native-eager-mcp-bridge-recovery.patch": "80493d488a487c7b970c665e3042abe479b222ad2d1ee3a32905c713634babca"
+  }
+}

@@ -2,6 +2,7 @@
 
 All infrastructure definitions and build/release tooling live here. Run Nix from the repository root with `nix develop ./infra/nix`. GitHub Actions entrypoints remain in `.github/workflows` by platform convention; their shared scripts belong in `infra/ci`. Root `scripts/` is for local product diagnostics, not deployment.
 
+- `hermes/`: pinned native runtime, shared subscription binding and offline qualification.
 - `nix/`: pinned development/build environment; no host service installation.
 - `oci-images/`: Dockerfiles and immutable upstream image/tool inputs. OCI builds use BuildKit, not a Docker daemon.
 - `helm/`: pinned upstream chart reference and workload values.
