@@ -1,0 +1,756 @@
+{
+  "sourceRepository": "https://github.com/chris-madsen/Hybrid-RAG",
+  "sourceCommit": "4e0c679771435643697cbdcf24d8e20f60dc4df1",
+  "scope": "SDLC skills and methodology; no legacy runtime",
+  "files": [
+    {
+      "path": ".agents/LICENSE-MATTPOCOCK-MIT.txt",
+      "sourcePath": ".agents/LICENSE-MATTPOCOCK-MIT.txt",
+      "sourceSha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+      "sha256": "0e7ac423bf2c6e223b7c5b156f8cf72da49d748e56a1641402c31f22ad07dbb5",
+      "adapted": false
+    },
+    {
+      "path": ".agents/codebase-design-v1.3.2-manifest.json",
+      "sourcePath": ".agents/codebase-design-v1.3.2-manifest.json",
+      "sourceSha256": "04ef0054193d25552300de5947abba6e025e4db1f96cb1a95ac91218eeef7524",
+      "sha256": "04ef0054193d25552300de5947abba6e025e4db1f96cb1a95ac91218eeef7524",
+      "adapted": false
+    },
+    {
+      "path": ".agents/matt-pocock-skills-v1.3.2-manifest.json",
+      "sourcePath": ".agents/matt-pocock-skills-v1.3.2-manifest.json",
+      "sourceSha256": "c72e14fd5295dc8d482917ba3d032fbb3d88abce71947654c4212c9b82a230b9",
+      "sha256": "c72e14fd5295dc8d482917ba3d032fbb3d88abce71947654c4212c9b82a230b9",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/ace-architecture-design/SKILL.md",
+      "sourcePath": ".agents/skills/ace-architecture-design/SKILL.md",
+      "sourceSha256": "3cf953af29479b5d943cf6579375017aaa9a804a0a84eca58668b0f625e2131b",
+      "sha256": "eb5fbc4473f227ee1dd0373b2c7cf2733bb88d9d824b5915a17b15f6ec4c2eec",
+      "adapted": true
+    },
+    {
+      "path": ".agents/skills/ace-architecture-design/agents/openai.yaml",
+      "sourcePath": ".agents/skills/ace-architecture-design/agents/openai.yaml",
+      "sourceSha256": "06b134627db6113dee524176b7ec9ea9e224d632904201722820eb58b77c1e7e",
+      "sha256": "06b134627db6113dee524176b7ec9ea9e224d632904201722820eb58b77c1e7e",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/ace-phase-plan/SKILL.md",
+      "sourcePath": ".agents/skills/ace-phase-plan/SKILL.md",
+      "sourceSha256": "071bb794b779c2d76ce590b65c256efa630704c9d1fd2382b1489347975cc9c9",
+      "sha256": "cf87f082e7c62cc26cf71403c89f0670dea2455f5b72fe701ec2fd6684388a1b",
+      "adapted": true
+    },
+    {
+      "path": ".agents/skills/ace-phase-plan/agents/openai.yaml",
+      "sourcePath": ".agents/skills/ace-phase-plan/agents/openai.yaml",
+      "sourceSha256": "e62dd0976189adfa42a46534b5f472fc0a5d56a744ae8f72043d54a96ee2c182",
+      "sha256": "e62dd0976189adfa42a46534b5f472fc0a5d56a744ae8f72043d54a96ee2c182",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/ace-plan-refinement/SKILL.md",
+      "sourcePath": ".agents/skills/ace-plan-refinement/SKILL.md",
+      "sourceSha256": "26f14dccb80e2111fd0fb470d77ca82a09991d68a44391de28e889b1ae0b20ad",
+      "sha256": "36f86cdd05364cd2dd9cde1cba31a03c6818055b889a0322528efbe3fe2cff02",
+      "adapted": true
+    },
+    {
+      "path": ".agents/skills/ace-plan-refinement/agents/openai.yaml",
+      "sourcePath": ".agents/skills/ace-plan-refinement/agents/openai.yaml",
+      "sourceSha256": "6f2d1e6cfb3ed257c8c3319e07cd1207599053726123658649a22897020d9a58",
+      "sha256": "6f2d1e6cfb3ed257c8c3319e07cd1207599053726123658649a22897020d9a58",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/ace-plan-refinement/references/review-checklist.md",
+      "sourcePath": ".agents/skills/ace-plan-refinement/references/review-checklist.md",
+      "sourceSha256": "132a87ccdce11524e940c2201ce6cc8b87dd58b17e5d0ed09cc61bff97b7b778",
+      "sha256": "132a87ccdce11524e940c2201ce6cc8b87dd58b17e5d0ed09cc61bff97b7b778",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/ace-plan-refinement/references/synthesis-contract.md",
+      "sourcePath": ".agents/skills/ace-plan-refinement/references/synthesis-contract.md",
+      "sourceSha256": "eff87e852ce906d3d70db60d1f585387249c09e5ada23bd09417c48761036e37",
+      "sha256": "eff87e852ce906d3d70db60d1f585387249c09e5ada23bd09417c48761036e37",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/ace-sdd-prepare/SKILL.md",
+      "sourcePath": ".agents/skills/ace-sdd-prepare/SKILL.md",
+      "sourceSha256": "0aab84a9ee106bbe347551127aa07f95d2637f45286c28ed3214778b4426b216",
+      "sha256": "ba0ae9290ec5edb2108cd704e73f32d86d90e43561575c0f5a178b6a5c1fa04c",
+      "adapted": true
+    },
+    {
+      "path": ".agents/skills/ace-sdd-prepare/agents/openai.yaml",
+      "sourcePath": ".agents/skills/ace-sdd-prepare/agents/openai.yaml",
+      "sourceSha256": "a7d2d23e3e81c992ea4e204211325e078d6fbc74e303ec67ce3ccc892be0f743",
+      "sha256": "a7d2d23e3e81c992ea4e204211325e078d6fbc74e303ec67ce3ccc892be0f743",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/ace-sdlc/SKILL.md",
+      "sourcePath": ".agents/skills/ace-sdlc/SKILL.md",
+      "sourceSha256": "2a2fee362ac38ee1c60e4ef993683b4e5c981b3268b2295db91c0ee1f7867318",
+      "sha256": "895613d852fec380d5519ab4a45f9f8e3483b6ebdc3e8ab2000f34e55401a7cd",
+      "adapted": true
+    },
+    {
+      "path": ".agents/skills/ace-sdlc/references/matt-pocock-compatibility.md",
+      "sourcePath": ".agents/skills/ace-sdlc/references/matt-pocock-compatibility.md",
+      "sourceSha256": "28e69b941e7d9d8188ee16df8a257baf5b871c71f8e9cba94784042ed7143717",
+      "sha256": "396594af6313b7f9e7b969ab57f601644b68c9475e0c8075223292b630d7cbc1",
+      "adapted": true
+    },
+    {
+      "path": ".agents/skills/ace-stage-handoff/SKILL.md",
+      "sourcePath": ".agents/skills/ace-stage-handoff/SKILL.md",
+      "sourceSha256": "ae76b770abb32ed63f082486a916593d70752e12ed51c45bde340ba706218c07",
+      "sha256": "508691b4bd2eb7e96a793566ba92a0988a51026572c4381b36c56f24f65a2643",
+      "adapted": true
+    },
+    {
+      "path": ".agents/skills/ace-stage-handoff/agents/openai.yaml",
+      "sourcePath": ".agents/skills/ace-stage-handoff/agents/openai.yaml",
+      "sourceSha256": "2040f1fa9251292f50416b6ed7fd8c0b3bab5741e91866fbb9024e24fdc88733",
+      "sha256": "2040f1fa9251292f50416b6ed7fd8c0b3bab5741e91866fbb9024e24fdc88733",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/ace-to-tickets/SKILL.md",
+      "sourcePath": ".agents/skills/ace-to-tickets/SKILL.md",
+      "sourceSha256": "03c2b83aea24b3c90b4803a59f15e8350251362a3305b73f2761d601be495265",
+      "sha256": "cd10a95d9ac52fee2744a3c06ad1f4ea029cf11ee7867d2f1376256ea05b60c5",
+      "adapted": true
+    },
+    {
+      "path": ".agents/skills/ace-to-tickets/agents/openai.yaml",
+      "sourcePath": ".agents/skills/ace-to-tickets/agents/openai.yaml",
+      "sourceSha256": "2076fcb8db10ac09928c07b8d8b7865a6203b7629254682dce42b73c75a54c9f",
+      "sha256": "2076fcb8db10ac09928c07b8d8b7865a6203b7629254682dce42b73c75a54c9f",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/ace-typespec-codegen/SKILL.md",
+      "sourcePath": ".agents/skills/ace-typespec-codegen/SKILL.md",
+      "sourceSha256": "66b12c6141a965e17d629696cc6ec0d567df80f3fac224a636ec09b7cb6e5798",
+      "sha256": "93454d557d7292a72ba99dead0851d599703d78189284aa3e9d6ef33c240c788",
+      "adapted": true
+    },
+    {
+      "path": ".agents/skills/code-review/SKILL.md",
+      "sourcePath": ".agents/skills/code-review/SKILL.md",
+      "sourceSha256": "9c921a8d88138a41401d8897ca1bb852088ab1b7b605cdd04edc13e3e8aab6dd",
+      "sha256": "9c921a8d88138a41401d8897ca1bb852088ab1b7b605cdd04edc13e3e8aab6dd",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/code-review/agents/openai.yaml",
+      "sourcePath": ".agents/skills/code-review/agents/openai.yaml",
+      "sourceSha256": "8229ca854e11dc8e6aef2131ee03f31fb1561cf905fab9ccc325180cf3331352",
+      "sha256": "8229ca854e11dc8e6aef2131ee03f31fb1561cf905fab9ccc325180cf3331352",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/codebase-design/DEEPENING.md",
+      "sourcePath": ".agents/skills/codebase-design/DEEPENING.md",
+      "sourceSha256": "f3dd099ce99289bd213914d8ee3e2429b78309c3957ca4583f7659551b1d53c1",
+      "sha256": "f3dd099ce99289bd213914d8ee3e2429b78309c3957ca4583f7659551b1d53c1",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/codebase-design/DESIGN-IT-TWICE.md",
+      "sourcePath": ".agents/skills/codebase-design/DESIGN-IT-TWICE.md",
+      "sourceSha256": "c222ab5a82e0405672eb9062d62496139a08828e45d07fc5f18e4952c10fac1a",
+      "sha256": "c222ab5a82e0405672eb9062d62496139a08828e45d07fc5f18e4952c10fac1a",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/codebase-design/SKILL.md",
+      "sourcePath": ".agents/skills/codebase-design/SKILL.md",
+      "sourceSha256": "2c20617f87ec8af6a434859f381b2f061a69b530444e74eb39e78bb016a6d1e2",
+      "sha256": "2c20617f87ec8af6a434859f381b2f061a69b530444e74eb39e78bb016a6d1e2",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/codebase-design/agents/openai.yaml",
+      "sourcePath": ".agents/skills/codebase-design/agents/openai.yaml",
+      "sourceSha256": "edebc9e4fcfe102114012575eaa9600b9b5fd08c311664f389c36e7bc717740f",
+      "sha256": "edebc9e4fcfe102114012575eaa9600b9b5fd08c311664f389c36e7bc717740f",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/domain-modeling/ADR-FORMAT.md",
+      "sourcePath": ".agents/skills/domain-modeling/ADR-FORMAT.md",
+      "sourceSha256": "944c92aa790e8fbdc9199640b170979abb8a34ba8d0fe18c2a01a63bce140ca0",
+      "sha256": "944c92aa790e8fbdc9199640b170979abb8a34ba8d0fe18c2a01a63bce140ca0",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/domain-modeling/GLOSSARY-FORMAT.md",
+      "sourcePath": ".agents/skills/domain-modeling/GLOSSARY-FORMAT.md",
+      "sourceSha256": "21dcc40cdec8e151a829b98ab1517c1867bc444e3665134a98c6983411996801",
+      "sha256": "21dcc40cdec8e151a829b98ab1517c1867bc444e3665134a98c6983411996801",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/domain-modeling/SKILL.md",
+      "sourcePath": ".agents/skills/domain-modeling/SKILL.md",
+      "sourceSha256": "7b925d7b1e341a2eeae33ad68a8a8c0ab889a38ddd22a7598e4c240e5a7556a3",
+      "sha256": "7b925d7b1e341a2eeae33ad68a8a8c0ab889a38ddd22a7598e4c240e5a7556a3",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/domain-modeling/agents/openai.yaml",
+      "sourcePath": ".agents/skills/domain-modeling/agents/openai.yaml",
+      "sourceSha256": "f6bf2aa996c6e6f53fdd0708e18a0d16a56aed8322cca59fedbe3c0d2c75f06b",
+      "sha256": "f6bf2aa996c6e6f53fdd0708e18a0d16a56aed8322cca59fedbe3c0d2c75f06b",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/grill-me/SKILL.md",
+      "sourcePath": ".agents/skills/grill-me/SKILL.md",
+      "sourceSha256": "caaf8b8de1684f96e26b28f3c29189db5c89cce4b73e1c93d86164f66ef88637",
+      "sha256": "caaf8b8de1684f96e26b28f3c29189db5c89cce4b73e1c93d86164f66ef88637",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/grill-me/agents/openai.yaml",
+      "sourcePath": ".agents/skills/grill-me/agents/openai.yaml",
+      "sourceSha256": "c061e39c3e0f9d865fb1b97556d485704af2a8a58f4b8221a8917a5c2074a32b",
+      "sha256": "c061e39c3e0f9d865fb1b97556d485704af2a8a58f4b8221a8917a5c2074a32b",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/grill-with-docs/SKILL.md",
+      "sourcePath": ".agents/skills/grill-with-docs/SKILL.md",
+      "sourceSha256": "7de372c13488f1ee96cc11cd8907b56b6809cc93eef776eeddd37de6b6cbe3fe",
+      "sha256": "7de372c13488f1ee96cc11cd8907b56b6809cc93eef776eeddd37de6b6cbe3fe",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/grill-with-docs/agents/openai.yaml",
+      "sourcePath": ".agents/skills/grill-with-docs/agents/openai.yaml",
+      "sourceSha256": "94cd0ab161fb468a836349f5ed482ba58ce8e709a05c57ce533d739dbd35cca9",
+      "sha256": "94cd0ab161fb468a836349f5ed482ba58ce8e709a05c57ce533d739dbd35cca9",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/grilling/SKILL.md",
+      "sourcePath": ".agents/skills/grilling/SKILL.md",
+      "sourceSha256": "a146842ed93ca43d833550fa9adf02e58cb63c83fea9d4b4522995b82242d4e2",
+      "sha256": "a146842ed93ca43d833550fa9adf02e58cb63c83fea9d4b4522995b82242d4e2",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/grilling/agents/openai.yaml",
+      "sourcePath": ".agents/skills/grilling/agents/openai.yaml",
+      "sourceSha256": "1411d7df7d99b7e621a1ff8283c8133cc2464be63d064e52d8ce169c6800ee9b",
+      "sha256": "1411d7df7d99b7e621a1ff8283c8133cc2464be63d064e52d8ce169c6800ee9b",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/openspec-apply-change/SKILL.md",
+      "sourcePath": ".agents/skills/openspec-apply-change/SKILL.md",
+      "sourceSha256": "a3bf9564ae7195a19bb157c637f3d64468ce2cfba8b609c4bcb524325f27cd29",
+      "sha256": "a3bf9564ae7195a19bb157c637f3d64468ce2cfba8b609c4bcb524325f27cd29",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/openspec-archive-change/SKILL.md",
+      "sourcePath": ".agents/skills/openspec-archive-change/SKILL.md",
+      "sourceSha256": "22347db79d2e3abab5175e559e9bc5db24a3296468aac37b68130a68c1766abd",
+      "sha256": "22347db79d2e3abab5175e559e9bc5db24a3296468aac37b68130a68c1766abd",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/openspec-explore/SKILL.md",
+      "sourcePath": ".agents/skills/openspec-explore/SKILL.md",
+      "sourceSha256": "00d0f146e1f24848bb5b2b29438fcf02b62068ed29c12c436818329b3b0cf240",
+      "sha256": "00d0f146e1f24848bb5b2b29438fcf02b62068ed29c12c436818329b3b0cf240",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/openspec-propose/SKILL.md",
+      "sourcePath": ".agents/skills/openspec-propose/SKILL.md",
+      "sourceSha256": "6827980a196c513c40eca2e529495cd7f2e8f232c678f3fd792252611f5a451a",
+      "sha256": "6827980a196c513c40eca2e529495cd7f2e8f232c678f3fd792252611f5a451a",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/openspec-sync-specs/SKILL.md",
+      "sourcePath": ".agents/skills/openspec-sync-specs/SKILL.md",
+      "sourceSha256": "28a327331c34bda4d0a26208b3616b1cef8c53a10934a1fcb67a4a649335d4d0",
+      "sha256": "28a327331c34bda4d0a26208b3616b1cef8c53a10934a1fcb67a4a649335d4d0",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/openspec-update-change/SKILL.md",
+      "sourcePath": ".agents/skills/openspec-update-change/SKILL.md",
+      "sourceSha256": "ceb695ec8087fdfaa0539cebfe79421ef9ea9cd66746234a571ae50194a39386",
+      "sha256": "ceb695ec8087fdfaa0539cebfe79421ef9ea9cd66746234a571ae50194a39386",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/openspec-verify-change/SKILL.md",
+      "sourcePath": ".agents/skills/openspec-verify-change/SKILL.md",
+      "sourceSha256": "da224d9a125eb75cf2464eade15331209c5d5484a46b0bb5e922269f112860c2",
+      "sha256": "da224d9a125eb75cf2464eade15331209c5d5484a46b0bb5e922269f112860c2",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/ponytail/LICENSE",
+      "sourcePath": ".agents/skills/ponytail/LICENSE",
+      "sourceSha256": "fb1bc6909ac3ef82d5c22106e32ef682b0cff66788fa915fb9b53b15c9d2f3ab",
+      "sha256": "fb1bc6909ac3ef82d5c22106e32ef682b0cff66788fa915fb9b53b15c9d2f3ab",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/ponytail/SKILL.md",
+      "sourcePath": ".agents/skills/ponytail/SKILL.md",
+      "sourceSha256": "9badd22a32e19cb884e46dfa8d3aae82bb81dfa5484105b8b4f0262df823a509",
+      "sha256": "9badd22a32e19cb884e46dfa8d3aae82bb81dfa5484105b8b4f0262df823a509",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/tdd/SKILL.md",
+      "sourcePath": ".agents/skills/tdd/SKILL.md",
+      "sourceSha256": "5505d25bbaa8fc14a79e4d20163936958992a2995b7f1dd1d6197edc9ed722e0",
+      "sha256": "5505d25bbaa8fc14a79e4d20163936958992a2995b7f1dd1d6197edc9ed722e0",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/tdd/agents/openai.yaml",
+      "sourcePath": ".agents/skills/tdd/agents/openai.yaml",
+      "sourceSha256": "ea6f01cf1b8c06a4b0f5b649d74b1b8ce8685e72af1b38d70d877693e092af0b",
+      "sha256": "ea6f01cf1b8c06a4b0f5b649d74b1b8ce8685e72af1b38d70d877693e092af0b",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/tdd/mocking.md",
+      "sourcePath": ".agents/skills/tdd/mocking.md",
+      "sourceSha256": "3ceb807fdf4a47d6a93d4d9a891e5ba6d362a6247bd08adc451feebfc17361ef",
+      "sha256": "3ceb807fdf4a47d6a93d4d9a891e5ba6d362a6247bd08adc451feebfc17361ef",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/tdd/tests.md",
+      "sourcePath": ".agents/skills/tdd/tests.md",
+      "sourceSha256": "859f9e592c188fda4fc7277dd180e4ce9c7a2e13f6efe1f6f29eccc9d28c106a",
+      "sha256": "859f9e592c188fda4fc7277dd180e4ce9c7a2e13f6efe1f6f29eccc9d28c106a",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/to-spec/SKILL.md",
+      "sourcePath": ".agents/skills/to-spec/SKILL.md",
+      "sourceSha256": "43ad9cf318e5e7d3d1fa360253a37021796dc87a0c2e595ad262661a10f85088",
+      "sha256": "43ad9cf318e5e7d3d1fa360253a37021796dc87a0c2e595ad262661a10f85088",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/to-spec/agents/openai.yaml",
+      "sourcePath": ".agents/skills/to-spec/agents/openai.yaml",
+      "sourceSha256": "1c5b4d1e3d8e52287ef19cc2742fdbbfae1914ac75d33af3e4c8174f08cc55bb",
+      "sha256": "1c5b4d1e3d8e52287ef19cc2742fdbbfae1914ac75d33af3e4c8174f08cc55bb",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/to-tickets/SKILL.md",
+      "sourcePath": ".agents/skills/to-tickets/SKILL.md",
+      "sourceSha256": "56ec23c5b2782785d4e65bff9e315b6d3aeb4ef977c174a219e99489fada1995",
+      "sha256": "56ec23c5b2782785d4e65bff9e315b6d3aeb4ef977c174a219e99489fada1995",
+      "adapted": false
+    },
+    {
+      "path": ".agents/skills/to-tickets/agents/openai.yaml",
+      "sourcePath": ".agents/skills/to-tickets/agents/openai.yaml",
+      "sourceSha256": "21bc6215fffcd7614e9f772bb1760e87cc5fc7dcc707e7d282bc9414267a6090",
+      "sha256": "21bc6215fffcd7614e9f772bb1760e87cc5fc7dcc707e7d282bc9414267a6090",
+      "adapted": false
+    },
+    {
+      "path": "LICENSE",
+      "sourcePath": "LICENSE",
+      "sourceSha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/ARCHITECTURE-FUNCTIONAL-DDD-TYPESPEC.md",
+      "sourcePath": "docs/research/sdlc/ARCHITECTURE-FUNCTIONAL-DDD-TYPESPEC.md",
+      "sourceSha256": "b1a74194556044c34dd26910c4d7c23fcccab87a9f685e0c161bb4b98770bc42",
+      "sha256": "b1a74194556044c34dd26910c4d7c23fcccab87a9f685e0c161bb4b98770bc42",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/MATT-POCOCK-SKILLS.md",
+      "sourcePath": "docs/research/sdlc/MATT-POCOCK-SKILLS.md",
+      "sourceSha256": "bc6bc9385457805f65438b5444aab94a94fe3346c57d6775cb91108d879112d9",
+      "sha256": "bc6bc9385457805f65438b5444aab94a94fe3346c57d6775cb91108d879112d9",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/PROMPTS-ACE.md",
+      "sourcePath": "docs/research/sdlc/PROMPTS-ACE.md",
+      "sourceSha256": "e320a55f1d0dafc21797830bb9047b1ae1085a04628ae5a16e0e2229095939eb",
+      "sha256": "e320a55f1d0dafc21797830bb9047b1ae1085a04628ae5a16e0e2229095939eb",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/QUALITY-GATES-CATALOG.md",
+      "sourcePath": "docs/research/sdlc/QUALITY-GATES-CATALOG.md",
+      "sourceSha256": "0116be1ebd6592a5075bf3f11bb7903c2d020a25afe7bec0f789fc7154b52123",
+      "sha256": "0116be1ebd6592a5075bf3f11bb7903c2d020a25afe7bec0f789fc7154b52123",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/TYPESPEC-CODEGEN-COVERAGE.md",
+      "sourcePath": "docs/research/sdlc/TYPESPEC-CODEGEN-COVERAGE.md",
+      "sourceSha256": "a0879df34591c90a7ddafb0c32dea93f1015435430ca05defb87632cd315a0ff",
+      "sha256": "a0879df34591c90a7ddafb0c32dea93f1015435430ca05defb87632cd315a0ff",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/quality-gate-selection.md",
+      "sourcePath": "docs/research/sdlc/skills/quality-gate-selection/SKILL.md",
+      "sourceSha256": "1940bc16cc9f82821d587fbd92e7d08c5d712d9753d2d5f5c7916f8800807b4b",
+      "sha256": "1940bc16cc9f82821d587fbd92e7d08c5d712d9753d2d5f5c7916f8800807b4b",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/agents/architect-reviewer.md",
+      "sourcePath": "docs/research/sdlc/source/agents/architect-reviewer.md",
+      "sourceSha256": "c028f9161da226ee0fee07264b744a6173889df5c4da2c78c09a61851598ff55",
+      "sha256": "c028f9161da226ee0fee07264b744a6173889df5c4da2c78c09a61851598ff55",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/agents/blast-radius-analyzer.md",
+      "sourcePath": "docs/research/sdlc/source/agents/blast-radius-analyzer.md",
+      "sourceSha256": "ab7625e01d21a0d66b6d82f9325ca07a42b08c3600ab0c7e10bf303573b8075a",
+      "sha256": "ab7625e01d21a0d66b6d82f9325ca07a42b08c3600ab0c7e10bf303573b8075a",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/agents/bug-tracer.md",
+      "sourcePath": "docs/research/sdlc/source/agents/bug-tracer.md",
+      "sourceSha256": "8f4e1c6d187dd1a5efc757ab9d1f2443bbd727bbbac8b24c4521437232fff2f1",
+      "sha256": "8f4e1c6d187dd1a5efc757ab9d1f2443bbd727bbbac8b24c4521437232fff2f1",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/agents/codebase-researcher.md",
+      "sourcePath": "docs/research/sdlc/source/agents/codebase-researcher.md",
+      "sourceSha256": "524c4f593f3d3a51fbc69eed05fef8ab40fd6367197f82a11d7df9d8f019786b",
+      "sha256": "524c4f593f3d3a51fbc69eed05fef8ab40fd6367197f82a11d7df9d8f019786b",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/commands/design_bugfix.md",
+      "sourcePath": "docs/research/sdlc/source/commands/design_bugfix.md",
+      "sourceSha256": "bb860c250834b89255ad5504a6827579ed0733bcd8061f9ac91a329e9b41daa5",
+      "sha256": "bb860c250834b89255ad5504a6827579ed0733bcd8061f9ac91a329e9b41daa5",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/commands/design_feature.md",
+      "sourcePath": "docs/research/sdlc/source/commands/design_feature.md",
+      "sourceSha256": "574ba2ad3fcb926a64a5c98a9567947e931b1b38d9656bdf9fe32a1368a8545a",
+      "sha256": "574ba2ad3fcb926a64a5c98a9567947e931b1b38d9656bdf9fe32a1368a8545a",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/commands/design_frontend_feature.md",
+      "sourcePath": "docs/research/sdlc/source/commands/design_frontend_feature.md",
+      "sourceSha256": "496980f0953f48be55ae0459756f6fb1cf502b316d5e466ad9ac580c7176022e",
+      "sha256": "496980f0953f48be55ae0459756f6fb1cf502b316d5e466ad9ac580c7176022e",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/commands/fix_backend_bug.md",
+      "sourcePath": "docs/research/sdlc/source/commands/fix_backend_bug.md",
+      "sourceSha256": "fb892ca759c516b857afeae161c8587ad16c8d9fb0004892bf365e960f0fcc18",
+      "sha256": "fb892ca759c516b857afeae161c8587ad16c8d9fb0004892bf365e960f0fcc18",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/commands/fix_frontend_bug.md",
+      "sourcePath": "docs/research/sdlc/source/commands/fix_frontend_bug.md",
+      "sourceSha256": "219fc2c9cac2786e7fd800adc03ca28e34fe64f6250949225b734cae371056fb",
+      "sha256": "219fc2c9cac2786e7fd800adc03ca28e34fe64f6250949225b734cae371056fb",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/commands/implement_backend.md",
+      "sourcePath": "docs/research/sdlc/source/commands/implement_backend.md",
+      "sourceSha256": "0ba6a9ef033901f80c3ea7f466fed870a4861d4f574dd59047a93b97073888e2",
+      "sha256": "0ba6a9ef033901f80c3ea7f466fed870a4861d4f574dd59047a93b97073888e2",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/commands/implement_frontend.md",
+      "sourcePath": "docs/research/sdlc/source/commands/implement_frontend.md",
+      "sourceSha256": "c6fc5607263495d5c0391fc207647e9b7a0cd179f88a9a040bf6b07085c60290",
+      "sha256": "c6fc5607263495d5c0391fc207647e9b7a0cd179f88a9a040bf6b07085c60290",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/commands/research_codebase.md",
+      "sourcePath": "docs/research/sdlc/source/commands/research_codebase.md",
+      "sourceSha256": "675c071717f4b80642646751930454bcaeee8fb9b62ac89aa69bcf358d7e7b2b",
+      "sha256": "675c071717f4b80642646751930454bcaeee8fb9b62ac89aa69bcf358d7e7b2b",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/01-architecture.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/01-architecture.md",
+      "sourceSha256": "04047c68f3c67971dc4574ff34f40637f6ab6a8fcadb01e555fe66bbbb4cac39",
+      "sha256": "04047c68f3c67971dc4574ff34f40637f6ab6a8fcadb01e555fe66bbbb4cac39",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/02-behavior.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/02-behavior.md",
+      "sourceSha256": "aef97b8323a6820f3b0de6d99a9c1a87ec5b78aee4e47983e20801d1588126e8",
+      "sha256": "aef97b8323a6820f3b0de6d99a9c1a87ec5b78aee4e47983e20801d1588126e8",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/03-decisions.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/03-decisions.md",
+      "sourceSha256": "3e5d2bcf5ad5fc53d27d9ad220ba4ee1627e91e76fbebf741ed3700eb6af6caf",
+      "sha256": "3e5d2bcf5ad5fc53d27d9ad220ba4ee1627e91e76fbebf741ed3700eb6af6caf",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/04-testing.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/04-testing.md",
+      "sourceSha256": "79b280380379ce1e6c9522e834e1628b0c3f7e3519be6859b3fae36ec832f823",
+      "sha256": "79b280380379ce1e6c9522e834e1628b0c3f7e3519be6859b3fae36ec832f823",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/05-events.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/05-events.md",
+      "sourceSha256": "02c728923a816801f08ad6a4f0bdf076b3453d5a8e1e660113f103bfe513860b",
+      "sha256": "02c728923a816801f08ad6a4f0bdf076b3453d5a8e1e660113f103bfe513860b",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/06-repo-model.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/06-repo-model.md",
+      "sourceSha256": "7dea3bdd09f8ad21bc9238582c6c689dd40c24268e9bc48a9fdf61f396f1e066",
+      "sha256": "7dea3bdd09f8ad21bc9238582c6c689dd40c24268e9bc48a9fdf61f396f1e066",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/07-standards.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/07-standards.md",
+      "sourceSha256": "c3c1dad049379dee95b1d9590110344e4653e59c094e40f494424c40cfb606c7",
+      "sha256": "c3c1dad049379dee95b1d9590110344e4653e59c094e40f494424c40cfb606c7",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/08-api-contract.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/08-api-contract.md",
+      "sourceSha256": "a0fa2d37f146be25fc414db95d428a5799e773d07aeefd591b948aea7fed0a00",
+      "sha256": "a0fa2d37f146be25fc414db95d428a5799e773d07aeefd591b948aea7fed0a00",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/README.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/README.md",
+      "sourceSha256": "0ef51fb1dab4dc9bbf6befa66707b419bf6f7d4284e197160d71d5f0ebbea8f2",
+      "sha256": "0ef51fb1dab4dc9bbf6befa66707b419bf6f7d4284e197160d71d5f0ebbea8f2",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/plan/README.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/plan/README.md",
+      "sourceSha256": "bef5bb4777dd2196f30efe92ccaee3b965656d9c64d0b646a3aa30b5a0ce998f",
+      "sha256": "bef5bb4777dd2196f30efe92ccaee3b965656d9c64d0b646a3aa30b5a0ce998f",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/plan/phase-01.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/plan/phase-01.md",
+      "sourceSha256": "9078b7428184e0a77fc562a00c6317e6fdf76f79b107bf3aae30fd70bcd964e9",
+      "sha256": "9078b7428184e0a77fc562a00c6317e6fdf76f79b107bf3aae30fd70bcd964e9",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/plan/phase-02.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/plan/phase-02.md",
+      "sourceSha256": "131576aa7242f8ffde8bad6199d0c026f7c0e18e7e57bfcc1e8bba9f3ade012e",
+      "sha256": "131576aa7242f8ffde8bad6199d0c026f7c0e18e7e57bfcc1e8bba9f3ade012e",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/plan/phase-03.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/plan/phase-03.md",
+      "sourceSha256": "ecf0e2145be171ea5efa54975951d68af7ece1078c2bd9801fdfa72c5a306dde",
+      "sha256": "ecf0e2145be171ea5efa54975951d68af7ece1078c2bd9801fdfa72c5a306dde",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/plan/phase-04.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/plan/phase-04.md",
+      "sourceSha256": "366ee9b2dcee6ee4f766ae223138b79d80ad66ee4e90178cdeea5529762db397",
+      "sha256": "366ee9b2dcee6ee4f766ae223138b79d80ad66ee4e90178cdeea5529762db397",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/plan/phase-05.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/plan/phase-05.md",
+      "sourceSha256": "03acf2d578e9fadc204e15eb071ab12bd23b765af3749a5d35482c1571ca2fda",
+      "sha256": "03acf2d578e9fadc204e15eb071ab12bd23b765af3749a5d35482c1571ca2fda",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/plan/phase-06.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/plan/phase-06.md",
+      "sourceSha256": "e534aa933f61bcc2204dca6f9c10626dc3db7fb972bc80c28102ba23cc9e7c5d",
+      "sha256": "e534aa933f61bcc2204dca6f9c10626dc3db7fb972bc80c28102ba23cc9e7c5d",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/plan/phase-07.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/plan/phase-07.md",
+      "sourceSha256": "7b39e95d48201b7aced76e64e6c98e4adfa0dc685b4621b658e10187d8e9f92d",
+      "sha256": "7b39e95d48201b7aced76e64e6c98e4adfa0dc685b4621b658e10187d8e9f92d",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/examples/user-avatar/plan/phase-08.md",
+      "sourcePath": "docs/research/sdlc/source/examples/user-avatar/plan/phase-08.md",
+      "sourceSha256": "b8b2cd5b5b3d6ce51a04564bca988bbc0670a997b7c1f1944f276ea7e1f0a3fd",
+      "sha256": "b8b2cd5b5b3d6ce51a04564bca988bbc0670a997b7c1f1944f276ea7e1f0a3fd",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/standards/Architecture Layers.md",
+      "sourcePath": "docs/research/sdlc/source/standards/Architecture Layers.md",
+      "sourceSha256": "abf2c7cb82cf46a328ea73413db9211841f068fd8544a44e65831b0e2d140214",
+      "sha256": "abf2c7cb82cf46a328ea73413db9211841f068fd8544a44e65831b0e2d140214",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/standards/Base Mock.md",
+      "sourcePath": "docs/research/sdlc/source/standards/Base Mock.md",
+      "sourceSha256": "6692b3c17c059e3b035b15745eca9fb09610272dd8efd79b15acb1a4bc7bad5c",
+      "sha256": "6692b3c17c059e3b035b15745eca9fb09610272dd8efd79b15acb1a4bc7bad5c",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/standards/Builder.md",
+      "sourcePath": "docs/research/sdlc/source/standards/Builder.md",
+      "sourceSha256": "32f5f2dd57bc73ef14203b0f81288b38f81dc59fef600e03710992daa1e9d78b",
+      "sha256": "32f5f2dd57bc73ef14203b0f81288b38f81dc59fef600e03710992daa1e9d78b",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/standards/Clean architecture.md",
+      "sourcePath": "docs/research/sdlc/source/standards/Clean architecture.md",
+      "sourceSha256": "7429ae2dddee5175d6752a66a6ad4f860dd6784f7c8969c99545fdd079ed6d98",
+      "sha256": "7429ae2dddee5175d6752a66a6ad4f860dd6784f7c8969c99545fdd079ed6d98",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/standards/Domain Model.md",
+      "sourcePath": "docs/research/sdlc/source/standards/Domain Model.md",
+      "sourceSha256": "f659b29b67e7c80e991a0e9e813b5f5ee9c570b9c13fccd5d645af57ed0ae79d",
+      "sha256": "f659b29b67e7c80e991a0e9e813b5f5ee9c570b9c13fccd5d645af57ed0ae79d",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/standards/Domain model test.md",
+      "sourcePath": "docs/research/sdlc/source/standards/Domain model test.md",
+      "sourceSha256": "048405aa1a6fe5cd3b555a8ddaf478e8f48476faf0a4b11ba14fe2923225ffda",
+      "sha256": "048405aa1a6fe5cd3b555a8ddaf478e8f48476faf0a4b11ba14fe2923225ffda",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/standards/Functional Domain Modeling.md",
+      "sourcePath": "docs/research/sdlc/source/standards/Functional Domain Modeling.md",
+      "sourceSha256": "a5926448efa6e1c0c38121df5221851154890b8ab56e92794e3a172a49d0b150",
+      "sha256": "a5926448efa6e1c0c38121df5221851154890b8ab56e92794e3a172a49d0b150",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/standards/Go style.md",
+      "sourcePath": "docs/research/sdlc/source/standards/Go style.md",
+      "sourceSha256": "8f61e0e40f5b73f8a8ba0256bdad57586863142a79fb3f48376d63c79328fd29",
+      "sha256": "8f61e0e40f5b73f8a8ba0256bdad57586863142a79fb3f48376d63c79328fd29",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/standards/LLM Integration.md",
+      "sourcePath": "docs/research/sdlc/source/standards/LLM Integration.md",
+      "sourceSha256": "602c57400b095b7b60c899c1eb1196f8f0df8341309b78bf5a48c8549ba96388",
+      "sha256": "602c57400b095b7b60c899c1eb1196f8f0df8341309b78bf5a48c8549ba96388",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/standards/Quality Gates.md",
+      "sourcePath": "docs/research/sdlc/source/standards/Quality Gates.md",
+      "sourceSha256": "b6376c48aa4cf96f844bd8cfcd957f3a24388da8a08403d26b0bd0dbf62ad1f6",
+      "sha256": "b6376c48aa4cf96f844bd8cfcd957f3a24388da8a08403d26b0bd0dbf62ad1f6",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/standards/RepoModel.md",
+      "sourcePath": "docs/research/sdlc/source/standards/RepoModel.md",
+      "sourceSha256": "8b010ece58848baab56f0fb69f492c5b18d6d5f67d33ff789610b54bc58e2953",
+      "sha256": "8b010ece58848baab56f0fb69f492c5b18d6d5f67d33ff789610b54bc58e2953",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/standards/Tests Style.md",
+      "sourcePath": "docs/research/sdlc/source/standards/Tests Style.md",
+      "sourceSha256": "de2fbe1543a8db45063420ec393dcee3e0131b422b578b7da802f0c49d372515",
+      "sha256": "de2fbe1543a8db45063420ec393dcee3e0131b422b578b7da802f0c49d372515",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/standards/TypeSpec Contract First.md",
+      "sourcePath": "docs/research/sdlc/source/standards/TypeSpec Contract First.md",
+      "sourceSha256": "ca38540c1af2f42d67f65096bf36b0bc938d69c555810001753b6120e527f5fe",
+      "sha256": "ca38540c1af2f42d67f65096bf36b0bc938d69c555810001753b6120e527f5fe",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/templates/manual-qa.md",
+      "sourcePath": "docs/research/sdlc/source/templates/manual-qa.md",
+      "sourceSha256": "b7141d100825494c280c987733aeec128a154e4fd4582b49f3557edad8e57dc6",
+      "sha256": "b7141d100825494c280c987733aeec128a154e4fd4582b49f3557edad8e57dc6",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/templates/phase-template.md",
+      "sourcePath": "docs/research/sdlc/source/templates/phase-template.md",
+      "sourceSha256": "6ed1cb7f69a592e5f9e7f9f6bc48a6089d68d3d4670aa42aa5fd4b7d40ad5082",
+      "sha256": "6ed1cb7f69a592e5f9e7f9f6bc48a6089d68d3d4670aa42aa5fd4b7d40ad5082",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/templates/progress-checkpoint.md",
+      "sourcePath": "docs/research/sdlc/source/templates/progress-checkpoint.md",
+      "sourceSha256": "242e9d8de94a32ee3d2c9a7f97783775186bb86926f901d49a773d669c875d99",
+      "sha256": "242e9d8de94a32ee3d2c9a7f97783775186bb86926f901d49a773d669c875d99",
+      "adapted": false
+    },
+    {
+      "path": "docs/sdlc/reference/source/templates/research-output.md",
+      "sourcePath": "docs/research/sdlc/source/templates/research-output.md",
+      "sourceSha256": "51abb9280274f110d084179b08e69af072eaf36014a6b66b3f1eebb8410b8099",
+      "sha256": "51abb9280274f110d084179b08e69af072eaf36014a6b66b3f1eebb8410b8099",
+      "adapted": false
+    }
+  ]
+}

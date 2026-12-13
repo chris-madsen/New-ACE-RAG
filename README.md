@@ -4,6 +4,8 @@
 **Repository:** New-ACE-RAG (greenfield, separate from Hybrid-RAG).  
 **Current stage:** S — Requirements. Preliminary R is available from the owner discussion on 2026-12-13; source-level qualification of selected integrations is still required at the relevant seam. This document is a flow, not an accepted PRD, ADR, implementation plan, or claim of working software.
 
+[Engineering rules](AGENTS.md) · [SDLC skill routing](docs/sdlc/README.md) · [Proposed repository layout](docs/architecture/repository-layout.md)
+
 ## Mission and constraints
 
 Build a lightweight, CodeGraph-based Adaptive Context Engine for coding agents. Hermes is the initial runtime. Optimize **total tokens per independently accepted task**, not the output of one search tool. Preserve implementation quality, exact source evidence and security. Reuse working upstream components instead of building another graph engine, LSP stack, tool-search system, proxy or scheduler.
@@ -68,7 +70,7 @@ Planning may overlap review on stacked branches, with provisional status and inp
 | I — Implement | `openspec-apply-change` limited to one approved phase, pinned upstream-first, `tdd`, full `implement_backend.md`. RED→GREEN where applicable; narrow tests, then bounded PR verification and separate BUILD/ARCH/SEC/PLAN. Parallel isolated workers only for dependency-ready phases; single integration owner. | Focused PR, exact head/checks, observed integration evidence or explicit NOT-RUN. |
 | V — Verify | `openspec-verify-change`, independent review, cross-phase tests and actual Hermes/Harbor acceptance. Inspect trajectories, tool failures, token receipts, source fidelity and quality. Fix and rerun affected slice; full milestone verification only on stable integration head. | No open required failures; quality gate before economics claim. Owner decides merge/release separately. |
 
-New repository bootstrap needs its own concise AGENTS.md and applicable skills/CI/check commands in the first requirements/tooling PR; do not copy all old runtime or CI machinery. Initial documentation commit is the empty-repository bootstrap exception. Use stacked S/A/P/X PRs where review overlaps; later changes via isolated branches/PRs. Check branch protection before claiming it is enforced. Record exact base/head, parent artifacts, status, commands and next step in PR/checkpoint. No month-long pre-implementation pipeline: reuse fresh artifacts; do not rerun R/S/A/P/X for a local fix.
+The skill/layout bootstrap supplies AGENTS.md and the inherited project-local skills. Add applicable CI/check commands with the first real requirements/tooling or implementation change; do not copy all old runtime or CI machinery. Initial documentation commit is the empty-repository bootstrap exception. Use stacked S/A/P/X PRs where review overlaps; later changes via isolated branches/PRs. Check branch protection before claiming it is enforced. Record exact base/head, parent artifacts, status, commands and next step in PR/checkpoint. No month-long pre-implementation pipeline: reuse fresh artifacts; do not rerun R/S/A/P/X for a local fix.
 
 ## 2. Scope for the requirements interview (not a frozen PRD)
 
