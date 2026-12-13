@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// @ts-check
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, lstatSync, realpathSync } from 'node:fs';
@@ -7,11 +8,170 @@ import { homedir } from 'node:os';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/**
+ * @typedef {"BRANCH_DELETE_FAILED" | "BRANCH_EXISTS" | "BRANCH_HEAD_MISMATCH" | "BRANCH_IN_USE"
+ * | "COMMAND_FAILED" | "CURRENT_WORKTREE" | "CURRENT_WORKTREE_NOT_CLEAN" | "CURRENT_WORKTREE_UNAVAILABLE"
+ * | "INVALID_ARGUMENT" | "INVALID_BASE" | "INVALID_COMMAND" | "INVALID_TASK_ID" | "INVALID_WORKTREE_BACKEND"
+ * | "NESTED_WORKTREE_ACTIVE" | "OPEN_PR_EXISTS" | "PATH_EXISTS" | "PATH_REQUIRED" | "PR_BASE_MISMATCH"
+ * | "PR_HEAD_MISMATCH" | "PR_LOOKUP_INVALID" | "PR_LOOKUP_UNAVAILABLE" | "PR_NOT_MERGED"
+ * | "RECORD_NOT_FOUND" | "REGISTRY_ORPHAN" | "RIFTRI_ALLOCATION_UNPROVEN" | "RIFTRI_INVALID_REPORT"
+ * | "RIFTRI_OWNERSHIP_CHANGED" | "RIFTRI_OWNERSHIP_UNKNOWN" | "RIFTRI_REMOVAL_UNPROVEN" | "RIFTRI_VERSION"
+ * | "TASK_ID_COLLISION" | "TASK_ID_REQUIRED" | "UNEXPECTED_ERROR" | "UNRESOLVED_PATH" | "WORKTREE_BRANCH_MISMATCH"
+ * | "WORKTREE_HEAD_UNKNOWN" | "WORKTREE_NOT_CLEAN" | "WORKTREE_NOT_FOUND" | "WORKTREE_VERIFY_FAILED"} LifecycleErrorCode
+ * @typedef {Readonly<Record<string, unknown>>} ErrorDetails
+ * @typedef {import("node:child_process").SpawnSyncReturns<string>} SpawnResult
+ * @typedef {{cwd?: string, env?: NodeJS.ProcessEnv, allowFailure?: boolean}} CommandOptions
+ * @typedef {{cwd: string, root: string, commonGitDirectory: string, stateDirectory: string}} RepositoryContext
+ * @typedef {"MERGE_HEAD" | "CHERRY_PICK_HEAD" | "REBASE_HEAD"} OperationHead
+ * @typedef {Record<OperationHead, boolean>} OperationHeadState
+ * @typedef {{path: string, headSha?: string, branch?: string, detached?: boolean, locked?: string | true, prunable?: string | true}} WorktreeRef
+ * @typedef {{path: string, missing: boolean, branch: string | null, headSha: string | null, dirty: boolean,
+ * conflict: boolean, operationHeads: OperationHeadState, activeOperation: boolean, clean: boolean,
+ * locked?: string | true, prunable?: string | true}} Worktree
+ * @typedef {{branch: string | null, headSha: string | null, dirty: boolean, conflict: boolean}} PorcelainState
+ * @typedef {"active" | "pr-open" | "merged-clean" | "merged-dirty" | "orphaned" | "conflict"} WorktreeStatus
+ * @typedef {{dirty: boolean, conflict: boolean, activeOperation: boolean}} DirtySummary
+ * @typedef {{schemaVersion: 1, repositoryRoot: string, taskId: string, branch: string, worktreePath: string, baseRef: string,
+ * owner: string | null, sessionId: string | null, createdAt: string, lastSeenAt: string, status: WorktreeStatus,
+ * prNumber: number | null, headSha: string | null, dirtySummary: DirtySummary | null,
+ * riftriStateDirectory?: string | undefined, cleanupAt?: string | undefined,
+ * cleanupWarning?: string | null | undefined}} WorktreeRecord
+ * @typedef {{file: string, code: "INVALID_RECORD", message: string}} RegistryIssue
+ * @typedef {{number: number, title: string, headRefName: string, baseRefName: string,
+ * state: "OPEN" | "CLOSED" | "MERGED", mergedAt: string | null, headRefOid: string | null}} PullRequest
+ * @typedef {{available: true, source: "fixture" | "gh", items: PullRequest[]}} PullRequestsAvailable
+ * @typedef {{available: false, source: "gh", error: string, items: []}} PullRequestsUnavailable
+ * @typedef {PullRequestsAvailable | PullRequestsUnavailable} PullRequestLookup
+ * @typedef {"audit" | "preflight" | "start" | "status" | "cleanup"} LifecycleCommand
+ * @typedef {{command: LifecycleCommand, json: boolean, taskId: string | null, path: string | null,
+ * owner: string | null, sessionId: string | null, base: string, help?: boolean}} LifecycleOptions
+ * @typedef {{schemaVersion: number, repositoryRoot: string, generatedAt: string,
+ * prLookup: {available: boolean, source: string, error: string | null}, registryIssues: RegistryIssue[],
+ * worktrees: Array<{path: string, branch: string | null, headSha: string | null, dirty: boolean,
+ * conflict: boolean, activeOperation: boolean, missing: boolean, status: "legacy-unclassified" | WorktreeStatus, observedStatus: WorktreeStatus,
+ * taskId: string | null, owner: string | null, sessionId: string | null, lastSeenAt: string | null,
+ * pr: {number: number, state: PullRequest["state"], title: string, baseRefName: string,
+ * mergedAt: string | null, headRefOid: string | null} | null, prLookup: string, recommendation: string}>}} AuditResult
+ * @typedef {{ok: true, action: "create", taskId: string, branch: string, base: string, current: Worktree,
+ * pr: null, record: null}} PreflightCreateResult
+ * @typedef {{ok: true, action: "reuse", taskId: string, branch: string, worktreePath: string,
+ * record: WorktreeRecord | null, worktree: Worktree, pr: PullRequest | null, warnings: string[]}} PreflightReuseResult
+ * @typedef {PreflightCreateResult | PreflightReuseResult} PreflightResult
+ * @typedef {Omit<PreflightCreateResult, "record"> & {worktree: Worktree, record: WorktreeRecord}
+ * | PreflightReuseResult & {record: WorktreeRecord}} StartResult
+ * @typedef {{record: WorktreeRecord, worktree: Worktree, pr: PullRequest | null, prLookup: string}} StatusResult
+ * @typedef {{record: WorktreeRecord, removedWorktree: string, deletedLocalBranch: true, remoteBranchTouched: false}} CleanupResult
+ * @typedef {AuditResult | PreflightResult | StartResult | StatusResult | CleanupResult | {help: string}} LifecycleResult
+ */
+
+/**
+ * @template T
+ * @typedef {{kind: "valid", value: T} | {kind: "invalid", message: string}} DecodeResult
+ */
+
+/** @type {1} */
 const SCHEMA_VERSION = 1;
 const DEFAULT_BASE = 'origin/main';
 const STATE_DIRECTORY = 'ace-worktree-state';
+/** @type {readonly OperationHead[]} */
 const OPERATION_HEADS = ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REBASE_HEAD'];
+
+/**
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** @param {unknown} value @returns {value is string | null} */
+const isNullableString = (value) => value === null || typeof value === 'string';
+
+/** @param {unknown} value @returns {value is WorktreeStatus} */
+const isWorktreeStatus = (value) => value === 'active' || value === 'pr-open' || value === 'merged-clean'
+  || value === 'merged-dirty' || value === 'orphaned' || value === 'conflict';
+
+/** @param {unknown} value @returns {value is DirtySummary | null} */
+const isDirtySummary = (value) => value === null || (isRecord(value)
+  && typeof value.dirty === 'boolean'
+  && typeof value.conflict === 'boolean'
+  && typeof value.activeOperation === 'boolean');
+
+/**
+ * @param {unknown} value
+ * @returns {DecodeResult<WorktreeRecord>}
+ */
+const decodeWorktreeRecord = (value) => {
+  if (!isRecord(value)) return { kind: 'invalid', message: 'record must be a JSON object' };
+  const validDates = typeof value.createdAt === 'string' && Number.isFinite(Date.parse(value.createdAt))
+    && typeof value.lastSeenAt === 'string' && Number.isFinite(Date.parse(value.lastSeenAt));
+  const validOptionalFields = (value.riftriStateDirectory === undefined || typeof value.riftriStateDirectory === 'string')
+    && (value.cleanupAt === undefined || (typeof value.cleanupAt === 'string' && Number.isFinite(Date.parse(value.cleanupAt))))
+    && (value.cleanupWarning === undefined || isNullableString(value.cleanupWarning));
+  if (value.schemaVersion !== SCHEMA_VERSION
+    || typeof value.repositoryRoot !== 'string'
+    || typeof value.taskId !== 'string' || value.taskId.trim() === ''
+    || typeof value.branch !== 'string' || value.branch.trim() === ''
+    || typeof value.worktreePath !== 'string' || value.worktreePath.trim() === ''
+    || typeof value.baseRef !== 'string' || value.baseRef.trim() === ''
+    || !isNullableString(value.owner) || !isNullableString(value.sessionId)
+    || !validDates || !isWorktreeStatus(value.status)
+    || !(value.prNumber === null || (typeof value.prNumber === 'number' && Number.isSafeInteger(value.prNumber) && value.prNumber > 0))
+    || !isNullableString(value.headSha) || !isDirtySummary(value.dirtySummary) || !validOptionalFields) {
+    return { kind: 'invalid', message: 'record schema or required fields are invalid' };
+  }
+  try {
+    const taskId = value.taskId;
+    if (typeof taskId !== 'string') return { kind: 'invalid', message: 'taskId must be a string' };
+    taskSlug(taskId);
+  } catch (error) {
+    return { kind: 'invalid', message: errorMessage(error) };
+  }
+  const createdAt = value.createdAt;
+  const lastSeenAt = value.lastSeenAt;
+  if (typeof createdAt !== 'string' || typeof lastSeenAt !== 'string') {
+    return { kind: 'invalid', message: 'record timestamps must be strings' };
+  }
+  return {
+    kind: 'valid',
+    value: {
+      schemaVersion: SCHEMA_VERSION,
+      repositoryRoot: value.repositoryRoot,
+      taskId: value.taskId,
+      branch: value.branch,
+      worktreePath: value.worktreePath,
+      baseRef: value.baseRef,
+      owner: value.owner,
+      sessionId: value.sessionId,
+      createdAt,
+      lastSeenAt,
+      status: value.status,
+      prNumber: value.prNumber,
+      headSha: value.headSha,
+      dirtySummary: value.dirtySummary,
+      ...(typeof value.riftriStateDirectory === 'string' ? { riftriStateDirectory: value.riftriStateDirectory } : {}),
+      ...(typeof value.cleanupAt === 'string' ? { cleanupAt: value.cleanupAt } : {}),
+      ...(isNullableString(value.cleanupWarning) ? { cleanupWarning: value.cleanupWarning } : {}),
+    },
+  };
+};
+
+/**
+ * @param {unknown} error
+ * @returns {error is NodeJS.ErrnoException}
+ */
+const isNodeError = (error) => error instanceof Error && 'code' in error && typeof error.code === 'string';
+
+/**
+ * @param {unknown} error
+ * @returns {string}
+ */
+const errorMessage = (error) => error instanceof Error ? error.message : String(error);
+
 class LifecycleError extends Error {
+  /**
+   * @param {LifecycleErrorCode} code
+   * @param {string} message
+   * @param {ErrorDetails} [details]
+   */
   constructor(code, message, details = {}) {
     super(message);
     this.name = 'LifecycleError';
@@ -20,6 +180,12 @@ class LifecycleError extends Error {
   }
 }
 
+/**
+ * @param {string} command
+ * @param {string[]} args
+ * @param {CommandOptions} [options]
+ * @returns {SpawnResult}
+ */
 const commandResult = (command, args, options = {}) => {
   const result = spawnSync(command, args, {
     cwd: options.cwd,
@@ -38,12 +204,27 @@ const commandResult = (command, args, options = {}) => {
   return result;
 };
 
+/**
+ * @param {string[]} args
+ * @param {string} cwd
+ * @param {CommandOptions} [options]
+ * @returns {SpawnResult}
+ */
 const git = (args, cwd, options = {}) => commandResult('git', args, { ...options, cwd });
 
+/**
+ * @param {string[]} args
+ * @param {string} cwd
+ * @returns {string}
+ */
 const requireGit = (args, cwd) => git(args, cwd).stdout.trim();
 
 // Resolve the nearest existing ancestor using Node's platform-native API.
 // Do not silently downgrade an inaccessible or dangling symlink to a lexical path.
+/**
+ * @param {string} value
+ * @returns {string}
+ */
 const canonicalPath = (value) => {
   let current = isAbsolute(value) ? value : process.cwd() + sep + value;
   const suffix = [];
@@ -51,12 +232,12 @@ const canonicalPath = (value) => {
     try {
       return join(realpathSync.native(current), ...suffix);
     } catch (error) {
-      if (error.code !== 'ENOENT') throw error;
+      if (!isNodeError(error) || error.code !== 'ENOENT') throw error;
       try {
         lstatSync(current);
         throw new LifecycleError('UNRESOLVED_PATH', `cannot resolve existing path ${current}`);
       } catch (statError) {
-        if (statError.code !== 'ENOENT') throw statError;
+        if (!isNodeError(statError) || statError.code !== 'ENOENT') throw statError;
       }
       const parent = dirname(current);
       if (parent === current) throw error;
@@ -68,28 +249,40 @@ const canonicalPath = (value) => {
 
 // Native Riftri is the storage owner, not a second ACE worktree manager.
 // Discover ownership with its pinned read-only API before destructive Git work.
+/**
+ * @param {string[]} args
+ * @param {string} cwd
+ * @returns {Record<string, unknown>}
+ */
 const riftriJson = (args, cwd) => {
   const version = commandResult('riftri', ['--version'], { cwd }).stdout.trim();
   if (version !== 'riftri 0.7.1') throw new LifecycleError('RIFTRI_VERSION', 'expected pinned Riftri 0.7.1');
   const output = commandResult('riftri', args, { cwd }).stdout;
   try {
+    /** @type {unknown} */
     const value = JSON.parse(output);
-    if (value?.schema_version !== 1) throw new Error('schema');
+    if (!isRecord(value) || value.schema_version !== 1) throw new Error('schema');
     return value;
   } catch {
     throw new LifecycleError('RIFTRI_INVALID_REPORT', 'Riftri did not return its documented schema v1');
   }
 };
 
+/**
+ * @param {RepositoryContext} context
+ * @param {string} path
+ * @param {boolean} [required]
+ * @returns {string | null}
+ */
 const riftriOwner = (context, path, required = false) => {
   const registration = git(['config', '--local', '--get-all', 'riftri.stateDirectory'], context.root, { allowFailure: true });
-  if (![0, 1].includes(registration.status)) throw new LifecycleError('RIFTRI_OWNERSHIP_UNKNOWN', 'could not inspect Git storage registration');
+  if (registration.status !== 0 && registration.status !== 1) throw new LifecycleError('RIFTRI_OWNERSHIP_UNKNOWN', 'could not inspect Git storage registration');
   let defaultState = false;
   try {
     lstatSync(join(context.commonGitDirectory, 'riftri'));
     defaultState = true;
   } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
+    if (!isNodeError(error) || error.code !== 'ENOENT') throw error;
   }
   if (!required && !defaultState && registration.status !== 0) return null;
   const report = riftriJson(['worktree', 'owner', path, '--json'], context.root);
@@ -100,8 +293,13 @@ const riftriOwner = (context, path, required = false) => {
   return canonicalPath(report.state_directory);
 };
 
+/** @returns {string} */
 const now = () => new Date().toISOString();
 
+/**
+ * @param {string} taskId
+ * @returns {{canonical: string, normalized: string}}
+ */
 const taskIdentity = (taskId) => {
   const canonical = taskId.trim().toLowerCase();
   const normalized = canonical
@@ -113,6 +311,7 @@ const taskIdentity = (taskId) => {
   return { canonical, normalized };
 };
 
+/** @param {string} taskId @returns {string} */
 const taskSlug = (taskId) => {
   const { canonical, normalized } = taskIdentity(taskId);
   const readable = normalized.replaceAll('/', '-');
@@ -121,30 +320,58 @@ const taskSlug = (taskId) => {
   return `${readable}-${suffix}`;
 };
 
+/** @param {string} taskId @returns {string} */
 const branchForTask = (taskId) => `codex/${taskSlug(taskId)}`;
 
+/**
+ * @param {string} value
+ * @returns {LifecycleCommand}
+ */
+const parseCommand = (value) => {
+  if (value === 'audit' || value === 'preflight' || value === 'start' || value === 'status' || value === 'cleanup') {
+    return value;
+  }
+  throw new LifecycleError('INVALID_COMMAND', 'unsupported command: ' + value);
+};
+
+/**
+ * @param {string[]} argv
+ * @returns {LifecycleOptions}
+ */
 const parseArgs = (argv) => {
   if (argv[0] === '--help' || argv[0] === '-h') return { command: 'audit', json: false, taskId: null, path: null, owner: null, sessionId: null, base: DEFAULT_BASE, help: true };
-  const [command = 'audit', ...rest] = argv;
-  if (!['audit', 'preflight', 'start', 'status', 'cleanup'].includes(command)) {
-    throw new LifecycleError('INVALID_COMMAND', `unsupported command: ${command}`);
-  }
+  const [rawCommand = 'audit', ...rest] = argv;
+  const command = parseCommand(rawCommand);
+  /** @type {LifecycleOptions} */
   const options = { command, json: false, taskId: null, path: null, owner: null, sessionId: null, base: DEFAULT_BASE };
+  /**
+   * @param {string} flag
+   * @param {number} index
+   * @returns {string}
+   */
+  const valueAfter = (flag, index) => {
+    const value = rest[index + 1];
+    if (value === undefined || value.startsWith('--')) {
+      throw new LifecycleError('INVALID_ARGUMENT', 'option requires a value: ' + flag);
+    }
+    return value;
+  };
   for (let index = 0; index < rest.length; index += 1) {
     const arg = rest[index];
+    if (arg === undefined) throw new LifecycleError('INVALID_ARGUMENT', 'argument list changed while parsing');
     if (arg === '--json') options.json = true;
-    else if (arg === '--task-id') options.taskId = rest[++index] ?? null;
+    else if (arg === '--task-id') options.taskId = valueAfter(arg, index++);
     else if (arg.startsWith('--task-id=')) options.taskId = arg.slice('--task-id='.length);
-    else if (arg === '--path') options.path = rest[++index] ?? null;
+    else if (arg === '--path') options.path = valueAfter(arg, index++);
     else if (arg.startsWith('--path=')) options.path = arg.slice('--path='.length);
-    else if (arg === '--owner') options.owner = rest[++index] ?? null;
+    else if (arg === '--owner') options.owner = valueAfter(arg, index++);
     else if (arg.startsWith('--owner=')) options.owner = arg.slice('--owner='.length);
-    else if (arg === '--session-id') options.sessionId = rest[++index] ?? null;
+    else if (arg === '--session-id') options.sessionId = valueAfter(arg, index++);
     else if (arg.startsWith('--session-id=')) options.sessionId = arg.slice('--session-id='.length);
-    else if (arg === '--base') options.base = rest[++index] ?? DEFAULT_BASE;
+    else if (arg === '--base') options.base = valueAfter(arg, index++);
     else if (arg.startsWith('--base=')) options.base = arg.slice('--base='.length);
     else if (arg === '--help' || arg === '-h') options.help = true;
-    else throw new LifecycleError('INVALID_ARGUMENT', `unsupported argument: ${arg}`);
+    else throw new LifecycleError('INVALID_ARGUMENT', 'unsupported argument: ' + arg);
   }
   return options;
 };
@@ -160,6 +387,10 @@ The lifecycle state is stored under the repository's common Git directory at
 ${STATE_DIRECTORY}/. Pull-request data comes from gh or ACE_WORKTREE_LIFECYCLE_PR_JSON.
 `;
 
+/**
+ * @param {string} [cwd]
+ * @returns {RepositoryContext}
+ */
 const repositoryContext = (cwd = process.cwd()) => {
   const root = canonicalPath(requireGit(['rev-parse', '--show-toplevel'], cwd));
   const commonGitDirectoryRaw = requireGit(['rev-parse', '--git-common-dir'], cwd);
@@ -172,12 +403,25 @@ const repositoryContext = (cwd = process.cwd()) => {
   };
 };
 
-const operationHeads = (worktreePath) => Object.fromEntries(OPERATION_HEADS.map((name) => {
-  const path = requireGit(['rev-parse', '--git-path', name], worktreePath);
-  const resolved = canonicalPath(isAbsolute(path) ? path : resolve(worktreePath, path));
-  return [name, existsSync(resolved)];
-}));
+/**
+ * @param {string} worktreePath
+ * @returns {OperationHeadState}
+ */
+const operationHeads = (worktreePath) => {
+  /** @type {OperationHeadState} */
+  const heads = { MERGE_HEAD: false, CHERRY_PICK_HEAD: false, REBASE_HEAD: false };
+  for (const name of OPERATION_HEADS) {
+    const path = requireGit(['rev-parse', '--git-path', name], worktreePath);
+    const resolved = canonicalPath(isAbsolute(path) ? path : resolve(worktreePath, path));
+    heads[name] = existsSync(resolved);
+  }
+  return heads;
+};
 
+/**
+ * @param {string[]} lines
+ * @returns {PorcelainState}
+ */
 const parsePorcelainBranch = (lines) => {
   const branchLine = lines.find((line) => line.startsWith('# branch.head '));
   const oidLine = lines.find((line) => line.startsWith('# branch.oid '));
@@ -190,9 +434,24 @@ const parsePorcelainBranch = (lines) => {
   };
 };
 
+/**
+ * @param {WorktreeRef} worktree
+ * @returns {Worktree}
+ */
 const inspectWorktree = (worktree) => {
   const path = canonicalPath(worktree.path);
-  if (!existsSync(path)) return { path, missing: true, branch: worktree.branch ?? null, headSha: worktree.headSha ?? null };
+  if (!existsSync(path)) return {
+    ...worktree,
+    path,
+    missing: true,
+    branch: worktree.branch ?? null,
+    headSha: worktree.headSha ?? null,
+    dirty: false,
+    conflict: false,
+    operationHeads: { MERGE_HEAD: false, CHERRY_PICK_HEAD: false, REBASE_HEAD: false },
+    activeOperation: false,
+    clean: false,
+  };
   const status = git(['status', '--porcelain=v2', '--branch'], path).stdout.trim().split(/\r?\n/u).filter(Boolean);
   const porcelain = parsePorcelainBranch(status);
   const heads = operationHeads(path);
@@ -212,12 +471,18 @@ const inspectWorktree = (worktree) => {
   };
 };
 
+/**
+ * @param {RepositoryContext} context
+ * @returns {Worktree[]}
+ */
 const listWorktrees = (context) => {
   const output = requireGit(['worktree', 'list', '--porcelain'], context.root);
+  /** @type {WorktreeRef[]} */
   const entries = [];
+  /** @type {WorktreeRef | null} */
   let current = null;
   const flush = () => {
-    if (current) entries.push(current);
+    if (current !== null) entries.push(current);
     current = null;
   };
   for (const line of output.split(/\r?\n/u)) {
@@ -243,38 +508,29 @@ const listWorktrees = (context) => {
   return entries.map((entry) => ({ ...entry, ...inspectWorktree(entry) }));
 };
 
+/** @param {RepositoryContext} context @returns {Promise<{records: WorktreeRecord[], issues: RegistryIssue[]}>} */
 const readRecords = async (context) => {
   if (!existsSync(context.stateDirectory)) return { records: [], issues: [] };
   const names = (await readdir(context.stateDirectory)).filter((name) => name.endsWith('.json')).sort();
+  /** @type {WorktreeRecord[]} */
   const records = [];
+  /** @type {RegistryIssue[]} */
   const issues = [];
   for (const name of names) {
     try {
-      const record = JSON.parse(await readFile(join(context.stateDirectory, name), 'utf8'));
-      let validTaskId = false;
-      if (typeof record?.taskId === 'string') {
-        try {
-          taskSlug(record.taskId);
-          validTaskId = true;
-        } catch {
-          validTaskId = false;
-        }
-      }
-      if (record?.schemaVersion !== SCHEMA_VERSION
-        || !validTaskId
-        || typeof record.branch !== 'string'
-        || record.branch.trim().length === 0
-        || typeof record.worktreePath !== 'string'
-        || record.worktreePath.trim().length === 0) {
-        issues.push({ file: name, code: 'INVALID_RECORD', message: 'record schema or required fields are invalid' });
-      } else records.push(record);
+      /** @type {unknown} */
+      const value = JSON.parse(await readFile(join(context.stateDirectory, name), 'utf8'));
+      const decoded = decodeWorktreeRecord(value);
+      if (decoded.kind === 'valid') records.push(decoded.value);
+      else issues.push({ file: name, code: 'INVALID_RECORD', message: decoded.message });
     } catch (error) {
-      issues.push({ file: name, code: 'INVALID_RECORD', message: error instanceof Error ? error.message : String(error) });
+      issues.push({ file: name, code: 'INVALID_RECORD', message: errorMessage(error) });
     }
   }
   return { records, issues };
 };
 
+/** @param {RepositoryContext} context @param {WorktreeRecord} record @returns {Promise<void>} */
 const writeRecord = async (context, record) => {
   await mkdir(context.stateDirectory, { recursive: true });
   const name = `${taskSlug(record.taskId)}.json`;
@@ -284,26 +540,56 @@ const writeRecord = async (context, record) => {
   await rename(temporary, target);
 };
 
-const normalizedPullRequest = (value) => ({
-  number: Number(value.number),
-  title: typeof value.title === 'string' ? value.title : '',
-  headRefName: typeof value.headRefName === 'string' ? value.headRefName : '',
-  baseRefName: typeof value.baseRefName === 'string' ? value.baseRefName : '',
-  state: typeof value.state === 'string' ? value.state.toUpperCase() : 'UNKNOWN',
-  mergedAt: value.mergedAt ?? null,
-  headRefOid: value.headRefOid ?? null,
-});
+/** @param {unknown} value @returns {DecodeResult<PullRequest>} */
+const decodePullRequest = (value) => {
+  if (!isRecord(value)
+    || typeof value.number !== 'number' || !Number.isSafeInteger(value.number) || value.number < 1
+    || typeof value.title !== 'string'
+    || typeof value.headRefName !== 'string' || value.headRefName.length === 0
+    || typeof value.baseRefName !== 'string' || value.baseRefName.length === 0
+    || (value.state !== 'OPEN' && value.state !== 'CLOSED' && value.state !== 'MERGED')
+    || !isNullableString(value.mergedAt)
+    || !isNullableString(value.headRefOid)) {
+    return { kind: 'invalid', message: 'pull request entry does not match the GitHub CLI schema' };
+  }
+  return {
+    kind: 'valid',
+    value: {
+      number: value.number,
+      title: value.title,
+      headRefName: value.headRefName,
+      baseRefName: value.baseRefName,
+      state: value.state,
+      mergedAt: value.mergedAt,
+      headRefOid: value.headRefOid,
+    },
+  };
+};
 
+/** @param {unknown} value @returns {PullRequest[]} */
+const decodePullRequests = (value) => {
+  if (!Array.isArray(value)) throw new Error('expected a pull request array');
+  /** @type {PullRequest[]} */
+  const items = [];
+  for (const candidate of value) {
+    const decoded = decodePullRequest(candidate);
+    if (decoded.kind === 'invalid') throw new Error(decoded.message);
+    items.push(decoded.value);
+  }
+  return items;
+};
+
+/** @returns {PullRequestLookup} */
 const pullRequests = () => {
   const fixture = process.env.ACE_WORKTREE_LIFECYCLE_PR_JSON;
   if (fixture) {
     try {
+      /** @type {unknown} */
       const parsed = JSON.parse(fixture);
-      const values = Array.isArray(parsed) ? parsed : parsed.items;
-      if (!Array.isArray(values)) throw new Error('expected an array or {items: []}');
-      return { available: true, source: 'fixture', items: values.map(normalizedPullRequest) };
+      const values = Array.isArray(parsed) ? parsed : isRecord(parsed) ? parsed.items : undefined;
+      return { available: true, source: 'fixture', items: decodePullRequests(values) };
     } catch (error) {
-      throw new LifecycleError('PR_LOOKUP_INVALID', `ACE_WORKTREE_LIFECYCLE_PR_JSON is invalid: ${error instanceof Error ? error.message : String(error)}`);
+      throw new LifecycleError('PR_LOOKUP_INVALID', `ACE_WORKTREE_LIFECYCLE_PR_JSON is invalid: ${errorMessage(error)}`);
     }
   }
   const result = commandResult('gh', [
@@ -314,16 +600,18 @@ const pullRequests = () => {
     return { available: false, source: 'gh', error: (result.stderr ?? '').trim() || `exit ${result.status}`, items: [] };
   }
   try {
+    /** @type {unknown} */
     const values = JSON.parse(result.stdout);
-    if (!Array.isArray(values)) throw new Error('gh returned a non-array response');
-    return { available: true, source: 'gh', items: values.map(normalizedPullRequest) };
+    return { available: true, source: 'gh', items: decodePullRequests(values) };
   } catch (error) {
-    return { available: false, source: 'gh', error: error instanceof Error ? error.message : String(error), items: [] };
+    return { available: false, source: 'gh', error: errorMessage(error), items: [] };
   }
 };
 
+/** @param {PullRequestLookup} prs @param {string | null} branch @returns {PullRequest[]} */
 const pullRequestsForBranch = (prs, branch) => prs.items.filter((item) => item.headRefName === branch);
 
+/** @param {PullRequestLookup} prs @param {string | null} branch @returns {PullRequest | null} */
 const pullRequestForBranch = (prs, branch) => {
   const matches = pullRequestsForBranch(prs, branch);
   return matches.find((item) => item.state === 'OPEN')
@@ -332,10 +620,18 @@ const pullRequestForBranch = (prs, branch) => {
     ?? null;
 };
 
+/** @param {PullRequestLookup} prs @returns {string} */
+const pullRequestLookupLabel = (prs) => {
+  if ('error' in prs) return `unavailable: ${prs.error}`;
+  return 'available';
+};
+
+/** @param {WorktreeRecord[]} records @param {Worktree} worktree @returns {WorktreeRecord | null} */
 const recordForWorktree = (records, worktree) => records.find((record) => canonicalPath(record.worktreePath) === canonicalPath(worktree.path))
   ?? records.find((record) => record.branch === worktree.branch)
   ?? null;
 
+/** @param {{worktree: Worktree, record: WorktreeRecord | null, pr: PullRequest | null}} input @returns {WorktreeStatus} */
 const observedStatus = ({ worktree, record, pr }) => {
   if (worktree.missing) return 'orphaned';
   if (worktree.conflict || worktree.activeOperation) return 'conflict';
@@ -343,9 +639,10 @@ const observedStatus = ({ worktree, record, pr }) => {
   if (pr?.state === 'OPEN') return 'pr-open';
   if (worktree.dirty) return 'active';
   if (!pr && record?.status === 'pr-open') return 'pr-open';
-  return record?.status === 'pr-open' ? 'active' : 'active';
+  return 'active';
 };
 
+/** @param {{status: "legacy-unclassified" | WorktreeStatus, registered: boolean, pr: PullRequest | null}} input @returns {string} */
 const recommendationFor = ({ status, registered, pr }) => {
   if (!registered) return 'owner-review; do-not-delete legacy worktree';
   if (status === 'merged-clean') return 'cleanup candidate';
@@ -356,6 +653,7 @@ const recommendationFor = ({ status, registered, pr }) => {
   return 'continue task or open focused PR';
 };
 
+/** @param {RepositoryContext} context @returns {Promise<AuditResult>} */
 const audit = async (context) => {
   const [{ records, issues }, worktrees, prs] = await Promise.all([
     readRecords(context),
@@ -367,6 +665,7 @@ const audit = async (context) => {
     const pr = pullRequestForBranch(prs, worktree.branch);
     const registered = record !== null;
     const observed = observedStatus({ worktree, record, pr });
+    /** @type {"legacy-unclassified" | WorktreeStatus} */
     const status = registered ? observed : 'legacy-unclassified';
     return {
       path: worktree.path,
@@ -390,7 +689,7 @@ const audit = async (context) => {
         mergedAt: pr.mergedAt,
         headRefOid: pr.headRefOid,
       } : null,
-      prLookup: prs.available ? 'available' : `unavailable: ${prs.error}`,
+      prLookup: pullRequestLookupLabel(prs),
       recommendation: recommendationFor({ status, registered, pr }),
     };
   });
@@ -398,19 +697,22 @@ const audit = async (context) => {
     schemaVersion: SCHEMA_VERSION,
     repositoryRoot: context.root,
     generatedAt: now(),
-    prLookup: { available: prs.available, source: prs.source, error: prs.error ?? null },
+    prLookup: { available: prs.available, source: prs.source, error: 'error' in prs ? prs.error : null },
     registryIssues: issues,
     worktrees: items,
   };
 };
 
+/** @param {LifecycleOptions} options @returns {string} */
 const requireTaskId = (options) => {
   if (!options.taskId?.trim()) throw new LifecycleError('TASK_ID_REQUIRED', '--task-id is required for this command');
   return options.taskId.trim();
 };
 
+/** @param {Worktree[]} worktrees @param {RepositoryContext} context @returns {Worktree | null} */
 const currentWorktreeFor = (worktrees, context) => worktrees.find((worktree) => canonicalPath(worktree.path) === context.root) ?? null;
 
+/** @param {RepositoryContext} context @param {LifecycleOptions} options @returns {Promise<PreflightResult>} */
 const preflight = async (context, options) => {
   const taskId = requireTaskId(options);
   const branch = branchForTask(taskId);
@@ -463,6 +765,12 @@ const preflight = async (context, options) => {
   return { ok: true, action: 'create', taskId, branch, base: options.base, current, pr: null, record: null };
 };
 
+/**
+ * @param {{context: RepositoryContext, taskId: string, branch: string, worktreePath: string, baseRef: string,
+ * owner: string | null, sessionId: string | null, status?: WorktreeStatus, prNumber?: number | null,
+ * headSha?: string | null, dirtySummary?: DirtySummary | null}} input
+ * @returns {WorktreeRecord}
+ */
 const recordFrom = ({ context, taskId, branch, worktreePath, baseRef, owner, sessionId, status = 'active', prNumber = null, headSha = null, dirtySummary = null }) => ({
   schemaVersion: SCHEMA_VERSION,
   repositoryRoot: context.root,
@@ -480,6 +788,7 @@ const recordFrom = ({ context, taskId, branch, worktreePath, baseRef, owner, ses
   dirtySummary,
 });
 
+/** @param {WorktreeRecord} record @param {Worktree} worktree @param {PullRequest | null} pr @returns {WorktreeRecord} */
 const updateRecordFromInspection = (record, worktree, pr) => ({
   ...record,
   lastSeenAt: now(),
@@ -493,9 +802,11 @@ const updateRecordFromInspection = (record, worktree, pr) => ({
   },
 });
 
+/** @param {RepositoryContext} context @param {LifecycleOptions} options @returns {Promise<StartResult>} */
 const start = async (context, options) => {
   const result = await preflight(context, options);
   if (result.action === 'reuse') {
+    /** @type {WorktreeRecord} */
     const record = result.record ?? recordFrom({
       context,
       taskId: result.taskId,
@@ -520,7 +831,7 @@ const start = async (context, options) => {
   if (backend === 'riftri') {
     const allocation = riftriJson(['worktree', 'add', worktreePath, '-b', result.branch, baseCommit, '--json'], context.root);
     if (allocation.destination !== worktreePath || allocation.commit !== baseCommit
-        || !['reflink', 'apfs-clone', 'overlay-fs'].includes(allocation.backend)) {
+        || (allocation.backend !== 'reflink' && allocation.backend !== 'apfs-clone' && allocation.backend !== 'overlay-fs')) {
       throw new LifecycleError('RIFTRI_ALLOCATION_UNPROVEN', 'preserve the allocation for operator recovery');
     }
   } else {
@@ -546,6 +857,7 @@ const start = async (context, options) => {
   return { ...result, worktree, record };
 };
 
+/** @param {RepositoryContext} context @param {LifecycleOptions} options @returns {Promise<StatusResult>} */
 const status = async (context, options) => {
   const taskId = requireTaskId(options);
   const { records } = await readRecords(context);
@@ -557,9 +869,10 @@ const status = async (context, options) => {
   const pr = pullRequestForBranch(prs, record.branch);
   const updated = updateRecordFromInspection({ ...record, owner: options.owner ?? record.owner, sessionId: options.sessionId ?? record.sessionId }, worktree, pr);
   await writeRecord(context, updated);
-  return { record: updated, worktree, pr, prLookup: prs.available ? 'available' : `unavailable: ${prs.error}` };
+  return { record: updated, worktree, pr, prLookup: pullRequestLookupLabel(prs) };
 };
 
+/** @param {RepositoryContext} context @param {LifecycleOptions} options @returns {Promise<CleanupResult>} */
 const cleanup = async (context, options) => {
   const taskId = requireTaskId(options);
   const { records } = await readRecords(context);
@@ -573,6 +886,7 @@ const cleanup = async (context, options) => {
   const branchPrs = pullRequestsForBranch(prs, record.branch);
   if (!worktree) {
     const knownPr = pullRequestForBranch(prs, record.branch);
+    /** @type {WorktreeRecord} */
     const updated = { ...record, status: 'orphaned', lastSeenAt: now(), prNumber: knownPr?.number ?? record.prNumber ?? null };
     await writeRecord(context, updated);
     throw new LifecycleError('WORKTREE_NOT_FOUND', `registered worktree does not exist: ${record.worktreePath}`);
@@ -671,7 +985,8 @@ const cleanup = async (context, options) => {
   // value instead: Git refuses if another process moved the branch meanwhile.
   const branchDeletion = git(['update-ref', '-d', branchRef, expectedHead], context.root, { allowFailure: true });
   if (branchDeletion.status !== 0) {
-    const updated = {
+      /** @type {WorktreeRecord} */
+      const updated = {
       ...record,
       status: 'merged-clean',
       prNumber: pr.number,
@@ -691,6 +1006,7 @@ const cleanup = async (context, options) => {
   if (branchStillExists) {
     throw new LifecycleError('BRANCH_DELETE_FAILED', `local branch ${record.branch} still exists after guarded ref deletion`, { expectedHead });
   }
+  /** @type {WorktreeRecord} */
   const updated = {
     ...record,
     status: 'merged-clean',
@@ -704,8 +1020,9 @@ const cleanup = async (context, options) => {
   return { record: updated, removedWorktree: worktree.path, deletedLocalBranch: true, remoteBranchTouched: false };
 };
 
+/** @param {LifecycleResult} value @returns {string} */
 const textReport = (value) => {
-  if (value?.worktrees && Array.isArray(value.worktrees)) {
+  if ('repositoryRoot' in value) {
     const lines = [
       `Repository: ${value.repositoryRoot}`,
       `Generated: ${value.generatedAt}`,
@@ -722,12 +1039,17 @@ const textReport = (value) => {
     if (value.registryIssues?.length) lines.push(`Registry issues: ${value.registryIssues.length}`);
     return lines.join('\n');
   }
-  if (value?.action) return [`Action: ${value.action}`, `Task: ${value.taskId}`, `Branch: ${value.branch}`, `Worktree: ${value.worktreePath ?? value.worktree?.path ?? 'not-created'}`, ...(value.warnings ?? [])].join('\n');
-  if (value?.record) return [`Task: ${value.record.taskId}`, `Status: ${value.record.status}`, `Branch: ${value.record.branch}`, `Worktree: ${value.record.worktreePath}`, `PR: ${value.pr?.number ?? value.record.prNumber ?? 'none'}`].join('\n');
-  if (value?.removedWorktree) return [`Removed worktree: ${value.removedWorktree}`, `Deleted local branch: ${value.deletedLocalBranch}`, `Remote branch touched: ${value.remoteBranchTouched}`].join('\n');
+  if ('action' in value) {
+    const worktreePath = 'worktreePath' in value ? value.worktreePath : value.current.path;
+    const warnings = 'warnings' in value ? value.warnings : [];
+    return [`Action: ${value.action}`, `Task: ${value.taskId}`, `Branch: ${value.branch}`, `Worktree: ${worktreePath}`, ...warnings].join('\n');
+  }
+  if ('removedWorktree' in value) return [`Removed worktree: ${value.removedWorktree}`, `Deleted local branch: ${value.deletedLocalBranch}`, `Remote branch touched: ${value.remoteBranchTouched}`].join('\n');
+  if ('record' in value) return [`Task: ${value.record.taskId}`, `Status: ${value.record.status}`, `Branch: ${value.record.branch}`, `Worktree: ${value.record.worktreePath}`, `PR: ${('pr' in value ? value.pr?.number : null) ?? value.record.prNumber ?? 'none'}`].join('\n');
   return JSON.stringify(value, null, 2);
 };
 
+/** @param {string[]} [argv] @param {string} [cwd] @returns {Promise<LifecycleResult>} */
 const run = async (argv = process.argv.slice(2), cwd = process.cwd()) => {
   const options = parseArgs(argv);
   if (options.help) return { help: help() };
@@ -739,6 +1061,7 @@ const run = async (argv = process.argv.slice(2), cwd = process.cwd()) => {
   return cleanup(context, options);
 };
 
+/** @returns {Promise<void>} */
 const main = async () => {
   const options = parseArgs(process.argv.slice(2));
   if (options.help) {

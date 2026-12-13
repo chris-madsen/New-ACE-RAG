@@ -215,6 +215,20 @@ test('merged clean cleanup removes only the local worktree and branch', async (t
   assert.equal(git(checkout, ['ls-remote', '--heads', 'origin', branch]), '');
 });
 
+test('preflight rejects a missing option value and audit rejects malformed PR JSON', async (t) => {
+  const fixture = await createRepository();
+  t.after(async () => rm(fixture.root, { recursive: true, force: true }));
+  const checkout = join(fixture.root, 'checkout');
+
+  const missingValue = runCli(checkout, ['preflight', '--task-id', '--json']);
+  assert.notEqual(missingValue.status, 0);
+  assert.equal(missingValue.stderr.includes('INVALID_ARGUMENT'), true);
+
+  const malformedPullRequest = runCli(checkout, ['audit', '--json'], [{ number: 'not-a-number' }]);
+  assert.notEqual(malformedPullRequest.status, 0);
+  assert.equal(malformedPullRequest.stderr.includes('PR_LOOKUP_INVALID'), true);
+});
+
 test('cleanup removes a clean merged worktree with a tracked submodule', async (t) => {
   const fixture = await createRepository();
   t.after(async () => rm(fixture.root, { recursive: true, force: true }));
