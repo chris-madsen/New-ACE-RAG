@@ -1,8 +1,8 @@
 # New ACE — Non-functional PRD
 
-**Stage S / Requirements · 2026-12-13 · Owner decisions Q1–Q9 and infrastructure/UI clarification**
+**Stage S / Requirements · 2026-12-13 · Owner decisions Q1–Q12 and infrastructure/UI clarification**
 
-Status: synthesized owner-agreed requirements for review; further non-functional choices below remain proposed. Actual compliance is not yet demonstrated. Companion: [Functional PRD](PRD-functional.md).
+Status: owner-agreed requirements, synthesized for review. Actual compliance is not yet demonstrated. Companion: [Functional PRD](PRD-functional.md).
 
 ## NFR-01 — Token economics
 
@@ -45,7 +45,7 @@ Independent source-backed rubric for explanation tasks; real behavior tests and 
 
 ## NFR-04 — Efficiency and latency
 
-Aim for low fixed schema/instruction overhead, bounded context, on-demand skills and optional tools, no compulsory duplicate searches, no unmeasured stack of compression. Preserve exact authorized expansion of original outputs. Measure model rounds, repeated reads, tool bytes, cold/warm indexing and inference, queue wait, actual elapsed time, memory, CPU and throughput. Short iteration suite should be representative and practically repeatable; establish quantitative time/resource budgets from measured host performance during A/P, not fabricated SLA. Report original timeouts and retry conditions. Bound retries, cancellation and errors, and do not bypass auth/gateway controls to parallelize.
+Aim for low fixed schema/instruction overhead, bounded context, on-demand skills and optional tools, no compulsory duplicate searches, no unmeasured stack of compression. Preserve exact authorized expansion of original outputs. Measure model rounds, repeated reads, tool bytes, cold/warm indexing and inference, queue wait, actual elapsed time, memory, CPU and throughput. Short iteration suite must be representative and complete within the approved 180-second wall-clock budget in NFR-12; determine how to meet it during A/P from measured host performance. Report original timeouts and retry conditions. Bound retries, cancellation and errors, and do not bypass auth/gateway controls to parallelize.
 
 ## NFR-05 — Regression and release gate
 
@@ -75,7 +75,7 @@ Prefer pinned upstream implementations, native Hermes Skills/Profiles/Kanban and
 
 Owner clarification: use Nix and Kubernetes as in Hybrid-RAG. Pin Nix flakes/toolchains, runtime and upstream source identities; use an isolated New ACE deployment and benchmarks. Existing cluster/platform ownership, credentials, legacy workload releases and policies must remain intact. Adopt applicable maintained infrastructure rather than install a second competing stack. No cluster operations or secret provisioning are authorized by this requirements document.
 
-The following is a **proposed reuse inventory**, not a claim that files have already been ported or all components are qualified. Source reviewed at Hybrid-RAG commit `4e0c679771435643697cbdcf24d8e20f60dc4df1`.
+The following is the **owner-approved reuse direction**; exact file-level adaptation and qualification remain engineering work. Files have not yet been ported and components are not assumed qualified. Source reviewed at Hybrid-RAG commit `4e0c679771435643697cbdcf24d8e20f60dc4df1`.
 
 | Component | Source seam in Hybrid-RAG | New ACE reuse and qualification |
 | --- | --- | --- |
@@ -93,12 +93,28 @@ The following is a **proposed reuse inventory**, not a claim that files have alr
 
 References: [Nix runbook](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/docs/operations/local-ubuntu-nix.md), [GitOps](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/docs/operations/gitops-deployment.md), [Harbor candidate](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/docs/operations/harbor-kubernetes-candidate.md), [Riftri](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/docs/operations/riftri-worktrees.md), [pnpm](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/docs/operations/pnpm-worktrees.md), [testing strategy](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/docs/operations/testing-strategy.md).
 
-## Additional non-functional decision frontier (pending owner)
+## NFR-12 — Approved implementation direction and operational budgets (Q10–Q12)
 
-- Q10 implementation stack: native Hermes Python plugin/hooks as first candidate, use upstream CodeGraph/Serena/RTK/Headroom directly, no default separate TypeScript+Effect service just for orchestration. Retain TypeScript+Effect and pnpm for a justified independent module, TypeSpec for selected public versioned contracts only. Select the smallest complete architecture with Functional DDD/DbC at real domain seams. Confirm whether an independent TS/Effect core is required.
-- Q11 platform reuse: use the existing Nix/k3s/containerd/BuildKit/Flux/Helm/OpenBao/ESO infrastructure and adapt its generic CI, artifact, worktree and Harbor tooling, with isolated New ACE namespaces/releases/secrets. No new cluster, duplicate secret service or changes to legacy ACE by default. Keep local standalone core execution for tests and simple use. Confirm scope of infrastructure and rollout ownership.
-- Q12 operational budgets: propose initial targets, not verified SLA: Minimal matched matrix ≤15 minutes wall clock on current 8-core/31 GiB host when resources and provider allow; ordinary PR deterministic checks ≤5 minutes; Full fits a nightly window (proposed ≤8 hours); warm context retrieval p95 ≤2 seconds for representative repos excluding inference; measure cold index separately, report p50/p95/peak resource use, and qualify concurrent workers initially at 2 then 4 without starvation/OOM. Pin exact workloads and distinguish queue/provider delays; final thresholds after baseline measurements. No artificial token/result truncation or weakened isolation to meet budgets.
+- Q10: prefer native Hermes Python plugins/hooks with uv and maintained upstream components. Do not create a separate TypeScript+Effect service merely to retain the old stack; use TypeScript+Effect/pnpm for a justified independent module and TypeSpec only for selected public versioned contracts. Functional DDD, Meyer DbC, Event Storming and OpenSpec remain the design methods at appropriate seams. Architecture must record the selected implementation in ADRs.
+- Q11: reuse existing Nix/k3s/containerd/BuildKit/Flux/Helm/OpenBao/ESO infrastructure and adapt the generic CI, artifact, worktree and Harbor tooling, with isolated New ACE namespaces/releases/secrets. No duplicate host services or changes to legacy ACE by default. Keep standalone core execution for tests and simple use.
+- Q12: the owner tightened Minimal from 15 minutes to **3 minutes** and ordinary deterministic PR checks from 5 minutes to **30 seconds**; other proposed targets accepted.
+
+| Metric | Approved requirement / target |
+| --- | --- |
+| Minimal benchmark | ≤180 s wall clock for the complete agreed iteration scope |
+| Ordinary deterministic PR verification | ≤30 s for the normal warm, affected verification command |
+| Full benchmark | Within an 8-hour nightly window |
+| Warm context retrieval | p95 ≤2 s excluding LLM inference |
+| Concurrent agents | Qualify 2, then 4 and more, without starvation/OOM |
+| Re-indexing | Incremental where supported; verify freshness |
+| Recovery | Do not re-execute completed accepted phases |
+| Secrets in Git | Zero |
+| Unjustified custom implementations | Zero |
+
+These are owner-approved engineering requirements/targets, not measured compliance. Define the precise measurement boundaries in A/P: report preparation, cold start/indexing, queue wait, provider latency, agent time and verification separately alongside total elapsed time. The 30-second budget applies to ordinary deterministic checks, not a clean dependency download/build, hosted CI queue or Full. Retain all required deterministic checks in their appropriate scope; do not skip relevant tests merely to meet the budget.
+
+**Known feasibility risk:** the recorded original Excalidraw Native run alone took 181 s including environment preparation. Gin/Excalidraw/OkHttp plus the short coding case and fresh comparison arms cannot currently be claimed to fit 180 s. Investigate prebuilt images, warm pinned indices, reusable independently accepted matched Native reference evidence (invalidate on any material configuration/source/model change), bounded parallel workers and reduced runner overhead. A stored baseline must be explicitly identified as such; periodically refresh in Full, never call it a fresh paired run. Measure the complete Minimal candidate invocation including its acceptance checks, not just tool search. Keep all original CodeGraph prompts in Full. If the agreed Minimal scope cannot meet the budget after optimization, surface the measured blocker and seek owner approval for a scope/measurement tradeoff rather than silently omit cases, weaken quality, shorten prompts or count timed-out attempts as success. No provider/auth bypass, hidden retries, artificial token truncation or unsafe resource oversubscription.
 
 ## Open verification decisions
 
-Architecture and executable planning will pin exact Minimal code-change case, Full SWE sample, quality rubrics, runtime budget/repeat policy, specific supported upstream versions, profile/preset switching seam, and artifact/usage interfaces. These are engineering choices within approved requirements; unresolved material tradeoffs go to G02. No automatic decision that an upstream plugin is fully compatible. Product quality and token thresholds above are agreed; aggregation details and operational time/resource budgets are proposed until specified and independently reviewed.
+Architecture and executable planning will pin exact Minimal code-change case, Full SWE sample, quality rubrics, measurement boundaries and repeat policy under the approved budgets, specific supported upstream versions, profile/preset switching seam, and artifact/usage interfaces. These are engineering choices within approved requirements; unresolved material tradeoffs go to G02. No automatic decision that an upstream plugin is fully compatible. Product quality, token thresholds, platform reuse and operational time budgets above are agreed; aggregation details, measurement boundaries and actual compliance still require specification and independent evidence.
