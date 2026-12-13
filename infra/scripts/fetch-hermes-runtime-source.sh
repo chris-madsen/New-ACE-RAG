@@ -6,7 +6,7 @@ if [[ "$#" != 1 ]]; then
   exit 2
 fi
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
-read -r repository revision tree < <(python3 - "$root/images/runner-image-inputs.json" <<'PY'
+read -r repository revision tree < <(python3 - "$root/oci-images/runner-image-inputs.json" <<'PY'
 import json, sys
 with open(sys.argv[1]) as stream:
     inputs = json.load(stream)

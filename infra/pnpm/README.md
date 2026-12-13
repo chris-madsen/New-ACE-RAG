@@ -1,0 +1,5 @@
+# pnpm agent development
+
+Reuses the existing Hybrid-RAG pinned pnpm 11.29.0 Nix package, native runtime bootstrap module and layout qualification code. The root pnpm-workspace.yaml retains the original global virtual store, isolated node linker, automatic package import and integrity checks. Root placement is required for pnpm discovery. Legacy TypeScript-specific overrides and application lockfiles are not carried into the Python-first New ACE repository.
+
+For JavaScript/TypeScript work use pinned pnpm from the development shell, a persistent store and cache outside disposable worktrees, per-worktree node_modules links, and frozen lockfile/ignore-scripts. Do not prune shared caches at agent exit. Shared writable dependency stores are for trusted operator worktrees, not hostile-agent isolation. The imported bootstrap is not invoked automatically or attached to real Hermes profiles yet. Native package version 11.29.0 observed; inherited offline layout test passed. There is no New ACE JS application dependency lock to install or migrate yet; the legacy application-specific full npm/pnpm equivalence qualification is not claimed.

@@ -1,0 +1,80 @@
+name: New ACE CodeGraph OCI publication
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: new-ace-oci-publication-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Bootstrap pinned Nix
+        run: |
+          bash infra/scripts/bootstrap-local-nix.sh
+          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+      - name: Build and publish immutable candidate
+        id: publish
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          nix develop ./infra/nix --no-write-lock-file --command bash -s <<'PUBLISH'
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          export BUILDKIT_HOST="unix://$RUNNER_TEMP/new-ace-buildkit.sock"
+          export REGISTRY_AUTH_FILE="$RUNNER_TEMP/new-ace-registry-auth.json"
+          sudo systemd-run --unit=new-ace-publish-buildkit --property=Delegate=yes --property=KillMode=process --property=LimitNOFILE=1048576 --property=TasksMax=infinity --setenv="PATH=$PATH" --setenv="SSL_CERT_FILE=${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}" "$(command -v buildkitd)" --group "$(id -gn)" --addr "$BUILDKIT_HOST" --root "$RUNNER_TEMP/new-ace-buildkit-state" --oci-worker=true --oci-worker-binary="$(command -v runc)" --oci-worker-snapshotter=native --containerd-worker=false
+          stop_buildkit() { sudo systemctl stop new-ace-publish-buildkit.service || true; }
+          trap stop_buildkit EXIT
+          for _ in $(seq 1 60); do
+            if buildctl --addr "$BUILDKIT_HOST" debug workers >/dev/null 2>&1; then break; fi
+            sleep 1
+          done
+          buildctl --addr "$BUILDKIT_HOST" debug workers
+          archive="$RUNNER_TEMP/codegraph.oci.tar"
+          bash infra/scripts/build-codegraph-image.sh "$archive"
+          image="ghcr.io/chris-madsen/new-ace-codegraph"
+          digest="sha256:$(skopeo inspect --raw "oci-archive:$archive" | sha256sum | cut -d ' ' -f 1)"
+          printf '%s' "$GHCR_TOKEN" | skopeo login --authfile "$REGISTRY_AUTH_FILE" --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          skopeo copy --all --preserve-digests --authfile "$REGISTRY_AUTH_FILE" "oci-archive:$archive" "docker://$image:sha-$GITHUB_SHA"
+          remote_digest="sha256:$(skopeo inspect --raw --authfile "$REGISTRY_AUTH_FILE" "docker://$image:sha-$GITHUB_SHA" | sha256sum | cut -d ' ' -f 1)"
+          test "$remote_digest" = "$digest"
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          printf 'Candidate only: %s@%s\nSource: %s\n' "$image" "$digest" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          PUBLISH
+      - name: Generate and retain SPDX SBOM
+        uses: anchore/sbom-action@f8bdd1d8ac5e901a77a92f111440fdb1b593736b
+        with:
+          image: ghcr.io/chris-madsen/new-ace-codegraph@${{ steps.publish.outputs.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+          artifact-name: codegraph-${{ github.sha }}.spdx.json
+          output-file: ${{ runner.temp }}/codegraph.spdx.json
+          format: spdx-json
+          upload-artifact: true
+          upload-release-assets: false
+      - name: Login to GHCR for provenance publication
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Attest the published image digest
+        uses: actions/attest-build-provenance@c074443f1aee8d4aeeae555aebba3282517141b2
+        with:
+          subject-name: ghcr.io/chris-madsen/new-ace-codegraph
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true

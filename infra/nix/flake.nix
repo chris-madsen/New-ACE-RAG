@@ -1,12 +1,16 @@
 {
   description = "New ACE isolated development and build toolchain";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/2786a2a72088ecf32aea5b3ec52099e6a7cff78f";
-  outputs = { nixpkgs, ... }: let
+  inputs.riftri-src = { url = "github:assistant-ui/riftri/e9530ec24dbc513d6c617af4935a6f8195d98213"; flake = false; };
+  outputs = { nixpkgs, riftri-src, ... }: let
     system = "x86_64-linux";
     pkgs = import nixpkgs { inherit system; };
+    pnpm = import ./pnpm.nix { inherit pkgs; };
+    riftri = import ./riftri-source.nix { inherit pkgs riftri-src; };
   in {
+    packages.${system} = { ace-pnpm = pnpm; ace-riftri = riftri; ace-riftri-upstream = import ./riftri.nix { inherit pkgs; }; };
     devShells.${system}.default = pkgs.mkShell {
-      packages = with pkgs; [ python314 uv nodejs_22 git curl jq kubernetes-helm kubectl buildkit runc skopeo ];
+      packages = with pkgs; [ python314 uv nodejs_22 git curl jq kubernetes-helm kubectl buildkit runc skopeo ] ++ [ pnpm riftri ];
       LD_LIBRARY_PATH = "${pkgs.stdenv.cc.cc.lib}/lib";
       OPENSPEC_TELEMETRY = "0";
       OPENSPEC_NO_UPDATE_CHECK = "1";

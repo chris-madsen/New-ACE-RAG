@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Build context: infra/images. No provider credentials or legacy runtime.
+# Build context: infra/oci-images. No provider credentials or legacy runtime.
 ARG PYTHON_IMAGE=docker.io/library/python@sha256:e60ad028afdcdd14772a3d46decf0eaf616720f9102aeb4397a2045ff6718c3d
 FROM ${PYTHON_IMAGE}
 COPY codegraph-release.json /tmp/codegraph-release.json

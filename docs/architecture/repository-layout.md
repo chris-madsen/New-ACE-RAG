@@ -27,12 +27,16 @@ New-ACE-RAG/
   scripts/                  bounded tooling only
   infra/
     nix/                    flake, lock, development/build toolchain
-    images/                 Dockerfiles, artifact inputs
+    oci-images/                 Dockerfiles, artifact inputs
     helm/                   chart pins and values
     k8s/                    task policy, GitOps manifests
     scripts/                infrastructure tooling
     ci/                     shared CI checks
+    worktrees/              inherited lifecycle and CoW tests
+    pnpm/                   package-manager bootstrap and tests
+    patches/                historical runtime compatibility patches
     release/                release evidence and promotion tooling
+  pnpm-workspace.yaml       native repository-wide pnpm settings
   .github/                  scoped CI and PR templates when installed
 ```
 

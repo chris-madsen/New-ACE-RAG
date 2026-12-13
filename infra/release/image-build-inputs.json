@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "componentOrder": [
+    "codegraph"
+  ],
+  "nonImageInputs": [
+    ".github/",
+    ".agents/",
+    ".gitignore",
+    "AGENTS.md",
+    "README.md",
+    "LICENSE",
+    "docs/",
+    "openspec/",
+    "profiles/",
+    "scripts/",
+    "tests/",
+    "src/",
+    "benchmarks/",
+    "architecture/",
+    "integrations/",
+    "pyproject.toml",
+    "uv.lock",
+    "pnpm-workspace.yaml",
+    "infra/README.md",
+    "infra/reuse.md",
+    "infra/nix/",
+    "infra/ci/",
+    "infra/helm/",
+    "infra/k8s/",
+    "infra/patches/",
+    "infra/pnpm/",
+    "infra/worktrees/",
+    "infra/release/",
+    "infra/scripts/",
+    "infra/oci-images/"
+  ],
+  "images": {
+    "codegraph": [
+      "infra/oci-images/Dockerfile.codegraph",
+      "infra/oci-images/codegraph-release.json",
+      "infra/scripts/build-codegraph-image.sh",
+      ".github/workflows/oci-publish.yml",
+      "infra/release/image-build-inputs.json"
+    ]
+  },
+  "imageExclusions": {
+    "codegraph": []
+  }
+}
