@@ -1,0 +1,111 @@
+name: Reconcile published ACE release ledger
+on:
+  workflow_run:
+    workflows: ["New ACE OCI publication"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Published release version (without v)"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: new-ace-release-ledger
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' || github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '22.22.2'
+      - name: Verify the exact published bundle and stage ledger
+        id: ledger
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLICATION_SHA: ${{ github.event.workflow_run.head_sha }}
+          REQUESTED_VERSION: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$REQUESTED_VERSION" ]]; then
+            [[ "$REQUESTED_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+            tag="v$REQUESTED_VERSION"
+            source=$(git rev-parse "$tag^{commit}")
+          else
+            source="$PUBLICATION_SHA"
+            mapfile -t tags < <(git tag --points-at "$source" | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$')
+            [[ "${#tags[@]}" == 1 ]]
+            tag="${tags[0]}"
+          fi
+          bash infra/deployment/reconcile-release-ledger.sh "$tag" "$source"
+          git add infra/deployment/releases/local-k3s/state.json "infra/deployment/releases/local-k3s/versions/${tag#v}.json"
+          if git diff --cached --quiet; then
+            echo changed=false >> "$GITHUB_OUTPUT"
+          else
+            echo changed=true >> "$GITHUB_OUTPUT"
+            echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+          fi
+          sh infra/ci/verify.sh
+      - name: Retain verified ledger bytes
+        if: steps.ledger.outputs.changed == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: release-ledger-${{ steps.ledger.outputs.version }}
+          path: |
+            infra/deployment/releases/local-k3s/state.json
+            infra/deployment/releases/local-k3s/versions/${{ steps.ledger.outputs.version }}.json
+          if-no-files-found: error
+      - name: Check existing ACE GitHub App configuration
+        id: app-config
+        if: steps.ledger.outputs.changed == 'true'
+        env:
+          APP_ID: ${{ vars.ACE_CICD_APP_ID }}
+          APP_KEY: ${{ secrets.ACE_CICD_APP_PRIVATE_KEY }}
+        run: |
+          if [[ -n "$APP_ID" && -n "$APP_KEY" ]]; then
+            echo ready=true >> "$GITHUB_OUTPUT"
+          else
+            echo ready=false >> "$GITHUB_OUTPUT"
+          fi
+      - name: Create repository-scoped GitHub App token
+        id: app-token
+        if: steps.app-config.outputs.ready == 'true'
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc
+        with:
+          app-id: ${{ vars.ACE_CICD_APP_ID }}
+          private-key: ${{ secrets.ACE_CICD_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-checks: read
+      - name: Open ordinary release ledger PR
+        if: steps.ledger.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.ledger.outputs.version }}
+        run: |
+          set -euo pipefail
+          branch="automation/release-ledger-$VERSION"
+          if git ls-remote --exit-code origin "refs/heads/$branch" >/dev/null 2>&1; then
+            echo 'Existing ledger branch; refusing to overwrite' >&2
+            exit 1
+          fi
+          git config user.name 'ace-cicd[bot]'
+          git config user.email 'ace-cicd[bot]@users.noreply.github.com'
+          git switch -c "$branch"
+          git commit -m "Record verified publication $VERSION"
+          gh auth setup-git
+          git push origin "HEAD:refs/heads/$branch"
+          gh pr create --base main --head "$branch" --title "Record verified release $VERSION" --body $'Exact published release bundle and version allocation; no deployment.\n\nDeployment impact: none\nMajor version: unchanged'

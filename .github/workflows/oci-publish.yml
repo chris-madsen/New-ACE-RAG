@@ -1,10 +1,15 @@
 name: New ACE OCI publication
 on:
   workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Exact approved release request version"
+        required: true
+        type: string
   push:
     branches: [main]
     paths:
-      - infra/deployment/releases/local-k3s/requests/0.1.1.json
+      - infra/deployment/releases/local-k3s/requests/*.json
 permissions:
   contents: read
 concurrency:
@@ -25,9 +30,25 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '22.22.2'
+      - name: Select and validate exact release request
+        id: request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE: ${{ github.event.before }}
+          REQUESTED_VERSION: ${{ inputs.release_version }}
+        run: |
+          set -euo pipefail
+          request=$(node infra/deployment/select-release-request.mjs "$BEFORE" "$REQUESTED_VERSION")
+          version=$(jq -er .version "$request")
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || git rev-parse --verify "refs/tags/v$version" >/dev/null 2>&1; then
+            echo "Version already exists; refusing to overwrite" >&2
+            exit 1
+          fi
+          printf 'path=%s\nversion=%s\n' "$request" "$version" >> "$GITHUB_OUTPUT"
       - name: Bootstrap pinned Nix
         run: |
           bash infra/scripts/bootstrap-local-nix.sh
@@ -130,26 +151,25 @@ jobs:
           subject-name: ghcr.io/chris-madsen/new-ace-harbor-runner
           subject-digest: ${{ steps.publish.outputs.harbor_runner_digest }}
           push-to-registry: true
-      - name: Assemble immutable 0.1.1 release bundle
-        if: github.event_name == 'push'
+      - name: Assemble immutable release bundle
+        env:
+          RELEASE_REQUEST: ${{ steps.request.outputs.path }}
+          RELEASE_VERSION: ${{ steps.request.outputs.version }}
         run: |
           set -euo pipefail
           assets="$RUNNER_TEMP/release-assets"
-          node infra/deployment/prepare-release-bundle.mjs infra/deployment/releases/local-k3s/requests/0.1.1.json "$GITHUB_SHA" "$assets"
+          node infra/deployment/prepare-release-bundle.mjs "$RELEASE_REQUEST" "$GITHUB_SHA" "$assets"
           cp infra/nix/flake.lock "$assets/flake.lock"
           cp infra/helm/app-template.oci-ref "$assets/app-template.oci-ref"
           cp infra/deployment/platform-runtime.json "$assets/platform-runtime.json"
           cp infra/oci-images/runner-image-inputs.json "$assets/runner-image-inputs.json"
           cp infra/oci-images/codegraph-release.json "$assets/codegraph-release.json"
-          cp infra/deployment/releases/local-k3s/requests/0.1.1.json "$assets/release-request.json"
-          cat > "$assets/RELEASE-NOTES.md" <<'NOTES'
-          # New ACE 0.1.1
-
-          First experimental artifact checkpoint: native Hermes, CodeGraph and Harbor. Version follows ACE major.infrastructure.logic.
-          Both OCI images are built from the tagged source and published by immutable digest, with SPDX and build attestations.
-          The original Gin pilot used separate diagnostic OCI images retained on the benchmark server. Original prompt: 211.6% overhead. Source-grounded variant: 31.2% fewer tokens. These are diagnostic results, not release-image E2E or formal acceptance.
-          No deployment promotion, stable pointer, automatic rollback or total token savings qualification. Existing shared platform and OpenBao credential authority are external dependencies. No credentials included.
-          Use the pinned image references and configuration bundle; do not rebuild or deploy the zero-marker templates. The generated runner-values and candidate-digests files are candidates, not an instruction to apply them.
+          cp "$RELEASE_REQUEST" "$assets/release-request.json"
+          printf '# New ACE %s\n\nExperimental artifact checkpoint using ACE major.infrastructure.logic.\n' "$RELEASE_VERSION" > "$assets/RELEASE-NOTES.md"
+          cat >> "$assets/RELEASE-NOTES.md" <<'NOTES'
+          Both runtime images are built from the tagged source and published by immutable digest, with SPDX and build attestations.
+          See the release bundle for exact benchmark evidence and limitations. No deployment promotion, stable pointer, automatic rollback or total token savings qualification is implied.
+          Existing shared platform and OpenBao credential authority are external dependencies. No credentials included.
           NOTES
           (cd "$assets"; sha256sum * > SHA256SUMS; sha256sum -c SHA256SUMS)
       - name: Retain release bundle and publication receipts
@@ -159,16 +179,16 @@ jobs:
           path: ${{ runner.temp }}/release-assets/
           if-no-files-found: error
       - name: Publish GitHub pre-release
-        if: github.event_name == 'push'
         env:
+          RELEASE_VERSION: ${{ steps.request.outputs.version }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           assets="$RUNNER_TEMP/release-assets"
-          if gh release view v0.1.1 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "Release v0.1.1 already exists; refusing overwrite" >&2
+          if gh release view "v$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v$RELEASE_VERSION already exists; refusing overwrite" >&2
             exit 1
           fi
-          gh release create v0.1.1 "$assets"/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "New ACE 0.1.1" --notes-file "$assets/RELEASE-NOTES.md" --prerelease --draft
-          gh release edit v0.1.1 --repo "$GITHUB_REPOSITORY" --draft=false
-          gh release view v0.1.1 --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease
+          gh release create "v$RELEASE_VERSION" "$assets"/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "New ACE $RELEASE_VERSION" --notes-file "$assets/RELEASE-NOTES.md" --prerelease --draft
+          gh release edit "v$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" --draft=false
+          gh release view "v$RELEASE_VERSION" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease
