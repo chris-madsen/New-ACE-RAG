@@ -34,6 +34,16 @@ def _workspace(environment: dict[str, str]) -> str:
     return root
 
 
+def prepare_index_command() -> str:
+    """Original CodeGraph lifecycle, executed in the task's bound cwd."""
+    binary = "env CODEGRAPH_TELEMETRY=0 /opt/codegraph/bin/codegraph"
+    return (
+        f"if test -d .codegraph; then {binary} sync --quiet . >&2; "
+        f"else {binary} init --yes --local-only . >&2; fi && "
+        f"{binary} status --json ."
+    )
+
+
 def remote_command(mode: str, environment: dict[str, str], tool: str | None = None) -> list[str]:
     if mode != "mcp" or tool is not None:
         raise ValueError("Only original CodeGraph stdio is supported")

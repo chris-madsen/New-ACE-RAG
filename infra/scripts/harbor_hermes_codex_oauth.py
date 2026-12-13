@@ -23,6 +23,7 @@ import subprocess
 import shutil
 import stat
 import tempfile
+import time
 import textwrap
 import uuid
 from collections.abc import Mapping
@@ -997,6 +998,32 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             raise ValueError("Invalid task workspace root")
         return workspace_root
 
+    async def _prepare_codegraph_index(self, environment: BaseEnvironment,
+                                       task: Mapping[str, Any], workspace_root: str) -> None:
+        from scripts.harbor_kubernetes_exec_proxy import prepare_index_command
+
+        started = time.monotonic()
+        result = await self._execute_task_command(
+            environment, task, prepare_index_command(), workspace_root, 120, None,
+        )
+        if result["return_code"] != 0:
+            raise RuntimeError("CodeGraph task index preparation failed")
+        try:
+            status = json.loads(result["stdout"])
+        except (ValueError, TypeError):
+            raise RuntimeError("CodeGraph task index status unavailable") from None
+        if not isinstance(status, dict) or status.get("initialized") is not True or status.get("projectPath") != workspace_root:
+            raise RuntimeError("CodeGraph task index is not bound to the task workspace")
+        receipt = {
+            "schemaVersion": 1, "taskPodUid": task["uid"],
+            "workspaceRoot": workspace_root, "version": status.get("version"),
+            "fileCount": status.get("fileCount"), "nodeCount": status.get("nodeCount"),
+            "edgeCount": status.get("edgeCount"), "seconds": time.monotonic() - started,
+            "indexState": status.get("index", {}).get("state"),
+        }
+        self._write_private_artifact(Path(self.logs_dir) / "codegraph-index.json",
+                                     json.dumps(receipt).encode("utf-8"))
+
     @with_prompt_template
     @override
     async def run(self, instruction: str, environment: BaseEnvironment, context: AgentContext) -> None:
@@ -1026,6 +1053,8 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         )
         workspace_root = self._resolve_remote_workspace_root(environment)
         task = await self._task_identity(environment)
+        if self.options.codegraph_enabled:
+            await self._prepare_codegraph_index(environment, task, workspace_root)
         config_yaml = self._provider_config(
             self._build_config_yaml(model, self.options.max_turns),
             self.options.reasoning_effort, self.options.ace_context_enabled, endpoint, workspace_root,

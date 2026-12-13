@@ -54,3 +54,9 @@ native pruning, auxiliary lineage, usage, profile settings, native refresh and
 the existing routing signer. The normal deterministic CI runs portable tests
 for the reused refresh Lease, OpenBao CAS, terminal transport and routing.
 No live provider or real credentials are used by these fixtures.
+
+## CodeGraph task index lifecycle
+
+The cold task-pod probe on Gin (be25bc2, CodeGraph 1.6.7) showed that native MCP discovery alone does not initialize an index. The adapter now prepares the task index before starting Hermes: native `init --yes --local-only .` for an unindexed checkout, native `sync --quiet .` otherwise, followed by native JSON status. The existing UID-bound task execution path performs these operations in the actual worktree, before OAuth acquisition. `codegraph-index.json` records setup duration and observed index state; Native arm skips this preparation. No tool output rewrite or custom graph service.
+
+Observed diagnostic: same digest-pinned Gin task image for both arms (`sha256:add55af93a5055616d03662dda578e2f407d4024fb611387397a9310a5a69e62`); 110 indexed files, 2669 nodes, 8074 edges, cold native index 3.7 s, warm sync/status 0.978 s, MCP discovery 1.851 s, explore 0.757 s, 326/326 displayed lines match pinned source. The remote diagnostic used local Hermes and kubectl stdio, not the actual trusted Runner proxy. No model or OAuth calls, no token savings claim. Full Runner build, exact-image integration and matched benchmark still pending.
