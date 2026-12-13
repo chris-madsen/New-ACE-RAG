@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "targetKey": "local-k3s",
+  "version": "0.1.1",
+  "impact": "both",
+  "major": 0,
+  "previousVersion": "0.0.0",
+  "status": "experimental-pre-release",
+  "selectedImages": [
+    "codegraph",
+    "harbor-runner"
+  ],
+  "benchmarkEvidencePath": "docs/research/evidence/new-ace-gin-pilot-2026-12-13.json",
+  "localControlArchive": {
+    "availability": "server-local only; not GHCR or GitHub assets",
+    "sourceMainSha": "296d726b858f71bb3931e5fd647f43c3870d1c0b",
+    "files": [
+      {
+        "path": "benchmark-evidence.json",
+        "sha256": "4082f782b41be22d25a03cb715ec7e99c563ee67e22ea060acc385138ab9de12"
+      },
+      {
+        "path": "codegraph-linux-x64.tar.gz",
+        "sha256": "55910bef8053997c5ffd0224e87d6543a498f0ad7ac320458fb33df662217a16"
+      },
+      {
+        "path": "diagnostic-runner-inputs.json",
+        "sha256": "35c6eeb1f95f332435a7a74f520a37af2c51f6197dce8085e5eb6bc02272bcdd"
+      },
+      {
+        "path": "diagnostic-runner.oci.tar",
+        "sha256": "a2701f4a639a4464bcf135ebeba1b3150b4bfe721a48e63901a141af5ac068b1"
+      },
+      {
+        "path": "gin-task-inputs.json",
+        "sha256": "668bab08bde3afe0984bb4338be0d7393bb9625b274bbf6c67f95b47dd151567"
+      },
+      {
+        "path": "gin-task.oci.tar",
+        "sha256": "fd400a5debaedb2bd296f1d42c138b0f68574283023606510ce37392f2319715"
+      },
+      {
+        "path": "harbor-runner-inputs.json",
+        "sha256": "5a7b4a2cc28f5a753e3e402c08a7b0ce4d939dd81ab46c82ca15fdf90f8f434f"
+      },
+      {
+        "path": "harbor-runner.oci.tar",
+        "sha256": "9c393ffb69668ba58d34950c7a04b39b1d60a87ce2a44a2223c63a7e7bea465a"
+      },
+      {
+        "path": "harbor-runner.ref",
+        "sha256": "5a69d50d856b5120f4bed3044474ed79492e8f6e79793eadeeb5c02d64e693de"
+      },
+      {
+        "path": "harbor-source.tar.gz",
+        "sha256": "63d1a9750a1f0743ab579a65b52002565ec26a266d73afd60edc2d093b725dfd"
+      },
+      {
+        "path": "harbor.uv.lock",
+        "sha256": "9cfbeb04fea154f3720fa7f4478899a1476812f630fd0db3a01e2817b55238e0"
+      },
+      {
+        "path": "hermes-source.tar.gz",
+        "sha256": "3acf3a7cc8427e69fa9c01f70ecf6c509ea56aa32f2ec123a41afd18ff41aa4a"
+      },
+      {
+        "path": "hermes.uv.lock",
+        "sha256": "97367c6bf21aa3711bae5aa0d0662d9a68585a03a2a9d11cd9b17393435c4f91"
+      },
+      {
+        "path": "new-ace-source.tar.gz",
+        "sha256": "f46e2db94cbe44fb4bbaf340546c3003fe94bb61e6da9cce8d3af8b111a46e9c"
+      }
+    ],
+    "images": [
+      {
+        "name": "clean-harbor-runner",
+        "reference": "ghcr.io/chris-madsen/new-ace-harbor-runner@sha256:69b365b0e9212975a097f56147ece9c18b6dac753dddc2728a51be58d36cc45d",
+        "sourceSha": "c485f1d1636329be41b2f4f0a82b12ac02490d6a"
+      },
+      {
+        "name": "diagnostic-runner",
+        "reference": "ghcr.io/chris-madsen/new-ace-harbor-runner@sha256:fdc8d67e537d631d52748b25e710b7a60fe8050acc4fd61e870a727ac184d7df"
+      },
+      {
+        "name": "gin-task",
+        "reference": "ghcr.io/chris-madsen/new-ace-gin-task@sha256:add55af93a5055616d03662dda578e2f407d4024fb611387397a9310a5a69e62"
+      }
+    ]
+  }
+}
