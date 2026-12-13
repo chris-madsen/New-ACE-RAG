@@ -20,3 +20,22 @@ New ACE baseline `0e6fd28b17170c837ecefd60a39ab28d52f444d4`. Source facts inspec
 | [Legacy D1-D5](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/benchmarks/cbm-savings/typescript-d1-d5.json), [SWE freeze](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/scripts/freeze_swebench_harbor_tasks.py), [retry fixture](https://github.com/chris-madsen/Hybrid-RAG/tree/4e0c679771435643697cbdcf24d8e20f60dc4df1/benchmarks/harbor/ace-retrieval-impact) | D1–D5 all retrieval questions; deterministic SWE sample script; short connection retry synthetic edit has independent payment assertion | Do not pretend D task is a real fix; qualify exact real short SWE case before freezing Minimal. Synthetic preflight useful but not equivalent |
 
 Source gaps: RTK/Headroom/Serena/Better Capabilities exact release/license/transitive pins and runtime conformance still open. CodeGraph/Hermes source revisions above observed locally, not confirmed installed New ACE release. Native profile switching and remote MCP isolation require early feasibility probes. Separate pure policy vs provider/agent evidence. Use actual legacy CI scripts only after adaptation and verification.
+
+## Compatibility qualification matrix (H-06)
+
+This is the single source inventory for integration pins. Source-inspected is not installed/qualified. Fill observed version/digest, license, installed location, actual local/task-pod result, native operation and known limitations within each owning phase; do not infer support from tool listings. Private paths/secrets are not published. Runtime changes invalidate stored matched baseline identities.
+
+| Component | Source candidate / current observation | License, actual artifact and local/pod status | Phase / proof |
+| --- | --- | --- | --- |
+| Hermes | fork 9527545; previous diagnostic 7d251d3 differs | installed New ACE release, digest/license and Python runtime: UNKNOWN | F01/F02/F07/F09 actual native tools, commands, profiles and guarded worker |
+| CodeGraph | 6b9839f inspected, historical binary 1.5.0 | actual selected binary digest/license/Node and local/pod path UNKNOWN | F01 native local explore, F02 task identity, refresh/cancel |
+| Harbor | 33e3a17 candidate runner manifest | actual new runner image, license, Python/uv and task transport UNKNOWN | F02/F03 |
+| RTK | native hook candidate, issue #3797 | exact release/commit/license, Rust binary and actual rewrite path UNKNOWN | F04 |
+| Headroom | library candidate, proxy excluded | exact wheel/source/license and native original recovery UNKNOWN | F05 |
+| Serena | documented native LSP operations | exact version/license, language-server binaries and prerequisites UNKNOWN | F06 |
+| Better Capabilities | catalog candidate only | exact edition/source/license and actual native switching seam UNKNOWN | F07 |
+| Nix/k3s/BuildKit/Flux/Helm/ESO/OpenBao | inherited platform, no new deployment | lock/digests, licenses and observed release identities UNKNOWN for New ACE | F01/F10 |
+
+Language qualification matrix (F06): each row records actual server/version, prerequisite/pin, parse, definition, references, types/diagnostics/write distinctions where applicable, local and task-pod outcome; all currently NOT-RUN. TS/JS, Python, Go, Rust, Java, C#, C, C++, Kotlin, Swift are target rows. Unsupported operations explicitly marked; dynamic runtime edges require separate evidence. Linux primary / WSL2 qualify actual supported environment, native Windows/macOS deferred. Do not copy all language tools into the first prototype.
+
+H-08 inspected native worker signatures from Hermes@9527545: [kanban_db.py](https://github.com/chris-madsen/hermes-agent/blob/9527545eb284651cfa73297a1893a90a905c0d7c/hermes_cli/kanban_db.py#L1156) create_task has assignee, workspace, parents, idempotency_key and completion_contract; claim_task opens run within write transaction; complete_task has expected_run_id and force, so protected callers must prevent unapproved override; get_task/list_runs/get_run, block/unblock/archive/release_stale_claims exist. [dispatch_once](https://github.com/chris-madsen/hermes-agent/blob/9527545eb284651cfa73297a1893a90a905c0d7c/hermes_cli/kanban_db_dispatch.py#L1981) uses board-scoped dispatcher lock. Neither those signatures nor archive prove cancellation/acceptance policy. See runtime view for proposed contract and F09 oracle.

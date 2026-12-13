@@ -23,3 +23,7 @@ Use native Hermes project-skill discovery, not a second installer or global copi
 ## Historical reference usage
 
 `reference/source/commands/` and `reference/source/templates/` retain full procedures, not shortened substitutes. `reference/source/standards/` and `reference/source/agents/` are reusable review/design guidance, not additional runtimes. Legacy script names, old domain contexts and diagrams are illustrative until the architecture/implementation adds real counterparts. No build tooling is installed by this migration.
+
+## Active gate boundary (H-09)
+
+The inherited [catalog](reference/QUALITY-GATES-CATALOG.md) and [selection guidance](reference/quality-gate-selection.md) are historical. The only observed planning validators so far are pinned OpenSpec CLI and the adapted temporary legacy phase checker; this is not installed CI or product verification. Select actual scope-appropriate checks, preserve NOT-RUN and exact-head evidence, and install generic checks with owning implementation phases. For a first local offline prototype do not require later provider/Harbor/Kanban/release oracles; never confuse diagnostic proof with final phase acceptance or bypass egress authorization.

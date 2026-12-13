@@ -1,6 +1,6 @@
 # New ACE architecture description
 
-**AD:** NACE-AD-001, edition 0.1 (proposed). **Requirements baseline:** `0e6fd28b17170c837ecefd60a39ab28d52f444d4`. No product runtime is implemented in this repository yet. The architecture describes a proposed target, not a deployed system or certification.
+**AD:** NACE-AD-001, edition 0.2 (review refinements, proposed). **Requirements baseline:** `0e6fd28b17170c837ecefd60a39ab28d52f444d4`. No product runtime is implemented in this repository yet. The architecture describes a proposed target, not a deployed system or certification.
 
 The structure adopts ISO/IEC/IEEE 42010:2022 concepts used by Hybrid-RAG, not a claim of formal conformance. The canonical change is [New ACE foundation](../../openspec/changes/new-ace-foundation/design.md).
 
@@ -18,3 +18,7 @@ The structure adopts ISO/IEC/IEEE 42010:2022 concepts used by Hybrid-RAG, not a 
 Stakeholders: developer (low overhead and intuitive controls); Architect (reliable evidence and decisions); Programmer (correct scoped edits); reviewer (independent oracles); operator (reproducible, secure release/recovery); external orchestrator (native worker lifecycle); evaluator (matched complete cost and quality). Their concerns are addressed by the linked views and AC crosswalk. Conflicting interests (latency vs semantic coverage, compression vs fidelity, concurrency vs security) are explicit in ADRs. Correspondence: task/workspace/turn/attempt identities in runtime, security and quality views refer to the same scoped run; an operational card or a tool receipt never grants canonical acceptance or provider permission.
 
 All ADRs are proposed until owner review. No G02, deployment, actual benchmark, or independent planning synthesis is claimed.
+
+## Review reconciliation
+
+[Architecture review](../reviews/2026-12-13-new-ace-architecture-review.md) H-01–H-09 is addressed in the owning model, runtime/quality views, source inventory, ADRs and phase plans. First local native CodeGraph prototype is an early diagnostic, not full F01 acceptance; Kubernetes, Kanban, UI, complete Minimal/Full and independent plan evidence are not prerequisites for that first offline tool call. All required later gates remain in force. See [design](../../openspec/changes/new-ace-foundation/design.md) for phase-specific qualification. No new scope, service or store.

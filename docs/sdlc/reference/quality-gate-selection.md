@@ -1,3 +1,5 @@
+> **New ACE scope notice — 2026-12-13:** This is a historical Hybrid-RAG reference, not an installed New ACE gate catalog or active runtime policy. ACTIVE and command names below refer to the old project. Use [New ACE SDLC](../README.md), root AGENTS and current OpenSpec/ADR authority; verify commands actually exist on the exact checkout. Unavailable checks are NOT-RUN. No legacy CBM/Bifröst-only or TypeScript/npm requirement is imported by this document.
+
 > **Current architecture note (2026-12-04):** Hermes may use the original upstream Codebase Memory tools, skill and hooks for native code discovery. Bifröst remains the sole model-generation route; ACE provides no generic model-invoked tool server and does not automatically retrieve or inject code into model requests. Older ACE-tool and automatic-projection descriptions below are historical where superseded. Current authority: `docs/references/ADR-021-bifrost-single-gateway-ace-context-service.md`; current implementation/readiness: `docs/operations/current-architecture.md`.
 
 ---

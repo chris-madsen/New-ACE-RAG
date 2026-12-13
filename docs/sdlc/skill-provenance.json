@@ -399,15 +399,15 @@
       "path": "docs/sdlc/reference/PROMPTS-ACE.md",
       "sourcePath": "docs/research/sdlc/PROMPTS-ACE.md",
       "sourceSha256": "e320a55f1d0dafc21797830bb9047b1ae1085a04628ae5a16e0e2229095939eb",
-      "sha256": "e320a55f1d0dafc21797830bb9047b1ae1085a04628ae5a16e0e2229095939eb",
-      "adapted": false
+      "sha256": "99843a560922910b603f0c867d18ad7fa6c60336a5448c3dfdbb77de5c472fc2",
+      "adapted": true
     },
     {
       "path": "docs/sdlc/reference/QUALITY-GATES-CATALOG.md",
       "sourcePath": "docs/research/sdlc/QUALITY-GATES-CATALOG.md",
       "sourceSha256": "0116be1ebd6592a5075bf3f11bb7903c2d020a25afe7bec0f789fc7154b52123",
-      "sha256": "0116be1ebd6592a5075bf3f11bb7903c2d020a25afe7bec0f789fc7154b52123",
-      "adapted": false
+      "sha256": "a4c19d8444d552fe75754f2612ce0b05640acabeacf063905906cd228424d6bb",
+      "adapted": true
     },
     {
       "path": "docs/sdlc/reference/TYPESPEC-CODEGEN-COVERAGE.md",
@@ -420,8 +420,8 @@
       "path": "docs/sdlc/reference/quality-gate-selection.md",
       "sourcePath": "docs/research/sdlc/skills/quality-gate-selection/SKILL.md",
       "sourceSha256": "1940bc16cc9f82821d587fbd92e7d08c5d712d9753d2d5f5c7916f8800807b4b",
-      "sha256": "1940bc16cc9f82821d587fbd92e7d08c5d712d9753d2d5f5c7916f8800807b4b",
-      "adapted": false
+      "sha256": "3ed1254795a010dfab4e7fdbc269510daeadaa1c94718e20369063cf1a8edaa8",
+      "adapted": true
     },
     {
       "path": "docs/sdlc/reference/source/agents/architect-reviewer.md",
