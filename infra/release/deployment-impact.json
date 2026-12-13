@@ -1,0 +1,153 @@
+{
+  "schemaVersion": 1,
+  "rules": [
+    {
+      "path": "src/",
+      "impact": "business-logic"
+    },
+    {
+      "path": "integrations/",
+      "impact": "business-logic"
+    },
+    {
+      "path": "profiles/",
+      "impact": "business-logic"
+    },
+    {
+      "path": "infra/patches/hermes/",
+      "impact": "business-logic"
+    },
+    {
+      "path": "infra/hermes/harbor-profile.json",
+      "impact": "business-logic"
+    },
+    {
+      "path": "infra/scripts/harbor_hermes_codex_oauth.py",
+      "impact": "business-logic"
+    },
+    {
+      "path": "infra/scripts/harbor_kubernetes_exec_proxy.py",
+      "impact": "business-logic"
+    },
+    {
+      "path": "infra/scripts/harbor_native_usage.py",
+      "impact": "business-logic"
+    },
+    {
+      "path": "infra/hermes/tests/",
+      "impact": "none"
+    },
+    {
+      "path": "infra/worktrees/tests/",
+      "impact": "none"
+    },
+    {
+      "path": "infra/pnpm/tests/",
+      "impact": "none"
+    },
+    {
+      "path": "infra/ci/",
+      "impact": "none"
+    },
+    {
+      "path": "infra/deployment/deployment-release.mjs",
+      "impact": "none"
+    },
+    {
+      "path": "infra/deployment/releases/",
+      "impact": "none"
+    },
+    {
+      "path": "infra/deployment/releases/local-k3s/version-policy.json",
+      "impact": "infrastructure"
+    },
+    {
+      "path": "infra/release/candidate-digests.yaml",
+      "impact": "none"
+    },
+    {
+      "path": "infra/release/README.md",
+      "impact": "none"
+    },
+    {
+      "path": "infra/README.md",
+      "impact": "none"
+    },
+    {
+      "path": "infra/reuse.md",
+      "impact": "none"
+    },
+    {
+      "path": "infra/",
+      "impact": "infrastructure"
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "impact": "infrastructure"
+    },
+    {
+      "path": "pyproject.toml",
+      "impact": "infrastructure"
+    },
+    {
+      "path": "uv.lock",
+      "impact": "infrastructure"
+    },
+    {
+      "path": ".gitattributes",
+      "impact": "infrastructure"
+    },
+    {
+      "path": ".gitignore",
+      "impact": "none"
+    },
+    {
+      "path": ".github/workflows/oci-publish.yml",
+      "impact": "infrastructure"
+    },
+    {
+      "path": ".github/",
+      "impact": "none"
+    },
+    {
+      "path": "docs/",
+      "impact": "none"
+    },
+    {
+      "path": "tests/",
+      "impact": "none"
+    },
+    {
+      "path": "benchmarks/",
+      "impact": "none"
+    },
+    {
+      "path": "openspec/",
+      "impact": "none"
+    },
+    {
+      "path": "architecture/",
+      "impact": "none"
+    },
+    {
+      "path": ".agents/",
+      "impact": "none"
+    },
+    {
+      "path": "AGENTS.md",
+      "impact": "none"
+    },
+    {
+      "path": "README.md",
+      "impact": "none"
+    },
+    {
+      "path": "LICENSE",
+      "impact": "none"
+    },
+    {
+      "path": "scripts/",
+      "impact": "none"
+    }
+  ]
+}
