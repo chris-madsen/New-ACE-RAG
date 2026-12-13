@@ -1,14 +1,13 @@
 # Type-safety quality gate
 
-The existing unconditional PR verification job runs this suite on the pinned Node version and Python 3.14.10. The Python language floor is 3.12. The root pyproject/uv.lock own runtime and dev dependencies; the native compiler and ESLint reuse the existing Node locks. No deployed runner or upstream Hermes fork is changed.
+The existing unconditional PR verification job runs this suite on the Nix-selected Node and Python versions (generated receipts under infra/nix). The Python language floor is 3.12. The root pyproject/uv.lock own runtime and dev dependencies; the native compiler and ESLint reuse the existing Node locks. No deployed runner or upstream Hermes fork is changed.
 
 ## Reproduce
 
-From the repository root, with the pinned Node, Python and uv tools:
+From the repository root, enter `nix develop ./infra/nix#ci --no-write-lock-file` for the pinned Node, Python and uv tools:
 
 ```sh
-uv sync --locked
-npm ci --ignore-scripts --strict-peer-deps
+bash infra/ci/install-quality-deps.sh
 npm run check
 npm run lint
 export PYTHONPATH=src:infra/ci/type-safety
