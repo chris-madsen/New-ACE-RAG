@@ -1,13 +1,39 @@
+from collections.abc import Callable
+import hashlib
+import hmac
 import importlib.util
 import os
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
+from typing import Protocol, cast, runtime_checkable
 
-ROOT = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location("routing", ROOT / "integrations/hermes/ace-workspace-routing/__init__.py")
-routing = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(routing)
+@runtime_checkable
+class Routing(Protocol):
+    def validate_endpoint(self, endpoint: object, *, harbor: bool = False) -> str: ...
+    def workspace_routing_key_for_binding(self, config: object) -> bytes: ...
+    def workspace_routing_key(self, key: object, workspace_id: object, root: str | Path) -> bytes: ...
+    def workspace_routing_key_for_identity(self, key: object, workspace_id: object, root: object) -> bytes: ...
+    def configured_auxiliary_endpoint(self, base: object, endpoint: str, model: object,
+                                      resolve_native_base: Callable[[str], object]) -> str: ...
+    def selector_for(self, root: str | Path, cwd: str | Path, child: bool, child_id: object = None) -> str: ...
+    def signed_headers(self, key: object, selector: object, session: object,
+                       now: float | None = None) -> dict[str, str]: ...
+    def bind_headers(self, request: object, key: object, selector: object, session: object) -> dict[str, object]: ...
+
+
+def load_routing() -> Routing:
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("routing", root / "integrations/hermes/ace-workspace-routing/__init__.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    assert isinstance(module, Routing)
+    return module
+
+
+routing = load_routing()
 
 
 class WorktreeRouting(unittest.TestCase):
@@ -52,8 +78,8 @@ class WorktreeRouting(unittest.TestCase):
         endpoint = "http://127.0.0.1:8080/chatgpt_passthrough/backend-api/codex"
         canonical = "https://chatgpt.com/backend-api/codex"
         config = {"provider": "openai-codex", "base_url": endpoint}
-        calls = []
-        def resolve(base):
+        calls: list[str] = []
+        def resolve(base: str) -> str:
             calls.append(base)
             return endpoint
         self.assertEqual(routing.configured_auxiliary_endpoint(
@@ -73,3 +99,64 @@ class WorktreeRouting(unittest.TestCase):
             with self.subTest(config=wrong):
                 with self.assertRaisesRegex(RuntimeError, "AUX_PROFILE_ROUTE_MISMATCH"):
                     routing.configured_auxiliary_endpoint(endpoint, endpoint, wrong, resolve)
+
+
+    def test_signed_headers_preserve_wire_format(self) -> None:
+        key = bytes.fromhex("5a" * 32)
+        selector = "hermes-worktree:.worktrees/subagent-child"
+        session = "session:123"
+        headers = routing.signed_headers(key, selector, session, now=1000)
+        expected = hmac.new(key, ("ace-hermes-worktree-v1\n" + selector + "\n" + session + "\n1120").encode(), hashlib.sha256).hexdigest()
+        self.assertEqual(headers, {
+            "x-bf-session-id": session, "x-bf-ace-workspace": selector,
+            "x-bf-ace-workspace-proof": "v1:1120:" + expected,
+        })
+
+    def test_binding_replaces_all_routing_aliases_without_mutating_request(self) -> None:
+        key = bytes(32)
+        original = {"X-BF-ACE-WORKSPACE": "forged", "X-Bf-Session-Id": "foreign",
+                    "X-WORKSPACE-ID": "foreign", "X-ACE-WORKSPACE-ID": "foreign",
+                    "x-bf-workspace-id": "foreign", "x-bf-ace-workspace-proof": "fake",
+                    "X-Correlation-ID": "keep"}
+        request = {"model": "fixture", "extra_headers": original}
+        bound = routing.bind_headers(request, key, "root", "session")
+        headers = bound["extra_headers"]
+        assert isinstance(headers, dict)
+        checked = cast(dict[object, object], headers)
+        self.assertEqual(checked["X-Correlation-ID"], "keep")
+        self.assertEqual(checked["x-bf-ace-workspace"], "root")
+        self.assertEqual(checked["x-bf-session-id"], "session")
+        self.assertEqual(len(checked), 4)
+        self.assertEqual(original["X-BF-ACE-WORKSPACE"], "forged")
+        self.assertEqual(bound["model"], "fixture")
+
+    def test_invalid_key_selector_and_headers_are_rejected(self) -> None:
+        key = bytes(32)
+        for selector in ("other", "hermes-worktree:.worktrees/subagent-../escape",
+                         "hermes-worktree:.worktrees/subagent-" + "x" * 500):
+            with self.assertRaises(RuntimeError):
+                routing.signed_headers(key, selector, "session", now=1000)
+        for invalid_key in (b"", b"short", "not bytes"):
+            with self.assertRaises(RuntimeError):
+                routing.signed_headers(invalid_key, "root", "session", now=1000)
+        for headers in (False, {"custom": 123}, {42: "invalid"}):
+            with self.assertRaises(RuntimeError):
+                routing.bind_headers({"extra_headers": headers}, key, "root", "session")
+
+    def test_registered_child_worktree_cannot_inherit_root_or_another_child(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(["git", "-C", str(root), "-c", "user.name=Fixture",
+                            "-c", "user.email=fixture@example.invalid",
+                            "commit", "--allow-empty", "-qm", "fixture"], check=True)
+            child = root / ".worktrees" / "subagent-child"
+            subprocess.run(["git", "-C", str(root), "worktree", "add", "-q",
+                            "--detach", str(child), "HEAD"], check=True)
+            self.assertEqual(routing.selector_for(root, root, False), "root")
+            self.assertEqual(routing.selector_for(root, child, True, "child"),
+                             "hermes-worktree:.worktrees/subagent-child")
+            with self.assertRaisesRegex(RuntimeError, "CHILD_WORKTREE_REQUIRED"):
+                routing.selector_for(root, root, True, "child")
+            with self.assertRaisesRegex(RuntimeError, "CHILD_WORKTREE_MISMATCH"):
+                routing.selector_for(root, child, True, "other")

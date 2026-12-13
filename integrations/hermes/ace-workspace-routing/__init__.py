@@ -7,6 +7,7 @@ the main LLM middleware does not cover auxiliary/compression calls.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
 from contextlib import closing
 import contextvars
 import functools
@@ -23,6 +24,7 @@ import sqlite3
 import stat
 import subprocess
 import time
+from typing import cast
 from urllib.parse import urlsplit
 
 PINNED_COMMIT = "5b147ab036d6d19131bff8d20701b5001eab844a"
@@ -120,7 +122,7 @@ _FRESHNESS_SCOPE = contextvars.ContextVar("ace_native_graph_freshness", default=
 _NATIVE_CODEX_BASE = "https://chatgpt.com/backend-api/codex"
 
 
-def git(root, *args):
+def git(root: str | Path, *args: str) -> str:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     return subprocess.check_output(
         ["git", "--no-optional-locks", "-C", str(root), *args],
@@ -128,7 +130,7 @@ def git(root, *args):
     )
 
 
-def verify_source(root, *, require_guard=False, harbor=False):
+def verify_source(root: str | Path, *, require_guard: bool = False, harbor: bool = False) -> Path:
     root = Path(root).resolve(strict=True)
     guard = root / "hermes_cli/ace_sdlc_guard.py"
     guarded = guard.exists() or guard.is_symlink()
@@ -141,7 +143,8 @@ def verify_source(root, *, require_guard=False, harbor=False):
         commit = git(root, "rev-parse", "HEAD").strip()
         error = "ACE_HERMES_UNSUPPORTED_SOURCE_COMMIT"
     else:
-        stamp = json.loads((root / "install-stamp.json").read_text())
+        stamp = _mapping(cast(object, json.loads((root / "install-stamp.json").read_text())),
+                         "ACE_HERMES_UNSUPPORTED_INSTALL_STAMP")
         if stamp.get("dirty") is not False:
             raise RuntimeError("ACE_HERMES_UNSUPPORTED_INSTALL_STAMP")
         commit = stamp.get("commit")
@@ -173,7 +176,7 @@ def verify_source(root, *, require_guard=False, harbor=False):
     return root
 
 
-def read_key(path):
+def read_key(path: str | Path) -> bytes:
     # The routing capability is not the internal RPC token or provider OAuth.
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
     with os.fdopen(fd, "rb") as stream:
@@ -186,12 +189,12 @@ def read_key(path):
     return bytes.fromhex(value.decode("ascii"))
 
 
-def workspace_routing_key(key, workspace_id, root):
+def workspace_routing_key(key: object, workspace_id: object, root: str | Path) -> bytes:
     """Derive a capability that cannot be replayed against a different host workspace."""
     return workspace_routing_key_for_identity(key, workspace_id, str(Path(root).resolve(strict=True)))
 
 
-def workspace_routing_key_for_identity(key, workspace_id, root):
+def workspace_routing_key_for_identity(key: object, workspace_id: object, root: object) -> bytes:
     """Derive the same capability for a canonical workspace path unavailable in this process."""
     if not isinstance(workspace_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", workspace_id):
         raise RuntimeError("ACE_HERMES_WORKSPACE_ID_INVALID")
@@ -205,27 +208,36 @@ def workspace_routing_key_for_identity(key, workspace_id, root):
     return hmac.new(key, message, hashlib.sha256).digest()
 
 
-def workspace_routing_key_for_binding(config):
+def _mapping(value: object, error: str) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise RuntimeError(error)
+    mapping = cast(dict[object, object], value)
+    if not all(isinstance(name, str) for name in mapping):
+        raise RuntimeError(error)
+    return cast(dict[str, object], mapping)
+
+
+def workspace_routing_key_for_binding(config: object) -> bytes:
     """Load a pre-scoped Bifröst capability or derive the installed host binding."""
-    if not isinstance(config, dict):
-        raise RuntimeError("ACE_HERMES_WORKSPACE_BINDING_INVALID")
-    pre_scoped = config.get("routingKeyFile")
+    binding = _mapping(config, "ACE_HERMES_WORKSPACE_BINDING_INVALID")
+    pre_scoped = binding.get("routingKeyFile")
     if pre_scoped is not None:
-        if not isinstance(pre_scoped, str) or config.get("keyFile") is not None:
+        if not isinstance(pre_scoped, str) or binding.get("keyFile") is not None:
             raise RuntimeError("ACE_HERMES_WORKSPACE_BINDING_INVALID")
         return read_key(Path(pre_scoped))
-    try:
-        return workspace_routing_key(
-            read_key(Path(config["keyFile"])), config["workspaceId"], config["root"])
-    except (KeyError, TypeError) as exc:
-        raise RuntimeError("ACE_HERMES_WORKSPACE_BINDING_INVALID") from exc
+    path, root = binding.get("keyFile"), binding.get("root")
+    if not isinstance(path, str) or not isinstance(root, str) or "workspaceId" not in binding:
+        raise RuntimeError("ACE_HERMES_WORKSPACE_BINDING_INVALID")
+    return workspace_routing_key(read_key(Path(path)), binding["workspaceId"], root)
 
 
-def session_workspace_cwd(task_id, child):
+def session_workspace_cwd(task_id: object, child: bool) -> str:
     """Resolve the calling session's workspace without using the shared gateway cwd."""
     from tools.terminal_tool import get_session_cwd
 
-    cwd = get_session_cwd(task_id)
+    cwd = cast(object, get_session_cwd(task_id))
+    if cwd is not None and not isinstance(cwd, str):
+        raise RuntimeError("ACE_HERMES_SESSION_CWD_UNAVAILABLE")
     if cwd:
         return cwd
     # In the TUI gateway process, os.getcwd() is the shared Hermes install root.
@@ -233,7 +245,7 @@ def session_workspace_cwd(task_id, child):
     # terminal tools have had a chance to record their task-local cwd.
     try:
         from hermes_cli.plugin_session import session_cwd
-        cwd = session_cwd()
+        cwd = cast(object, session_cwd())
     except Exception as exc:
         raise RuntimeError("ACE_HERMES_SESSION_CWD_UNAVAILABLE") from exc
     if isinstance(cwd, str) and cwd.strip():
@@ -243,7 +255,7 @@ def session_workspace_cwd(task_id, child):
     raise RuntimeError("ACE_HERMES_SESSION_CWD_REQUIRED")
 
 
-def selector_for(root, cwd, child, child_id=None):
+def selector_for(root: str | Path, cwd: str | Path, child: bool, child_id: object = None) -> str:
     root = Path(root).resolve(strict=True)
     checkout = Path(git(cwd, "rev-parse", "--show-toplevel").strip()).resolve(strict=True)
     if checkout == root:
@@ -277,7 +289,7 @@ def selector_for(root, cwd, child, child_id=None):
     return "hermes-worktree:" + relative
 
 
-def managed_checkout_selector(root, workspace, branch):
+def managed_checkout_selector(root: str | Path, workspace: object, branch: object) -> str:
     """Validate the exact native card checkout, not just repository membership.
 
     Keep the existing signed selector namespace until the gateway contract is
@@ -372,14 +384,16 @@ def require_managed_board(context):
         raise RuntimeError("ACE_HERMES_KANBAN_GUARD_UNAVAILABLE") from exc
 
 
-def configured_auxiliary_endpoint(base, endpoint, model, resolve_native_base):
+def configured_auxiliary_endpoint(base: object, endpoint: str, model: object,
+                                  resolve_native_base: Callable[[str], object]) -> str:
     """Correct the pinned singleton OAuth default through native route logic.
 
     Do not substitute a different credential, silently rewrite a foreign
     credential endpoint, or invent an endpoint if the active profile disagrees.
     """
-    if (not isinstance(model, dict) or model.get("provider") != "openai-codex"
-            or str(model.get("base_url", "")).rstrip("/") != endpoint):
+    config = _mapping(model, "ACE_HERMES_AUX_PROFILE_ROUTE_MISMATCH")
+    if (config.get("provider") != "openai-codex"
+            or str(config.get("base_url", "")).rstrip("/") != endpoint):
         raise RuntimeError("ACE_HERMES_AUX_PROFILE_ROUTE_MISMATCH")
     selected = str(base).rstrip("/")
     if selected == endpoint:
@@ -390,8 +404,15 @@ def configured_auxiliary_endpoint(base, endpoint, model, resolve_native_base):
     raise RuntimeError("ACE_HERMES_AUX_ROUTE_DENIED")
 
 
-def signed_headers(key, selector, session, now=None):
-    if not re.fullmatch(r"[A-Za-z0-9._:@-]{1,256}", session):
+def signed_headers(key: object, selector: object, session: object, now: float | None = None) -> dict[str, str]:
+    if not isinstance(key, bytes) or len(key) != 32:
+        raise RuntimeError("ACE_HERMES_ROUTING_KEY_INVALID")
+    if not isinstance(selector, str) or (selector != "root" and (
+            not selector.startswith("hermes-worktree:")
+            or len(selector.removeprefix("hermes-worktree:")) > 496
+            or not SELECTOR.fullmatch(selector.removeprefix("hermes-worktree:")))):
+        raise RuntimeError("ACE_HERMES_WORKTREE_NOT_REGISTERED")
+    if not isinstance(session, str) or not re.fullmatch(r"[A-Za-z0-9._:@-]{1,256}", session):
         raise RuntimeError("ACE_HERMES_SESSION_REQUIRED")
     expiry = str(int(time.time() if now is None else now) + 120)
     message = "\n".join(("ace-hermes-worktree-v1", selector, session, expiry)).encode()
@@ -400,14 +421,22 @@ def signed_headers(key, selector, session, now=None):
             "x-bf-ace-workspace-proof": "v1:" + expiry + ":" + proof}
 
 
-def bind_headers(request, key, selector, session):
-    headers = {k: v for k, v in (request.get("extra_headers") or {}).items()
-               if k.lower() not in HEADERS}
+def bind_headers(request: object, key: object, selector: object, session: object) -> dict[str, object]:
+    payload = _mapping(request, "ACE_HERMES_REQUEST_INVALID")
+    existing = payload.get("extra_headers")
+    headers: dict[str, str] = {}
+    if existing is not None:
+        for name, value in _mapping(existing, "ACE_HERMES_REQUEST_HEADERS_INVALID").items():
+            if name.lower() in HEADERS:
+                continue
+            if not isinstance(value, str):
+                raise RuntimeError("ACE_HERMES_REQUEST_HEADERS_INVALID")
+            headers[name] = value
     headers.update(signed_headers(key, selector, session))
-    return {**request, "extra_headers": headers}
+    return {**payload, "extra_headers": headers}
 
 
-def validate_endpoint(endpoint, *, harbor=False):
+def validate_endpoint(endpoint: object, *, harbor: bool = False) -> str:
     endpoint = str(endpoint).rstrip("/")
     parts = urlsplit(endpoint)
     local = parts.hostname == "127.0.0.1" and bool(parts.port)
@@ -450,7 +479,9 @@ def docker_worktree_settings(root, terminal):
     }
 
 
-def docker_host_cwd(root, cwd):
+def docker_host_cwd(root: str | Path, cwd: object) -> Path:
+    if not isinstance(cwd, (str, Path)):
+        raise RuntimeError("ACE_HERMES_SESSION_CWD_REQUIRED")
     candidate = Path(cwd)
     if candidate.is_relative_to("/workspace"):
         return Path(root) / candidate.relative_to("/workspace")
@@ -549,7 +580,7 @@ def install_docker_worktree_binding(root):
         if not _get_worktree_isolation():
             return original(parent_agent, parent_task_id, subagent_id)
         cwd = get_session_cwd(parent_task_id) or _resolve_workspace_hint(parent_agent) or str(root)
-        cwd = docker_host_cwd(root, cwd)
+        cwd = docker_host_cwd(root, cast(object, cwd))
         selector_for(root, cwd, False)
         return subagent_worktree.create_subagent_worktree(str(cwd), subagent_id=subagent_id)
 
@@ -739,19 +770,18 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
         finally:
             _KANBAN_SCOPE.reset(token)
 
-    def scope_session(agent, initial_session):
+    def scope_session(agent: object, initial_session: object) -> str:
         # Hermes may adopt a compression child inside build_turn_context, or
         # rotate during compression. Keep the task/worktree binding, but use
         # the live agent's session for ordinary turns and their hook/relay
         # correlation. Managed Kanban frames retain their frozen identity.
-        if _KANBAN_SCOPE.get() is not None:
-            return initial_session
-        session = str(getattr(agent, "session_id", "") or "")
-        if not session:
+        session = (initial_session if _KANBAN_SCOPE.get() is not None
+                   else cast(object, getattr(agent, "session_id", None)))
+        if not isinstance(session, str) or not session:
             raise RuntimeError("ACE_HERMES_SESSION_REQUIRED")
         return session
 
-    def current_scope():
+    def current_scope() -> tuple[str, str]:
         scope = _SCOPE.get()
         if scope is None:
             raise RuntimeError("ACE_HERMES_WORKSPACE_SCOPE_REQUIRED")
@@ -762,7 +792,10 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
         if selector_for_backend(root, task, child, child_id, backend) != selector:
             raise RuntimeError("ACE_HERMES_WORKSPACE_CHANGED_DURING_TURN")
         verify_managed_turn(session, selector, child, backend)
-        return selector, session
+        checked_selector = cast(object, selector)
+        if not isinstance(checked_selector, str):
+            raise RuntimeError("ACE_HERMES_WORKSPACE_SCOPE_REQUIRED")
+        return checked_selector, session
 
     def request_for(request, actual_endpoint):
         if str(actual_endpoint).rstrip("/") != endpoint:
@@ -869,8 +902,16 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
     native_aux_resolve = auxiliary_client._resolve_codex_credential_and_base
 
     @functools.wraps(native_aux_resolve)
-    def resolve_auxiliary():
-        credential, base = native_aux_resolve()
+    def resolve_auxiliary() -> tuple[str | None, str]:
+        observed = cast(object, native_aux_resolve())
+        if not isinstance(observed, tuple):
+            raise RuntimeError("ACE_HERMES_AUX_PROFILE_ROUTE_MISMATCH")
+        pair = cast(tuple[object, ...], observed)
+        if len(pair) != 2:
+            raise RuntimeError("ACE_HERMES_AUX_PROFILE_ROUTE_MISMATCH")
+        credential, base = pair
+        if (credential is not None and not isinstance(credential, str)) or not isinstance(base, str):
+            raise RuntimeError("ACE_HERMES_AUX_PROFILE_ROUTE_MISMATCH")
         if not credential:
             return credential, base
         return credential, configured_auxiliary_endpoint(
