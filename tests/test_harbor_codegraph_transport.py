@@ -1,6 +1,21 @@
 import unittest
-from infra.scripts.harbor_kubernetes_exec_proxy import remote_command, prepare_index_command
+from types import SimpleNamespace
+from typing import final
+from infra.scripts.harbor_kubernetes_exec_proxy import remote_command, prepare_index_command, run
 
+@final
+class FixturePodApi:
+    def __init__(self, pod: object) -> None:
+        self.pod = pod
+
+    def read_namespaced_pod(self, *, name: str, namespace: str) -> object:
+        return self.pod
+
+    def connect_get_namespaced_pod_exec(self) -> None:
+        raise AssertionError("Fixture must never execute a remote command")
+
+
+@final
 class TransportTest(unittest.TestCase):
     def setUp(self) -> None:
         self.env = {
@@ -28,3 +43,27 @@ class TransportTest(unittest.TestCase):
         self.assertIn("init --yes --local-only .", command)
         self.assertIn("status --json .", command)
         self.assertNotIn("--global", command)
+
+    def test_pod_validation_fails_closed_for_malformed_security_fields(self) -> None:
+        def fixture(run_as_user: object = 0, volumes: object = None,
+                    image: object = "fixture@sha256:" + "a" * 64) -> FixturePodApi:
+            return FixturePodApi(SimpleNamespace(
+                metadata=SimpleNamespace(namespace=self.env["ACE_HARBOR_TASK_NAMESPACE"],
+                                         uid=self.env["ACE_HARBOR_TASK_POD_UID"]),
+                spec=SimpleNamespace(
+                    containers=[SimpleNamespace(image=image, image_pull_policy="IfNotPresent",
+                                                security_context=SimpleNamespace(run_as_user=run_as_user))],
+                    service_account_name="new-ace-harbor-task",
+                    automount_service_account_token=False,
+                    volumes=volumes,
+                ),
+            ))
+
+        def never_connect(*args: object, **kwargs: object) -> object:
+            raise RuntimeError("Validated pod reached stream")
+
+        with self.assertRaisesRegex(RuntimeError, "Validated pod reached stream"):
+            run("mcp", environment=self.env, api=fixture(), stream_fn=never_connect)
+        for api in (fixture(run_as_user=False), fixture(volumes=False), fixture(image="mutable:latest")):
+            with self.assertRaisesRegex(RuntimeError, "workspace-only contract"):
+                run("mcp", environment=self.env, api=api, stream_fn=never_connect)
