@@ -2,11 +2,27 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+/** @param {unknown} value @returns {Record<string, unknown>} */
+const record = (value) => isRecord(value) ? value : {};
+/** @param {unknown} value @returns {unknown[]} */
+const array = (value) => Array.isArray(value) ? value : [];
+/** @param {unknown} value @param {string} fallback */
+const string = (value, fallback) => typeof value === 'string' ? value : fallback;
+/** @param {unknown} value @returns {number|null} */
+const parseSeverity = value => {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^[0-9]+(?:\.[0-9]+)?$/u.test(value))) return null;
+  const number = Number(value);
+  return Number.isFinite(number) && number >= 0 && number <= 10 ? number : null;
+};
 const args = process.argv.slice(2);
 const dirIndex = args.indexOf('--dir');
-const root = resolve(dirIndex >= 0 && args[dirIndex + 1] ? args[dirIndex + 1] : process.env.CODEQL_SARIF_DIR ?? 'codeql-results');
+const root = resolve((dirIndex >= 0 ? args[dirIndex + 1] : undefined) ?? process.env.CODEQL_SARIF_DIR ?? 'codeql-results');
 
+/** @type {string[]} */
 const files = [];
+/** @param {string} directory @returns {Promise<void>} */
 const walk = async (directory) => {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
     const full = resolve(directory, entry.name);
@@ -32,6 +48,7 @@ const malformedSarif = [];
 const unclassifiedFindings = [];
 let codeqlRuns = 0;
 for (const file of files) {
+  /** @type {unknown} */
   let sarif;
   try {
     sarif = JSON.parse(await readFile(file, 'utf8'));
@@ -39,44 +56,64 @@ for (const file of files) {
     malformedSarif.push({ file, message: error instanceof Error ? error.message : String(error) });
     continue;
   }
-  if (sarif.version !== '2.1.0' || !Array.isArray(sarif.runs) || sarif.runs.length === 0) {
+  if (!isRecord(sarif) || sarif.version !== '2.1.0' || !Array.isArray(sarif.runs) || sarif.runs.length === 0) {
     malformedSarif.push({ file, message: 'expected SARIF 2.1.0 with at least one analysis run' });
     continue;
   }
-  for (const run of sarif.runs) {
-    const driverName = run.tool?.driver?.name;
+  for (const rawRun of array(sarif.runs)) {
+    const run = record(rawRun);
+    const tool = record(run.tool);
+    const driver = record(tool.driver);
+    const driverName = driver.name;
     if (typeof driverName !== 'string' || !/codeql/iu.test(driverName)) {
-      malformedSarif.push({ file, message: `unexpected analysis driver: ${String(driverName ?? 'missing')}` });
+      malformedSarif.push({ file, message: 'unexpected or missing analysis driver' });
+      continue;
+    }
+    if (run.results !== undefined && !Array.isArray(run.results)) {
+      malformedSarif.push({ file, message: 'analysis results must be an array' });
+      continue;
+    }
+    if (tool.extensions !== undefined && !Array.isArray(tool.extensions)) {
+      malformedSarif.push({ file, message: 'tool extensions must be an array' });
+      continue;
+    }
+    const ruleComponents = [driver, ...array(tool.extensions)];
+    if (ruleComponents.some(component => !isRecord(component)
+        || (component.rules !== undefined && !Array.isArray(component.rules))
+        || array(component.rules).some(rule => !isRecord(rule) || typeof rule.id !== 'string'))) {
+      malformedSarif.push({ file, message: 'malformed analysis rule component' });
       continue;
     }
     codeqlRuns += 1;
-    const ruleComponents = [
-      run.tool?.driver,
-      ...(Array.isArray(run.tool?.extensions) ? run.tool.extensions : []),
-    ];
-    const rules = ruleComponents.flatMap((component) =>
-      Array.isArray(component?.rules) ? component.rules : []);
-    for (const result of run.results ?? []) {
-      const ruleId = result.ruleId ?? 'unknown';
-      const location = result.locations?.[0]?.physicalLocation;
-      const uri = location?.artifactLocation?.uri ?? 'unknown';
-      const line = location?.region?.startLine ?? null;
-      const message = result.message?.text ?? '';
+    const rules = ruleComponents.flatMap(component => array(record(component).rules).map(record));
+    for (const rawResult of array(run.results)) {
+      if (!isRecord(rawResult) || typeof rawResult.ruleId !== 'string' || !rawResult.ruleId) {
+        malformedSarif.push({ file, message: 'malformed analysis result or missing rule identifier' });
+        continue;
+      }
+      const result = rawResult;
+      const ruleId = rawResult.ruleId;
+      const location = record(record(array(result.locations)[0]).physicalLocation);
+      const uri = string(record(location.artifactLocation).uri, 'unknown');
+      const startLine = record(location.region).startLine;
+      const line = typeof startLine === 'number' && Number.isInteger(startLine) ? startLine : null;
+      const message = string(record(result.message).text, '');
       if (ruleId.includes('diagnostics/extraction-errors')) {
         extractionErrors.push({ ruleId, uri, line, message });
         continue;
       }
       const matchingRules = rules.filter((rule) => rule.id === ruleId);
-      const ruleSeverities = matchingRules.map((rule) => rule.properties?.['security-severity']);
-      const hasConsistentRuleSeverity = ruleSeverities.length > 0
-        && ruleSeverities.every((severity) => severity === ruleSeverities[0]);
-      const rawSeverity = result.properties?.['security-severity']
-        ?? (hasConsistentRuleSeverity ? ruleSeverities[0] : undefined);
-      const hasNumericSeverity = typeof rawSeverity === 'number'
-        || (typeof rawSeverity === 'string' && rawSeverity.trim().length > 0);
-      const securitySeverity = hasNumericSeverity ? Number(rawSeverity) : null;
-      if (securitySeverity === null || !Number.isFinite(securitySeverity) || securitySeverity < 0 || securitySeverity > 10) {
-        unclassifiedFindings.push({ ruleId, uri, line, message, rawSeverity: rawSeverity ?? null });
+      const sources = [result, ...matchingRules];
+      const invalidProperties = sources.some(source => source.properties !== undefined && !isRecord(source.properties));
+      const rawSeverities = sources
+        .map(source => record(source.properties))
+        .filter(properties => Object.hasOwn(properties, 'security-severity'))
+        .map(properties => properties['security-severity']);
+      const severities = rawSeverities.map(parseSeverity);
+      const securitySeverity = severities[0];
+      // Never let a result-level score downgrade a conflicting rule score.
+      if (invalidProperties || securitySeverity == null || !severities.every(value => value === securitySeverity)) {
+        unclassifiedFindings.push({ ruleId, uri, line, message, rawSeverity: rawSeverities[0] ?? null, rawSeverities });
         continue;
       }
       findings.push({ ruleId, securitySeverity, uri, line, message });

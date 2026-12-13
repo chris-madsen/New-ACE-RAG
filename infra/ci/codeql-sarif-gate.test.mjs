@@ -7,6 +7,17 @@ import test from 'node:test';
 
 const gate = resolve('infra/ci/check-codeql-sarif.mjs');
 
+/** @param {unknown} value @returns {value is Record<string,unknown>} */
+const isRecord = value => typeof value === 'object' && value !== null && !Array.isArray(value);
+/** @param {unknown} value @returns {Record<string,unknown>[]} */
+const objects = value => {
+  assert.ok(Array.isArray(value));
+  /** @type {unknown[]} */
+  const items = value;
+  assert.ok(items.every(isRecord));
+  return items.filter(isRecord);
+};
+/** @param {unknown[]} results @param {unknown[]} rules @param {Record<string,unknown>} document */
 const runFixture = (results = [], rules = [], document = {}) => {
   const root = mkdtempSync(join(tmpdir(), 'ace-codeql-gate-'));
   try {
@@ -20,7 +31,9 @@ const runFixture = (results = [], rules = [], document = {}) => {
       ...document,
     }));
     const run = spawnSync(process.execPath, [gate, '--dir', root], { encoding: 'utf8' });
+    /** @type {unknown} */
     const output = JSON.parse(run.stdout);
+    assert.ok(isRecord(output));
     return { run, output };
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -35,7 +48,7 @@ test('CodeQL SARIF gate accepts clean and lower-severity signal', () => {
   ]);
   assert.equal(run.status, 0, run.stderr);
   assert.equal(output.verdict, 'PASS');
-  assert.equal(output.lowerSeveritySignal.length, 1);
+  assert.equal(objects(output.lowerSeveritySignal).length, 1);
 });
 
 test('CodeQL SARIF gate blocks high or critical security findings', () => {
@@ -50,8 +63,8 @@ test('CodeQL SARIF gate blocks high or critical security findings', () => {
   ]);
   assert.equal(run.status, 1);
   assert.equal(output.verdict, 'HIGH_SECURITY_FINDINGS');
-  assert.deepEqual(output.highOrCritical[0]?.uri, 'src/example.ts');
-  assert.equal(output.highOrCritical[0]?.line, 7);
+  assert.deepEqual(objects(output.highOrCritical)[0]?.uri, 'src/example.ts');
+  assert.equal(objects(output.highOrCritical)[0]?.line, 7);
 });
 
 test('CodeQL SARIF gate reads rule severity from tool extension components', () => {
@@ -73,7 +86,7 @@ test('CodeQL SARIF gate reads rule severity from tool extension components', () 
   });
   assert.equal(run.status, 1);
   assert.equal(output.verdict, 'HIGH_SECURITY_FINDINGS');
-  assert.equal(output.highOrCritical[0]?.securitySeverity, 7.7);
+  assert.equal(objects(output.highOrCritical)[0]?.securitySeverity, 7.7);
 });
 
 test('CodeQL SARIF gate rejects missing analysis runs', () => {
@@ -89,7 +102,7 @@ test('CodeQL SARIF gate rejects results from an unexpected analysis driver', () 
   });
   assert.equal(run.status, 2);
   assert.equal(output.verdict, 'INVALID_ANALYSIS');
-  assert.equal(output.malformedSarif.length, 1);
+  assert.equal(objects(output.malformedSarif).length, 1);
 });
 
 test('CodeQL SARIF gate rejects findings without a numeric security severity', () => {
@@ -100,7 +113,7 @@ test('CodeQL SARIF gate rejects findings without a numeric security severity', (
   ]);
   assert.equal(run.status, 2);
   assert.equal(output.verdict, 'UNCLASSIFIED_FINDINGS');
-  assert.equal(output.unclassifiedFindings.length, 1);
+  assert.equal(objects(output.unclassifiedFindings).length, 1);
 });
 
 test('CodeQL SARIF gate blocks extraction errors even when analysis action succeeds', () => {
@@ -113,5 +126,44 @@ test('CodeQL SARIF gate blocks extraction errors even when analysis action succe
   ]);
   assert.equal(run.status, 2);
   assert.equal(output.verdict, 'EXTRACTION_FAILED');
-  assert.equal(output.extractionErrors[0]?.uri, 'src/broken.ts');
+  assert.equal(objects(output.extractionErrors)[0]?.uri, 'src/broken.ts');
+});
+
+test('CodeQL SARIF gate fails closed on malformed nested data', () => {
+  for (const document of [
+    { runs: [{ tool: { driver: { name: 'CodeQL' } }, results: {} }] },
+    { runs: [{ tool: { driver: { name: 'CodeQL' } }, results: [null] }] },
+    { runs: [{ tool: { driver: { name: 'CodeQL', rules: [null] } }, results: [] }] },
+    { runs: [{ tool: { driver: { name: 'CodeQL' }, extensions: {} }, results: [] }] },
+  ]) {
+    const { run, output } = runFixture([], [], document);
+    assert.equal(run.status, 2);
+    assert.equal(output.verdict, 'INVALID_ANALYSIS');
+  }
+});
+
+test('CodeQL SARIF gate rejects conflicting result and rule severities', () => {
+  const { run, output } = runFixture([
+    { ruleId: 'js/high', properties: { 'security-severity': '1.0' } },
+  ], [{ id: 'js/high', properties: { 'security-severity': '9.0' } }]);
+  assert.equal(run.status, 2);
+  assert.equal(output.verdict, 'UNCLASSIFIED_FINDINGS');
+});
+
+test('CodeQL SARIF gate rejects non-decimal security severity', () => {
+  for (const severity of ['0x1', '1e0', true, null]) {
+    const { run, output } = runFixture([
+      { ruleId: 'js/invalid', properties: { 'security-severity': severity } },
+    ], [{ id: 'js/invalid', properties: { 'security-severity': '1.0' } }]);
+    assert.equal(run.status, 2);
+    assert.equal(output.verdict, 'UNCLASSIFIED_FINDINGS');
+  }
+});
+
+test('CodeQL SARIF gate accepts equivalent numeric severities', () => {
+  const { run, output } = runFixture([
+    { ruleId: 'js/high', properties: { 'security-severity': 9 } },
+  ], [{ id: 'js/high', properties: { 'security-severity': '9.0' } }]);
+  assert.equal(run.status, 1);
+  assert.equal(output.verdict, 'HIGH_SECURITY_FINDINGS');
 });

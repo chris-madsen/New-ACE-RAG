@@ -14,7 +14,7 @@ from integrations.hermes.harbor_task_terminal import _workspace_probe_command
 
 
 class HarborTaskSourceProbeTest(unittest.TestCase):
-    def setUp(self):
+    def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name) / "repo with spaces"
@@ -43,7 +43,7 @@ class HarborTaskSourceProbeTest(unittest.TestCase):
             cwd=self.root, text=True, capture_output=True, check=False,
         )
 
-    def test_allows_normal_modified_and_untracked_source(self):
+    def test_allows_normal_modified_and_untracked_source(self) -> None:
         self.assertEqual((self.probe().returncode, self.probe().stdout),
                          (0, "ACE_TASK_SOURCE_BOUND"))
         (self.root / "source.py").write_text("value = 2\n")
@@ -52,7 +52,7 @@ class HarborTaskSourceProbeTest(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout),
                          (0, "ACE_TASK_SOURCE_BOUND"), result.stderr)
 
-    def test_allows_descendant_commit_after_agent_edits(self):
+    def test_allows_descendant_commit_after_agent_edits(self) -> None:
         (self.root / "source.py").write_text("value = 2\n")
         self.git("add", "source.py")
         self.git("commit", "-qm", "agent code edit")
@@ -62,7 +62,7 @@ class HarborTaskSourceProbeTest(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout),
                          (0, "ACE_TASK_SOURCE_BOUND"), result.stderr)
 
-    def test_rejects_replaced_checkout_history(self):
+    def test_rejects_replaced_checkout_history(self) -> None:
         self.git("checkout", "--orphan", "foreign")
         self.git("rm", "-q", "--cached", "source.py")
         (self.root / "foreign.py").write_text("other = True\n")
@@ -72,12 +72,12 @@ class HarborTaskSourceProbeTest(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout),
                          (42, "ACE_TASK_SOURCE_MISMATCH"), result.stderr)
 
-    def test_rejects_wrong_base_tree(self):
+    def test_rejects_wrong_base_tree(self) -> None:
         result = self.probe(sourceTree="0" * 40)
         self.assertEqual((result.returncode, result.stdout),
                          (42, "ACE_TASK_SOURCE_MISMATCH"), result.stderr)
 
-    def test_rejects_different_checkout_root(self):
+    def test_rejects_different_checkout_root(self) -> None:
         sibling = Path(self.temp.name) / "other repo"
         sibling.mkdir()
         result = self.probe(remoteRoot=str(sibling))

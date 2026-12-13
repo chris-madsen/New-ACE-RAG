@@ -5,7 +5,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 class GraphProfileTest(unittest.TestCase):
-    def test_native_profile(self):
+    def test_native_profile(self) -> None:
         path = ROOT / 'profiles/native-codegraph.yaml'
         self.assertTrue(path.is_file(), 'native MCP profile missing')
         config = json.loads(path.read_text())  # JSON is a YAML subset

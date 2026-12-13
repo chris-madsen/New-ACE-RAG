@@ -2,6 +2,7 @@
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
   "entry": [
     "infra/ci/*.mjs",
+    "infra/ci/type-safety/eslint.config.mjs",
     "infra/deployment/*.mjs",
     "infra/release/*.mjs",
     "infra/pnpm/*.mjs",

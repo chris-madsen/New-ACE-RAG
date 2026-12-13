@@ -185,7 +185,7 @@ class HarborTaskTerminalTransportTests(unittest.IsolatedAsyncioTestCase):
             validate_request({**request, "cwd": "/tmp/repo/../secrets"}, "/tmp/repo")
 
 class HarborRoundProfileTests(unittest.TestCase):
-    def test_native_hooks_report_metadata_without_request_content(self):
+    def test_native_hooks_report_metadata_without_request_content(self) -> None:
         from integrations.hermes.harbor_task_terminal import (
             ROUND_PROFILE_ENV, _compact, _digest, _register_round_profile,
         )
@@ -251,7 +251,7 @@ class HarborRoundProfileTests(unittest.TestCase):
             ctx.hooks["post_api_request"](**base, usage=usage)
             self.assertEqual(len(original.read_text().splitlines()), 7)
 
-    def test_disabled_profile_does_not_register_hooks(self):
+    def test_disabled_profile_does_not_register_hooks(self) -> None:
         from integrations.hermes.harbor_task_terminal import ROUND_PROFILE_ENV, _register_round_profile
         with patch.dict(os.environ, {ROUND_PROFILE_ENV: ""}):
             _register_round_profile(None)
