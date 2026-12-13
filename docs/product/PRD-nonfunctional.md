@@ -1,8 +1,8 @@
 # New ACE — Non-functional PRD
 
-**Stage S / Requirements · 2026-12-13 · Owner decisions Q1–Q9**
+**Stage S / Requirements · 2026-12-13 · Owner decisions Q1–Q9 and infrastructure/UI clarification**
 
-Status: synthesized owner-agreed requirements for review. Actual compliance is not yet demonstrated. Companion: [Functional PRD](PRD-functional.md).
+Status: synthesized owner-agreed requirements for review; further non-functional choices below remain proposed. Actual compliance is not yet demonstrated. Companion: [Functional PRD](PRD-functional.md).
 
 ## NFR-01 — Token economics
 
@@ -53,7 +53,7 @@ Quality first, actual end-to-end capability, then economics. Acceptance requires
 
 ## NFR-06 — Language and platform compatibility
 
-Target matrix: TypeScript/JavaScript, Python, Go, Rust, Java, C#, C/C++, Kotlin, Swift. Use existing CodeGraph/Serena/LSP support, no bespoke language parser/LS. This is a target compatibility matrix, not a claim that each combination already works. Qualify actual parsing, symbol/definition/reference behavior and setup per language; distinguish unsupported features and missing dependencies. Linux is primary MVP platform; WSL2 supported; local standalone operation required, k3s optional. Native Windows/macOS qualification later. Prewarm supported language dependencies where appropriate without downloading unknown tools during benchmark.
+Target matrix: TypeScript/JavaScript, Python, Go, Rust, Java, C#, C/C++, Kotlin, Swift. Use existing CodeGraph/Serena/LSP support, no bespoke language parser/LS. This is a target compatibility matrix, not a claim that each combination already works. Qualify actual parsing, symbol/definition/reference behavior and setup per language; distinguish unsupported features and missing dependencies. Linux is primary MVP platform; WSL2 supported. Nix/Flakes and Kubernetes/k3s are the required reference development/deployment platform, per subsequent owner clarification. Standalone core execution remains a requirement for narrow local work and deterministic tests; it does not replace reference-cluster acceptance. Native Windows/macOS qualification later. Prewarm supported language dependencies where appropriate without downloading unknown tools during benchmark.
 
 ## NFR-07 — Source fidelity and semantic safety
 
@@ -69,7 +69,35 @@ Support parallel isolated workers from the outset; verify isolation of writable 
 
 ## NFR-10 — Maintainability, modularity and process
 
-Prefer pinned upstream implementations, native Hermes Skills/Profiles/Kanban and standard adapters, retaining licenses. Separate core from runtime adapters, model route, factory, optional diagnostics, future documents/memory. Standalone core has no required Kubernetes, Bifröst, Grafana or external DB. No shadow implementation, custom parser/proxy or new service absent measured reason and G02. Use single canonical PRD/ADR/OpenSpec and tasks ledger; separate operational orchestration state. All repository-maintained prose English. Preserve approved stage entry/resume, risk-based routing, actual review evidence, isolated PRs and owner merge control. No global installation of all skill prompts. Verify exact upstream version, security and compatibility before default use.
+Prefer pinned upstream implementations, native Hermes Skills/Profiles/Kanban and standard adapters, retaining licenses. Separate core from runtime adapters, model route, factory, optional diagnostics, future documents/memory. Standalone core does not depend on Kubernetes APIs, Bifröst, Grafana or external databases; the reference deployment and Harbor workload execution use Nix and Kubernetes/k3s. No shadow implementation, custom parser/proxy or new service absent measured reason and G02. Use single canonical PRD/ADR/OpenSpec and tasks ledger; separate operational orchestration state. All repository-maintained prose English. Preserve approved stage entry/resume, risk-based routing, actual review evidence, isolated PRs and owner merge control. No global installation of all skill prompts. Verify exact upstream version, security and compatibility before default use.
+
+## NFR-11 — Reproducible infrastructure and inherited platform
+
+Owner clarification: use Nix and Kubernetes as in Hybrid-RAG. Pin Nix flakes/toolchains, runtime and upstream source identities; use an isolated New ACE deployment and benchmarks. Existing cluster/platform ownership, credentials, legacy workload releases and policies must remain intact. Adopt applicable maintained infrastructure rather than install a second competing stack. No cluster operations or secret provisioning are authorized by this requirements document.
+
+The following is a **proposed reuse inventory**, not a claim that files have already been ported or all components are qualified. Source reviewed at Hybrid-RAG commit `4e0c679771435643697cbdcf24d8e20f60dc4df1`.
+
+| Component | Source seam in Hybrid-RAG | New ACE reuse and qualification |
+| --- | --- | --- |
+| Nix / pinned host toolchain | flake.nix, flake.lock, nix/local-environment.nix, docs/operations/local-ubuntu-nix.md | Reuse lock inputs and generic tooling; remove CBM, Bifröst and memory-specific build/runtime coupling. Do not copy entire legacy flake unchanged. |
+| k3s / containerd | Nix systemd service and local-k3s deployment | Reuse existing approved cluster, distinct namespaces, service accounts, PVCs and release ownership; no competing host k3s service. |
+| OCI build | Native BuildKit, pinned base images, infra/k8s/harbor-sandbox/buildkit-* | Reuse trusted build path and digest/provenance checks; no Docker Engine or Podman host dependency. |
+| Deployment | infra/k8s/flux, docs/operations/gitops-deployment.md | Reuse Flux pull-based GitOps, Helm and Kustomize patterns; one reconciliation owner per resource; New ACE-specific release identity, source and secrets. |
+| Secrets | Host OpenBao/Nix systemd + ESO, existing scoped stores | Reuse service, not existing privileged tokens or secret files. Separate least-privilege paths/roles; never store secrets in Nix store, Git or task sandbox. |
+| Registry / CI | GHCR, .github/workflows/ace-gitops-images.yml and scoped checks | Adapt image publication, immutable digest promotion, exact-head verification; repository-scoped GitHub App/permissions, no cluster credentials in CI. Owner merge control. |
+| Harbor | infra/k8s/harbor-sandbox, scripts/build-harbor-runner-image.sh, scripts/harbor_native_usage.py | Reuse pinned Kubernetes runner, task images, isolation and measurement/evidence patterns; strip CBM-specific activation, qualify CodeGraph and New ACE actual runtime. |
+| Worktrees | scripts/git-worktree-lifecycle.mjs, docs/operations/riftri-worktrees.md | Reuse ordinary Git worktree lifecycle; Riftri CoW is a candidate with recorded legacy compatibility limitations, not assumed ready. Preserve hardened Git settings. |
+| Dependencies | nix/pnpm.nix, docs/operations/pnpm-worktrees.md | If Node/TS is needed, reuse pinned pnpm/shared content store with lockfile and trust boundaries. If Python components are needed use pinned uv/lock; no shared writable environment across untrusted tasks. |
+| SDLC and CI checks | scripts/sdlc-preflight.mjs, scripts/ace-phase-plan-check.mjs, scripts/run-affected-tests.mjs, .github/workflows/ace-openspec.yml | Port generic logic and relevant tests after checking dependencies; remove hard-coded old phase IDs, domains and provider assumptions. Affected checks in edit/PR loop, full deterministic/provider verification on scheduled/explicit qualification. |
+| Runtime provenance | scripts/generate-runtime-provenance.mjs, release preflight | Reuse source/digest/config/evidence binding principles; generate manifest for actual selected runtime, not old npm-specific proof. |
+
+References: [Nix runbook](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/docs/operations/local-ubuntu-nix.md), [GitOps](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/docs/operations/gitops-deployment.md), [Harbor candidate](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/docs/operations/harbor-kubernetes-candidate.md), [Riftri](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/docs/operations/riftri-worktrees.md), [pnpm](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/docs/operations/pnpm-worktrees.md), [testing strategy](https://github.com/chris-madsen/Hybrid-RAG/blob/4e0c679771435643697cbdcf24d8e20f60dc4df1/docs/operations/testing-strategy.md).
+
+## Additional non-functional decision frontier (pending owner)
+
+- Q10 implementation stack: native Hermes Python plugin/hooks as first candidate, use upstream CodeGraph/Serena/RTK/Headroom directly, no default separate TypeScript+Effect service just for orchestration. Retain TypeScript+Effect and pnpm for a justified independent module, TypeSpec for selected public versioned contracts only. Select the smallest complete architecture with Functional DDD/DbC at real domain seams. Confirm whether an independent TS/Effect core is required.
+- Q11 platform reuse: use the existing Nix/k3s/containerd/BuildKit/Flux/Helm/OpenBao/ESO infrastructure and adapt its generic CI, artifact, worktree and Harbor tooling, with isolated New ACE namespaces/releases/secrets. No new cluster, duplicate secret service or changes to legacy ACE by default. Keep local standalone core execution for tests and simple use. Confirm scope of infrastructure and rollout ownership.
+- Q12 operational budgets: propose initial targets, not verified SLA: Minimal matched matrix ≤15 minutes wall clock on current 8-core/31 GiB host when resources and provider allow; ordinary PR deterministic checks ≤5 minutes; Full fits a nightly window (proposed ≤8 hours); warm context retrieval p95 ≤2 seconds for representative repos excluding inference; measure cold index separately, report p50/p95/peak resource use, and qualify concurrent workers initially at 2 then 4 without starvation/OOM. Pin exact workloads and distinguish queue/provider delays; final thresholds after baseline measurements. No artificial token/result truncation or weakened isolation to meet budgets.
 
 ## Open verification decisions
 
