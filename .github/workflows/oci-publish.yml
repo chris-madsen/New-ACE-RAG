@@ -57,7 +57,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          sh infra/ci/verify.sh
+          bash infra/nix/sync-toolchain.sh --check
+          nix --extra-experimental-features 'nix-command flakes' develop ./infra/nix#ci --no-write-lock-file --command sh infra/ci/verify.sh
           bash infra/scripts/fetch-harbor-kubernetes-source.sh "$RUNNER_TEMP/harbor-source"
           bash infra/scripts/fetch-hermes-runtime-source.sh "$RUNNER_TEMP/hermes-source"
           mkdir "$RUNNER_TEMP/release-assets"

@@ -27,6 +27,7 @@ test('CI and locked Nix use the same exact Node 24 release',()=>{
     const source=readFileSync('.github/workflows/'+file,'utf8');
     if(source.includes('actions/setup-node@'))assert.match(source,/node-version-file: \.node-version/);
     if(source.includes('actions/setup-python@'))assert.match(source,/python-version-file: infra\/nix\/python-version/);
+    if(source.includes('infra/ci/verify.sh'))assert.match(source,/nix[^\n]*develop[^\n]*\.\/infra\/nix#ci/);
     assert.doesNotMatch(source,/node-version:\s*['"]?2[02](?:\D|$)/);
   }
 });

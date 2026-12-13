@@ -30,12 +30,15 @@ bash infra/nix/sync-toolchain.sh --check
 Commit the changed receipts together with the lock, and coordinate pnpm's
 packageManager and dependency lock updates if its version changes. The
 ordinary deterministic CI uses the actual lean Nix shell on every PR,
-manual dispatch and weekly refresh. It checks generated versions against a
+and manual dispatch. The nightly workflow also runs it. It checks generated versions against a
 fresh flake evaluation, realizes the shell through Nix's signed public
 binary cache, installs locked project dependencies, and runs the same
 deterministic/type-safety scripts as a developer. Warm verification uses
 Nix's offline mode after setup. Failures are blocking; there is no fallback
-that can hide a failed check.
+that can hide a failed check. Nightly mutation/quality checks, OCI release
+preflight and staged release-ledger verification also enter this shell.
+The privileged release workflows keep token-bearing publication and
+ledger operations separate from Nix verification.
 
 Short specialized hosted jobs that do not need the complete shell consume
 the exact generated Node and Python version files, rather than independent
