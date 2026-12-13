@@ -25,6 +25,10 @@ TO-BE: native Hermes Python extension with original CodeGraph discovery, risk-ta
 
 Prefer native Python/uv and upstream binaries, reuse legacy pure policy/projector and platform utilities only after source compatibility review. No TypeSpec now: no newly selected public versioned wire contract. Reuse existing native MCP and trusted Harbor IPC with their existing schemas; if new protocol is required, record material decision and TypeSpec applicability before implementation. Internal Python value types are not a second wire authority.
 
+### Owner-authorized type-safety quality policy
+
+[ADR-009](../../../docs/adr/ADR-009.md) applies before further core implementation. Closed Python unions, frozen dataclasses, Protocol ports and exhaustive matches preserve functional DDD. External data is decoded once at strict Pydantic boundaries; invariant checks, icontract and Hypothesis supplement static guarantees. Existing TS strict remains; inherited JS has JSDoc/checkJs, type-aware lint and guarded unknown inputs. The unconditional verification job enforces Basedpyright, Ruff, TypeScript Native, ESLint, shrinking diagnostic allowances and import contracts with negative tests. The initial typed Harbor usage receipt seam does not complete AC-019 or any live agent acceptance. No other proposed ADR is accepted by this quality policy.
+
 ## Early feasibility gates
 
 1. **G / T**: actual original CodeGraph MCP native lifecycle and scoped workspace in local and trusted runner/task topology. If remote native MCP is unavailable, qualify existing transport or propose minimal adapter. No privileged source mount, duplicate index or new general tool gateway. Validate graph freshness and exact-source evidence before claiming it.

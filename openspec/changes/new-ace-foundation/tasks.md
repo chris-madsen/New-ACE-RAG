@@ -2,6 +2,10 @@
 
 **Stage P — provisional.** Input main `1c8e5cf1cfd52b473ee7a18579a882dc71ab1a75`, architecture PR #4 merged; proposed ADRs, G02 pending, independent planning not attested. [Design](design.md) and [specs](specs/) unchanged. This is the single acceptance ledger; no separate GitHub issue queue. 11 vertical slices; forecast 10,690 changed handwritten LOC (source/tests/other, added plus deleted; estimates only, not a quota). Generated/vendor bulk counted separately when selected and reviewed.
 
+## Owner-authorized engineering prerequisite
+
+- [x] Establish typed domain and boundary patterns, locked Python quality tools, strict JS/TS gates, legacy-debt ratchet, property and negative checker/import probes in the deterministic verification workflow (ADR-009). Applies to every subsequent phase; does not mark any F01–F11 acceptance complete. CI and exact-head review remain required.
+
 ## Dependency DAG and LOC budget
 
 | ID / title | Blocked by | Acceptance IDs | Forecast source/test/other = total LOC | Observable deliverable |

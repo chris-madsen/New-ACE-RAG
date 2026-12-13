@@ -1,15 +1,22 @@
-import { createPrivateKey, sign } from 'node:crypto';
+import { createPrivateKey, sign, KeyObject } from 'node:crypto';
 import { constants, openSync, fstatSync, closeSync, readFileSync } from 'node:fs';
 
+/** @typedef {string | Buffer | KeyObject} PrivateKey */
+/** @typedef {{appId: number, privateKey: PrivateKey, nowSeconds?: number | undefined}} JwtOptions */
+/** @typedef {{owner: string, repository: string, fetchImpl?: typeof fetch} & JwtOptions} InstallationOptions */
+
+/** @param {unknown} value */
 const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+/** @param {Response} response */
 const fixedApiError = (response) => new Error(`GitHub App installation API request failed with status ${response.status}`);
 
+/** @param {JwtOptions} options */
 export const createGitHubAppJwt = ({ appId, privateKey, nowSeconds = Math.floor(Date.now() / 1000) }) => {
   if (!Number.isSafeInteger(appId) || appId <= 0) throw new TypeError('a positive numeric GitHub App ID is required');
   if (!Number.isSafeInteger(nowSeconds) || nowSeconds <= 0) throw new TypeError('a valid JWT issue time is required');
   let key;
   try {
-    key = privateKey?.type === 'private' ? privateKey : createPrivateKey(privateKey);
+    key = privateKey instanceof KeyObject ? privateKey : createPrivateKey(privateKey);
     if (key.type !== 'private' || key.asymmetricKeyType !== 'rsa') throw new Error('key type');
   } catch {
     throw new TypeError('a valid RSA private key is required');
@@ -22,6 +29,7 @@ export const createGitHubAppJwt = ({ appId, privateKey, nowSeconds = Math.floor(
   }
 };
 
+/** @param {string} filePath */
 export const readGitHubAppPrivateKey = (filePath) => {
   if (typeof filePath !== 'string' || filePath.length === 0) throw new TypeError('GitHub App key path is required');
   let fd;
@@ -45,6 +53,7 @@ export const readGitHubAppPrivateKey = (filePath) => {
   return key;
 };
 
+/** @param {typeof fetch} fetchImpl @param {string} url @param {RequestInit} init @returns {Promise<unknown>} */
 const requestJson = async (fetchImpl, url, init) => {
   let response;
   try {
@@ -54,12 +63,15 @@ const requestJson = async (fetchImpl, url, init) => {
   }
   if (!response.ok) throw fixedApiError(response);
   try {
-    return await response.json();
+    /** @type {unknown} */
+    const raw = await response.json();
+    return raw;
   } catch {
     throw new Error('GitHub App installation API returned invalid JSON');
   }
 };
 
+/** @param {InstallationOptions} options */
 export const createInstallationToken = async ({ appId, privateKey, owner, repository, fetchImpl = fetch, nowSeconds }) => {
   if (typeof owner !== 'string' || !/^[A-Za-z0-9-]+$/u.test(owner)
     || typeof repository !== 'string' || !/^[A-Za-z0-9._-]+$/u.test(repository)) {
@@ -74,7 +86,8 @@ export const createInstallationToken = async ({ appId, privateKey, owner, reposi
   const installation = await requestJson(fetchImpl, `https://api.github.com/repos/${owner}/${repository}/installation`, {
     method: 'GET', headers,
   });
-  if (!Number.isSafeInteger(installation?.id) || installation.id <= 0) {
+  if (typeof installation !== 'object' || installation === null || !('id' in installation)
+    || typeof installation.id !== 'number' || !Number.isSafeInteger(installation.id) || installation.id <= 0) {
     throw new Error('GitHub App installation response omitted a valid installation ID');
   }
   const accessToken = await requestJson(fetchImpl, `https://api.github.com/app/installations/${installation.id}/access_tokens`, {
@@ -85,7 +98,8 @@ export const createInstallationToken = async ({ appId, privateKey, owner, reposi
       permissions: { contents: 'write', pull_requests: 'write', checks: 'read' },
     }),
   });
-  if (typeof accessToken?.token !== 'string' || accessToken.token.length < 20
+  if (typeof accessToken !== 'object' || accessToken === null
+    || !('token' in accessToken) || !('expires_at' in accessToken) || typeof accessToken.token !== 'string' || accessToken.token.length < 20
     || typeof accessToken.expires_at !== 'string' || !Number.isFinite(Date.parse(accessToken.expires_at))) {
     throw new Error('GitHub App installation token response is invalid');
   }

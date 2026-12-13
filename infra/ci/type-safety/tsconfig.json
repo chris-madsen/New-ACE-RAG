@@ -1,0 +1,9 @@
+{
+  "extends": "../../../tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["../../../**/*.ts", "../../../**/*.js", "../../../**/*.mjs", "../../../**/*.cjs", "../../../**/*.mts", "../../../**/*.cts", "../../../**/*.tsx", "../../../**/*.jsx"],
+  "exclude": ["**/node_modules", "**/.venv", "**/dist", "**/build", "../../../.agents", "../../../.git"]
+}
