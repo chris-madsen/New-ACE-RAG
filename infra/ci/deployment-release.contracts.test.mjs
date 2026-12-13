@@ -105,7 +105,13 @@ test('PR declaration is a single explicit impact plus an optional owner-set majo
 test('initial release state is independent of legacy product and no release is allocated', () => {
   const state = createInitialReleaseState('local-k3s');
   assert.equal(validateDeploymentReleaseState(state), true);
-  assert.deepEqual(state, JSON.parse(readFileSync('infra/deployment/releases/local-k3s/state.json', 'utf8')));
+  const ledger = JSON.parse(readFileSync('infra/deployment/releases/local-k3s/state.json', 'utf8'));
+  assert.equal(validateDeploymentReleaseState(ledger), true);
+  if (ledger.highestAssignedVersion !== '0.0.0') {
+    const bundle = JSON.parse(readFileSync('infra/deployment/releases/local-k3s/versions/' + ledger.highestAssignedVersion + '.json', 'utf8'));
+    assert.equal(bundle.version, ledger.highestAssignedVersion);
+    assert.equal(bundle.sourceMainSha, ledger.lastSourceSha);
+  }
   assert.equal(state.highestAssignedVersion, '0.0.0');
   assert.equal(state.activeVersion, null);
   assert.equal(state.stableVersion, null);

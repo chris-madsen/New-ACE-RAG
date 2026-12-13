@@ -29,3 +29,21 @@ workflow still need adaptation to actual New ACE image and chart identities.
 The first explicit release request at `infra/deployment/releases/local-k3s/requests/0.1.1.json` records the owner-approved combined increment and hashes of the server-local exact benchmark/clean-build control archive. The existing OCI publication workflow now builds both runtime components from the merged main commit, publishes by digest, retains SPDX and registry provenance, then assembles the old-style version bundle and creates GitHub pre-release v0.1.1. The source tag and published version must not be overwritten. Release metadata contains the shared Hybrid-RAG platform pin, not a second platform or credentials. The published images are newly built artifacts, not the diagnostic images used to obtain earlier token counts.
 
 The generated `0.1.1.json` and `state.json` are retained in the GitHub Release; record those exact bytes in the version ledger after publication verification. Publication consumes the version but does not advance activeVersion/stableVersion. No deployment or E2E pass is implied. Local control archives must be retained separately until uploaded to an authorized artifact store.
+
+## Subsequent release requests and ledger reconciliation
+
+Add exactly one new `requests/<major.infra.logic>.json` on main via ordinary
+reviewed PR. The publication workflow computes impact since the last recorded
+source using the inherited ACE classifier, validates the requested version and
+major policy, and refuses an existing release or tag. Manual workflow dispatch
+accepts the same exact request version for recovery; no manual tag creation.
+
+After a successful publication, the independent ledger workflow checks asset
+checksums, checks the tag against the publication source, regenerates the
+immutable bundle using that trusted source, and compares its exact bytes before
+staging the version and state. It opens an ordinary PR using the existing
+repository-scoped ACE CI/CD App if configured; otherwise uses the standard
+workflow token (subject to repository Actions PR settings). Verified bytes are
+also retained as a workflow artifact. No direct main push or fabricated E2E,
+active/stable change. The ledger workflow can be dispatched with an already
+published version to recover an interrupted reconciliation.

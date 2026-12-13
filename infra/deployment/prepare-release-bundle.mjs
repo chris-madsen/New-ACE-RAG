@@ -37,7 +37,7 @@ export function createPublicationBundle(request, publications, lockFiles, source
   if (allocation.version !== request.version) throw Error('Version allocation mismatch');
   const paths = git('ls-files','-z','--',...target.releaseBundle.configurationPaths).toString().split('\0').filter(Boolean).sort();
   const configurationFiles = paths.map(path=>({path,sha256:sha256(normalizeDeploymentConfigBytes(git('show',source+':'+path)))}));
-  const evidence = read(request.benchmarkEvidencePath);
+  const evidence = request.benchmarkEvidencePath ? read(request.benchmarkEvidencePath) : null;
   const chart = readFileSync('infra/helm/app-template.oci-ref','utf8').trim();
   if (!/^oci:\/\/.+@sha256:[a-f0-9]{64}$/.test(chart)) throw Error('Chart not pinned');
   const bundle = {
@@ -49,11 +49,11 @@ export function createPublicationBundle(request, publications, lockFiles, source
       runtimeVersions:read('infra/deployment/platform-runtime.json'),role:'shared platform dependency; not installed by release'},
     dependencies:{runner:read('infra/oci-images/runner-image-inputs.json'),codegraph:read('infra/oci-images/codegraph-release.json'),
       lockFiles:lockFiles.map(path=>({path:basename(path),sha256:sha256(readFileSync(path))}))},
-    benchmarkEvidence:{path:'benchmark-evidence.json',sha256:sha256(readFileSync(request.benchmarkEvidencePath)),
-      diagnosticOnly:true,publicationImagesUsed:false,variants:evidence.variants.map(v=>({variant:v.variant,savingsPercent:v.savingsPercent}))},
-    localControlArchive:request.localControlArchive,
+    benchmarkEvidence:evidence ? {path:'benchmark-evidence.json',sha256:sha256(readFileSync(request.benchmarkEvidencePath)),
+      diagnosticOnly:true,publicationImagesUsed:false,variants:evidence.variants.map(v=>({variant:v.variant,savingsPercent:v.savingsPercent}))} : null,
+    localControlArchive:request.localControlArchive ?? null,
     qualification:{status:'PUBLISHED_EXPERIMENTAL',deployment:'NOT_RUN',stable:false,
-      qualityAndEconomics:'NOT_QUALIFIED',benchmarkArtifacts:'retained separately on original server'}
+      qualityAndEconomics:'NOT_QUALIFIED',benchmarkArtifacts:request.localControlArchive ? 'retained separately on original server' : 'not included'}
   };
   // Publication consumes a version; deployment sets activeVersion separately.
   const publishedState={...allocation.state,activeVersion:state.activeVersion,stableVersion:state.stableVersion};
@@ -79,5 +79,5 @@ if (process.argv[1] && resolve(process.argv[1])===resolve('infra/deployment/prep
     return prefix+': "'+p.reference.split('@')[1]+'"\n'+prefix.replace('_DIGEST','_SOURCE_SHA')+': "'+source+'"';
   }).join('\n')+'\n';
   writeFileSync(resolve(output,'candidate-digests.yaml'),markers,{flag:'wx'});
-  writeFileSync(resolve(output,'benchmark-evidence.json'),readFileSync(request.benchmarkEvidencePath),{flag:'wx'});
+  if (request.benchmarkEvidencePath) writeFileSync(resolve(output,'benchmark-evidence.json'),readFileSync(request.benchmarkEvidencePath),{flag:'wx'});
 }
