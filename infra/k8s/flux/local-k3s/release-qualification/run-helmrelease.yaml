@@ -1,0 +1,144 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: ace-harbor-run-nace-release-021-gitops-1213
+  namespace: ace-harbor-trusted
+  labels:
+    ace.local/benchmark-run: nace-release-021-gitops-1213
+  annotations:
+    ace.local/source-commit: b94c386cef355ffa28a4e84b296df29d53051896
+    ace.local/task-manifest-sha256: 760bda00f1f90aff1a117202e73f6c11d026d951831cb584b7e2715077ebfd3d
+    ace.local/release-version: 0.2.1
+spec:
+  interval: 1m
+  releaseName: ace-harbor-run-nace-release-021-gitops-1213
+  chartRef:
+    kind: OCIRepository
+    name: app-template
+    namespace: flux-system
+  values:
+    controllers:
+      runner:
+        type: job
+        forceRename: ace-harbor-run-nace-release-021-gitops-1213
+        job:
+          backoffLimit: 0
+          activeDeadlineSeconds: 1000
+          completions: 1
+          parallelism: 1
+        serviceAccount:
+          name: ace-harbor-controller
+        pod:
+          labels:
+            ace-harbor-runner: 'true'
+          hostNetwork: true
+          dnsPolicy: ClusterFirstWithHostNet
+          restartPolicy: Never
+          automountServiceAccountToken: true
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            fsGroup: 10001
+            seccompProfile:
+              type: RuntimeDefault
+        containers:
+          main:
+            nameOverride: harbor
+            image:
+              repository: ghcr.io/chris-madsen/new-ace-harbor-runner
+              digest: sha256:c31115e80d57fc8ac3eda0f8d911ee9ef797ba69a621c2100819e7751332363b
+              pullPolicy: IfNotPresent
+            command:
+            - /bin/bash
+            - -ec
+            args:
+            - "tar -xf /input/task.tar -C /work\nharbor_status=0\n/opt/harbor/bin/harbor\
+              \ run --config /input/job.json || harbor_status=$?\nwhile IFS= read\
+              \ -r oracle_log; do\n  printf 'Oracle output from %s:\\n' \"$oracle_log\"\
+              \n  cat \"$oracle_log\"\ndone < <(find /output/jobs -type f -path '*/agent/oracle.txt'\
+              \ -print | sort)\nif [[ \"$harbor_status\" != 0 ]]; then\n  exit \"\
+              $harbor_status\"\nfi\npython3 - /input/job.json /input/run-manifest.json\
+              \ <<'PY'\nimport json\nimport sys\nfrom pathlib import Path\n\njob =\
+              \ json.loads(Path(sys.argv[1]).read_text())\nmanifest = json.loads(Path(sys.argv[2]).read_text())\n\
+              tasks, agents, attempts = job.get(\"tasks\"), job.get(\"agents\"), job.get(\"\
+              n_attempts\")\nif (not isinstance(tasks, list) or not tasks or not isinstance(agents,\
+              \ list)\n        or not agents or type(attempts) is not int or attempts\
+              \ < 1):\n    raise SystemExit(\"Harbor run has invalid task/agent/attempt\
+              \ counts\")\npurpose = manifest.get(\"purpose\")\nif not isinstance(purpose,\
+              \ str) or not purpose:\n    raise SystemExit(\"Harbor run has no explicit\
+              \ purpose\")\nresults = list((Path(job[\"jobs_dir\"]) / job[\"job_name\"\
+              ]).glob(\"*/result.json\"))\nif len(results) != len(tasks) * len(agents)\
+              \ * attempts:\n    raise SystemExit(\"Harbor run has missing or duplicate\
+              \ task results\")\nfor path in results:\n    data = json.loads(path.read_text())\n\
+              \    if \"exception_info\" not in data or data[\"exception_info\"] is\
+              \ not None:\n        raise SystemExit(\"Harbor task recorded an exception\
+              \ or an incomplete result\")\n    if purpose in {\"harbor-kubernetes-private-cbm-task-image-smoke\"\
+              , \"harbor-native-cbm-live-smoke\"}:\n        verifier = data.get(\"\
+              verifier_result\") or {}\n        rewards = verifier.get(\"rewards\"\
+              ) or {}\n        reward = rewards.get(\"reward\")\n        if type(reward)\
+              \ not in (int, float) or reward != 1.0:\n            raise SystemExit(\"\
+              Harbor smoke task reward is not 1.0\")\nprint(\"PASS: Harbor run has\
+              \ the expected exception-free task results\")\nPY\n"
+            workingDir: /work
+            env:
+              ACE_HARBOR_OPENBAO_ADDR: http://127.0.0.1:8200
+              ACE_HARBOR_OPENBAO_ROLE: ace-harbor-hermes-oauth
+              ACE_HARBOR_OPENBAO_KV_PATH: ace/local/harbor-hermes-oauth
+              ACE_HARBOR_TRUSTED_NAMESPACE: ace-harbor-trusted
+              POD_UID:
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.uid
+              ACE_AGENT_GATEWAY_ALLOWED_HOSTS: bifrost.ace-local.svc.cluster.local
+              ACE_AGENT_GATEWAY_BASE_URL: http://bifrost.ace-local.svc.cluster.local:8080/chatgpt_passthrough/backend-api/codex
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+            resources:
+              requests:
+                cpu: 100m
+                memory: 1Gi
+                ephemeral-storage: 1Gi
+              limits:
+                cpu: '1'
+                memory: 2Gi
+                ephemeral-storage: 1Gi
+    defaultPodOptions:
+      imagePullSecrets:
+      - name: ace-harbor-pull
+    persistence:
+      input:
+        type: configMap
+        name: ace-harbor-input-nace-release-021-gitops-1213
+        globalMounts:
+        - path: /input
+          readOnly: true
+      work:
+        type: emptyDir
+        globalMounts:
+        - path: /work
+        - path: /tmp
+      hermes-state:
+        type: emptyDir
+        medium: Memory
+        sizeLimit: 256Mi
+        globalMounts:
+        - path: /run/ace
+      output:
+        type: persistentVolumeClaim
+        storageClass: local-path
+        size: 1Gi
+        accessMode: ReadWriteOnce
+        retain: true
+        globalMounts:
+        - path: /output
+        forceRename: ace-harbor-output-88cfdc15f21a9fdd
+  valuesFrom:
+  - kind: ConfigMap
+    name: ace-harbor-runner-values
+    valuesKey: runner-values.yaml
+  timeout: 10m

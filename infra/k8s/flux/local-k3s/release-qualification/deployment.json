@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "version": "0.2.1",
+  "sourceMainSha": "b94c386cef355ffa28a4e84b296df29d53051896",
+  "runnerImage": "ghcr.io/chris-madsen/new-ace-harbor-runner@sha256:c31115e80d57fc8ac3eda0f8d911ee9ef797ba69a621c2100819e7751332363b",
+  "chart": "oci://ghcr.io/bjw-s-labs/helm/app-template@sha256:1a39cfda7c319682a75f6aa59769327b9d0224e364f822d058d24874fcae4822",
+  "gitopsConfigSha256": "8e749239376a3479ee52569676a4060f017bba3880d5054d04de69f227fdf587",
+  "job": "ace-harbor-run-nace-release-021-gitops-1213",
+  "taskNamespace": "ace-harbor-nace-release-011-e2e-1213",
+  "outputClaim": "ace-harbor-output-88cfdc15f21a9fdd",
+  "purpose": "isolated two-version runtime rollback qualification"
+}

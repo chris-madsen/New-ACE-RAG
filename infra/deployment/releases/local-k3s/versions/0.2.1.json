@@ -1,0 +1,582 @@
+{
+  "schemaVersion": 1,
+  "targetKey": "local-k3s",
+  "version": "0.2.1",
+  "impact": "infrastructure",
+  "sourceMainSha": "b94c386cef355ffa28a4e84b296df29d53051896",
+  "sourceMainTree": "f0163b05ad0b516db05732d14158c3b5bc67fcff",
+  "selectedImages": [
+    "codegraph",
+    "harbor-runner"
+  ],
+  "gitopsConfigSha256": "8e749239376a3479ee52569676a4060f017bba3880d5054d04de69f227fdf587",
+  "configurationFiles": [
+    {
+      "path": ".github/workflows/ace-code-health.yml",
+      "sha256": "df91e9e0c77f68fba56c2d960a9365c412914ee3840aadf0bb26c562c2cf78a2"
+    },
+    {
+      "path": ".github/workflows/ace-dependency-usage.yml",
+      "sha256": "edada25997122da55285a46ff3304809a46ac062d0303cb648d3dd369a127a44"
+    },
+    {
+      "path": ".github/workflows/ace-docs-links.yml",
+      "sha256": "ae7a9773f9135e0fe1069f4093bd3de788ae8ba033ed6bbb7bf661f74e271f8d"
+    },
+    {
+      "path": ".github/workflows/ace-ghcr-retention.yml",
+      "sha256": "40b005c23bdc76e0eb9740d5ea1d117b130c14103dd7edadcd3b25b51346a799"
+    },
+    {
+      "path": ".github/workflows/ace-gitops-candidate.yml",
+      "sha256": "ac3d6505989fbed72650df639d1a0b792d5cbcfb9b54058ed2516d54e99d6865"
+    },
+    {
+      "path": ".github/workflows/ace-nightly.yml",
+      "sha256": "00cc2243d505c181c0ab6a7669171f3a633904ff3e2e7299c8bf7a12ba7d30c5"
+    },
+    {
+      "path": ".github/workflows/ace-pnpm-worktrees.yml",
+      "sha256": "fd1027fd1660bfb7f7d8ca1e866aa5fbdbaeffb363bf9eafe929f4d3865c253c"
+    },
+    {
+      "path": ".github/workflows/ace-pr-review-readiness.yml",
+      "sha256": "dfa0ba45a350502936a1fe632f17ef236e558a4d21dda6f80479b050af459138"
+    },
+    {
+      "path": ".github/workflows/ace-riftri-worktrees.yml",
+      "sha256": "73b7bd2b32768bcb0c327a5d0b4eab178d23dc61dad3230267d95d6af89e64c2"
+    },
+    {
+      "path": ".github/workflows/ace-security.yml",
+      "sha256": "3e582a6177cd294222c7893ea3e076f73a0be5ca4c1a50ed33aa00be5e4cc9d9"
+    },
+    {
+      "path": ".github/workflows/ace-typescript-compatibility.yml",
+      "sha256": "977234c45e1566d1e998d6f8df7340f54c77fa2ec84ac1356557d0642071e990"
+    },
+    {
+      "path": ".github/workflows/hermes-native.yml",
+      "sha256": "c9eb9bdaa0351fec5da2133d8b837fa511344b25627d019f354b187cba3b7ea2"
+    },
+    {
+      "path": ".github/workflows/oci-publish.yml",
+      "sha256": "f55196f38086966dca5e488b407b9262a30c208c4d0302c3b4bd0792a2ff6d08"
+    },
+    {
+      "path": ".github/workflows/openspec.yml",
+      "sha256": "303d37d6fcc35e93b74342632fed7f6521a41569922fa93eb3c2c1445df34192"
+    },
+    {
+      "path": ".github/workflows/release-ledger.yml",
+      "sha256": "f85ac60536e7d368c3aed5372f0d03ee184eaecdd3c1819890f4d0a9d09ab20a"
+    },
+    {
+      "path": ".github/workflows/riftri-source-compatibility.yml",
+      "sha256": "b6f3763268460958b1266e95bd0941823ef49804a1d43628d6bb67c0985a4a2f"
+    },
+    {
+      "path": ".github/workflows/verify.yml",
+      "sha256": "6d21ad740e7cc52ad460811452f0e91514b0cf945d03c5d4c50c21cbc34aa055"
+    },
+    {
+      "path": ".node-version",
+      "sha256": "9185b9f67843cabfa8054f65ce47ce0b52036b0bfe07ae5a6b834d97cc127140"
+    },
+    {
+      "path": "eslint.config.mjs",
+      "sha256": "d4b28922a049db66b18267a2ab4db5d10b8c223c453902166336577a7d34532f"
+    },
+    {
+      "path": "infra/deployment/deployment-release.mjs",
+      "sha256": "c3d0a67ea977206a1bf33c52ee901b7bc899c462a3910d7a49f07f44c537e7a2"
+    },
+    {
+      "path": "infra/deployment/platform-runtime.json",
+      "sha256": "673020247274010be098a8ed363418c1b23c2c5dd9a47a1d727b9c04b255c8d9"
+    },
+    {
+      "path": "infra/deployment/prepare-deployment-candidate.mjs",
+      "sha256": "25edcfcccf5d5ab248f6c799ce58bc041d9927c2e5f80291291abd8f9eab4f1b"
+    },
+    {
+      "path": "infra/deployment/prepare-release-bundle.mjs",
+      "sha256": "d79b11bdb121d3fb9c5aee13f90e091f399dc3f141cdb2c2beac8ac1e4d363e8"
+    },
+    {
+      "path": "infra/deployment/release-automation-app.json",
+      "sha256": "7655efa71968fde00dba6e5410ab24ad90a42a38464d7f45f699df6573a5dc56"
+    },
+    {
+      "path": "infra/helm/README.md",
+      "sha256": "7ae147df7a2951d81bbf476f9b1fc5af1ea5e1b4b1cb6895246e80f8f9c5f9b1"
+    },
+    {
+      "path": "infra/helm/app-template.oci-ref",
+      "sha256": "4610c90064d97510fa0276c117116f079879d08234759a1fffffea67328e86c3"
+    },
+    {
+      "path": "infra/helm/buildkit-values.yaml",
+      "sha256": "8d37cbe5e083361f78a5174dd0ea79a6ad88d4b6b52b4afdc0077635a3f15620"
+    },
+    {
+      "path": "infra/helm/runner-values.yaml",
+      "sha256": "63a139b007921835c73224600366a8f8e26405734714918a84326579e99aff10"
+    },
+    {
+      "path": "infra/hermes/README.md",
+      "sha256": "e3536b8b2b29fbb7a783c22c3f37fbbcb1e4e54b5e5e75b9adb49e1e10c2284b"
+    },
+    {
+      "path": "infra/hermes/harbor-profile.json",
+      "sha256": "fa799c1d1beb178d4af14f4825d9c49c2eb4b78093f0e25359e57b7bbec30fe5"
+    },
+    {
+      "path": "infra/hermes/native-runtime.json",
+      "sha256": "f192f0f3cc7c3c07ad26b438fbe72b28c5c8b1483309904cb785183793b2017d"
+    },
+    {
+      "path": "infra/hermes/qualify.sh",
+      "sha256": "a772157b351a14ac97c940e7f0ad5b874d6328d91d3facf267ff1514329892fd"
+    },
+    {
+      "path": "infra/hermes/shared-oauth.json",
+      "sha256": "3a3ce71f721a8b57eea233eac8c7454a73a7c366908c5cdd4c3bde468a717eaa"
+    },
+    {
+      "path": "infra/hermes/tests/runner_profile_smoke.py",
+      "sha256": "9d90f35ff74179bf9a6ad681519bc44531214786798b832e41b207819f3ab2e8"
+    },
+    {
+      "path": "infra/hermes/tests/test_native_auxiliary_lineage.py",
+      "sha256": "a1b45cbf388d6fae117b4156d4ad84bcb9ab75e63c7e663ae6b6236e5362ccb3"
+    },
+    {
+      "path": "infra/hermes/tests/test_native_prune.py",
+      "sha256": "eca275a36662fcb547438d9d1b4dd6844de1b1a8376f71bb261e35595c19bc0b"
+    },
+    {
+      "path": "infra/hermes/tests/test_native_usage.py",
+      "sha256": "dcf492cd01ea999efb34940541d105a112afe37280937ac85d31c7f7b8f54874"
+    },
+    {
+      "path": "infra/hermes/tests/test_profile.py",
+      "sha256": "d9b790190efb0281743558fd091cefd9bbdca48ded39879d7aeb37567f351991"
+    },
+    {
+      "path": "infra/hermes/verify-native-runtime.py",
+      "sha256": "44c61b6a5b29e7f4d93946304cd06cf873e6388d816185869a59050a19fe06b3"
+    },
+    {
+      "path": "infra/k8s/flux/README.md",
+      "sha256": "5056c4f9b97a33bdec34317c8bb42a74c88787c08f1770de733f6126100614aa"
+    },
+    {
+      "path": "infra/k8s/harbor/kustomization.yaml",
+      "sha256": "19d3822727e100e4685cd023e72f6fb5a27d607571854f3ea3d368f3a86a8e7d"
+    },
+    {
+      "path": "infra/k8s/harbor/namespace.yaml",
+      "sha256": "949467b7849314e48512ad3bc37d6a3a431e6ef6eaed19c2d17f2f5715330db3"
+    },
+    {
+      "path": "infra/k8s/harbor/task-policy.yaml",
+      "sha256": "b5659c18fa84edc781473aac1887c904353eacd7aeeeb1e6a847c4d181edf38c"
+    },
+    {
+      "path": "infra/nix/README.md",
+      "sha256": "c0522cb2e67cba3e7bb71ba15c0a6352764b7b33723bfa97718297198ed94760"
+    },
+    {
+      "path": "infra/nix/flake.lock",
+      "sha256": "5cdad62503bdf1a54227914667ed38efbf3b2da6fb746d0d761d440c5262ce32"
+    },
+    {
+      "path": "infra/nix/flake.nix",
+      "sha256": "e20e04ba4779c50bae15a0c025bf2bb097fc5a9ea42f7d6787b16afeca398960"
+    },
+    {
+      "path": "infra/nix/node-version",
+      "sha256": "9185b9f67843cabfa8054f65ce47ce0b52036b0bfe07ae5a6b834d97cc127140"
+    },
+    {
+      "path": "infra/nix/patches/riftri/0001-agent-git-compat.patch",
+      "sha256": "dcc7ab1a701db8637f3c47501ca23d0b0d69efca82cfa4df6868f40962a6e7f5"
+    },
+    {
+      "path": "infra/nix/patches/riftri/0002-recursive-gitlink-regression.patch",
+      "sha256": "87803941287dd5177d588fccc2152e32a8ad07ec1f7e7cdc46ceb30b0a316066"
+    },
+    {
+      "path": "infra/nix/patches/riftri/LICENSE",
+      "sha256": "0b2d1dcd8d664c085dcea9a33b586fd7a875bf709d19af60b1bf9ed67a969c52"
+    },
+    {
+      "path": "infra/nix/pnpm.nix",
+      "sha256": "6720935bf79a58c0b43247b3328ed07d68dea987187ef3d717c74aaecce52636"
+    },
+    {
+      "path": "infra/nix/riftri-source.nix",
+      "sha256": "f6c776ef0f58dbcab7d31e319f213fcc79cc975ee6691fb01ed1196167cf2eaa"
+    },
+    {
+      "path": "infra/nix/riftri.nix",
+      "sha256": "30e2bc3312bdfb5f88b1162bbbd21f70b318bde99d5530c5aed465036d25aca2"
+    },
+    {
+      "path": "infra/oci-images/Dockerfile.codegraph",
+      "sha256": "e6c2cdd12ff1a2ec5a1aa3cdf08e54f9967908cb36b2eaadcc26dbbff4870a6d"
+    },
+    {
+      "path": "infra/oci-images/Dockerfile.runner",
+      "sha256": "25863c291d43b2a39e68f7292a5753899ab6e6dae94f8e868093c5e4710d3197"
+    },
+    {
+      "path": "infra/oci-images/buildkit-image.ref",
+      "sha256": "61d4299ed2125bd8bd44ee7300095dbe7a63803c82af26271cef98f716dac5ce"
+    },
+    {
+      "path": "infra/oci-images/codegraph-release.json",
+      "sha256": "262bea19e70cf4d06bd8f3c595af9e02290a9eff8fc69aba353501a5ff5407fd"
+    },
+    {
+      "path": "infra/oci-images/runner-image-inputs.json",
+      "sha256": "60fff509f351e579d4d9d5a825986d7f5a223f66c821f00f6268b2cc3c55e4f9"
+    },
+    {
+      "path": "infra/patches/hermes/0001-flat-native-worktree-placement.patch",
+      "sha256": "9f6b9240467ea4858b65a14ca0ea7a9e2a942f99eaa7269fd0d9e383c42c1209"
+    },
+    {
+      "path": "infra/patches/hermes/0002-native-empty-archive-recovery.patch",
+      "sha256": "b82be48e636df46aaccd35a22dd3c1bc65f53ec0aa2e63da15a6c00e53caaf18"
+    },
+    {
+      "path": "infra/patches/hermes/0003-native-file-search-no-printf.patch",
+      "sha256": "a8f5518a6eb35a95091e18e9f2dd974dcfb54196dcafd82e3586ff1829c02cf2"
+    },
+    {
+      "path": "infra/patches/hermes/0004-native-prune-preserve-evidence.patch",
+      "sha256": "d6440f16b6fb2a207411a3528cb8395c477a7dcd2d216653d6e6a735cbf113bb"
+    },
+    {
+      "path": "infra/patches/hermes/0005-native-auxiliary-usage-lineage.patch",
+      "sha256": "2b22e5d12abc3527ccb18b6876680f8db76d4c77f877ebbfff115aa53fe1063e"
+    },
+    {
+      "path": "infra/patches/hermes/0006-native-tool-search-selective-eager.patch",
+      "sha256": "08caac65b5ea270754a0af3d9c4774b21432ce619f19bd2c75f89abedcc11164"
+    },
+    {
+      "path": "infra/patches/hermes/0007-native-request-component-observation.patch",
+      "sha256": "1261588fdab930fdead2e25af702cf7f3b6e2d6e350ddb2cf629563a2d1bd98c"
+    },
+    {
+      "path": "infra/patches/hermes/0008-native-eager-mcp-bridge-recovery.patch",
+      "sha256": "80493d488a487c7b970c665e3042abe479b222ad2d1ee3a32905c713634babca"
+    },
+    {
+      "path": "infra/patches/hermes/LICENSE",
+      "sha256": "821556e6336796450ab852d375117b48a4887e71d255794fd6318d99982a5ab6"
+    },
+    {
+      "path": "infra/pnpm/README.md",
+      "sha256": "963573ab2023a1b7cbc79a1fab5eb68f4f8cf243883388fec846aa03abc04b86"
+    },
+    {
+      "path": "infra/pnpm/pnpm_runtime.py",
+      "sha256": "7335b8b02a13f4061cdecf1bc75c70d809f1b44f78f6d65b92ee16541592e6b1"
+    },
+    {
+      "path": "infra/pnpm/qualify-pnpm-layout.mjs",
+      "sha256": "16383d5cfd5c4ceddf9f313380cf7b3db7a58fdb7c0595fbd4e98e28b1d35605"
+    },
+    {
+      "path": "infra/pnpm/qualify-pnpm-worktrees.sh",
+      "sha256": "caa69c1eb4ec251faa37c81edba02a9774db803b0481b395ae3dcea41d0d20f2"
+    },
+    {
+      "path": "infra/pnpm/tests/pnpm-layout-qualification.test.mjs",
+      "sha256": "0da47c2178861973f9e74f8fffe320d5c66a10602ae605022529e2ccff2a5762"
+    },
+    {
+      "path": "infra/release/deployment-impact.json",
+      "sha256": "9b0edd9509a22ee88f55db91292d847c8624d60b4255595e16d5224eaeccd739"
+    },
+    {
+      "path": "infra/release/deployment-targets.json",
+      "sha256": "b9fede6282ce9ac3eff705c15d6f9dda281461414eb7c6ab2b4a43497c97be66"
+    },
+    {
+      "path": "infra/release/image-build-inputs.json",
+      "sha256": "621841b6e97b94e45e4d7b785047a152870461d3d7632d0bf70f003be5100407"
+    },
+    {
+      "path": "infra/scripts/bootstrap-local-nix.sh",
+      "sha256": "1e0821bc49545b2c2e5e83a112533a9626bf0397869d196554cc736f04e9396f"
+    },
+    {
+      "path": "infra/scripts/build-codegraph-image.sh",
+      "sha256": "9eacff64a1bed5a29cef7549a7f3f8ede9bc656041c6ead8aedf400b236d247d"
+    },
+    {
+      "path": "infra/scripts/build-harbor-runner-image.sh",
+      "sha256": "bf92188e363c84eacd1f0bb6946aa3c5ee0e779ee7c6b50be3fc12b257f9141a"
+    },
+    {
+      "path": "infra/scripts/fetch-harbor-kubernetes-source.sh",
+      "sha256": "a8f06088a530e246e8a8f2397ba3e8d5b3a98b0af622a4e625a9a2882342cf61"
+    },
+    {
+      "path": "infra/scripts/fetch-hermes-runtime-source.sh",
+      "sha256": "50df186ab210f9562dbfcc8b90270a393d9f7f877789d504b9fc4b609caf022d"
+    },
+    {
+      "path": "infra/scripts/harbor_hermes_codex_oauth.py",
+      "sha256": "57a0596f9887421bdc74fe7bc720a15d02bdf332dff0390fb0ba142456d6ade2"
+    },
+    {
+      "path": "infra/scripts/harbor_kubernetes_exec_proxy.py",
+      "sha256": "e5195d9563e66ba9c915dd6e9665bc4f12f7412f7ff3aa767093daccf8ade224"
+    },
+    {
+      "path": "infra/scripts/harbor_native_usage.py",
+      "sha256": "94f839badde0586a76e2103f9a7966c03dbd2578d78ef8b207ba563a4342b705"
+    },
+    {
+      "path": "infra/scripts/harbor_oauth_lease.py",
+      "sha256": "e4fd7b4513a17ac87f06d627af6fb5eeab671d52c2c0e5a7304c9be1e2bc691d"
+    },
+    {
+      "path": "infra/scripts/harbor_openbao_oauth.py",
+      "sha256": "ad0194fb79c2b86316efdda6f9e4000b75f0037064ba64b8c4320ddd87ea27c7"
+    },
+    {
+      "path": "infra/worktrees/README.md",
+      "sha256": "ea7fa1744e2a68a2548c4c9cf8177858f62749af22c8a2eca15fb7bf82cd5eb9"
+    },
+    {
+      "path": "infra/worktrees/git-worktree-lifecycle.mjs",
+      "sha256": "d74b799a220483fee9cf1efa17755f6a1fb18100871b79b4df2c7523a1628d36"
+    },
+    {
+      "path": "infra/worktrees/tests/git-worktree-lifecycle.contracts.test.ts",
+      "sha256": "d135588bcd3c3cd0c47acf681fae4f3e92935a36b3479a9fdc561a1f1579e8b7"
+    },
+    {
+      "path": "infra/worktrees/tests/riftri-ace-checkout-readiness.sh",
+      "sha256": "3005dc3fc5f8c9dc4b14c3bc2698546fed415eed5685b64fadc58cf440a2b02f"
+    },
+    {
+      "path": "infra/worktrees/tests/riftri-hermes-hardening-probe.py",
+      "sha256": "0a43e057b7262ede5f576743be893165cce31bba82b103c21c9118baa4a1d12c"
+    },
+    {
+      "path": "infra/worktrees/tests/riftri-portable-qualification.sh",
+      "sha256": "b6cad7bf4f4964d9309b83b98033cb3b457157b8a094b4e0163eea31384d4b46"
+    },
+    {
+      "path": "infra/worktrees/tests/riftri-source-compatibility.py",
+      "sha256": "8077d2f979a398cb91ddb78ddefa3a8d9adf3c1543b900c98d9f88f0b08c0e0e"
+    },
+    {
+      "path": "infra/worktrees/tests/riftri-source-qualification.sh",
+      "sha256": "4ce7e462265869b8e1b734251255c2d7c373e595263b523cf5e7df3ac3000c14"
+    },
+    {
+      "path": "integrations/hermes/ace-workspace-routing/__init__.py",
+      "sha256": "4954ef380238cd52fd0ec4ecc11307dd6a64ddf1c323b225cab552e1c5b5b64f"
+    },
+    {
+      "path": "integrations/hermes/ace-workspace-routing/plugin.yaml",
+      "sha256": "08885288b4bb2c3f33a1a28fb768f4b49907240abc1ae2748d8876e8588106d7"
+    },
+    {
+      "path": "integrations/hermes/harbor_task_terminal/__init__.py",
+      "sha256": "6e8b81cff379567192f0108a4764c733ec54d8119caf3d1f411b3f9fd3c35891"
+    },
+    {
+      "path": "integrations/hermes/harbor_task_terminal/plugin.yaml",
+      "sha256": "3e9c3a3364c40f2a3b487cfa01aede6307a10953924e16367c3a89aaf3347141"
+    },
+    {
+      "path": "integrations/hermes/harbor_task_terminal/transport.py",
+      "sha256": "0fc0ddc9502fc627b0cb8538686ec979dfbf9125d7ab9f69ff41fd7e263788f0"
+    },
+    {
+      "path": "integrations/hermes/harbor_task_terminal/upstream_dispatch/LICENSE",
+      "sha256": "5f79d321c17de8ef6e5f34967dc5b484afebeeefd87180890d9741941f6b815f"
+    },
+    {
+      "path": "integrations/hermes/harbor_task_terminal/upstream_dispatch/UPSTREAM.md",
+      "sha256": "b61d62e979b49662da6ff9c0cb027d07eeb31f787fbd8dd3f645d82246c64332"
+    },
+    {
+      "path": "integrations/hermes/harbor_task_terminal/upstream_dispatch/__init__.py",
+      "sha256": "c5a228b32ddc20da33d8822267cc923d69a8e0e5e8f8a0e406b1ac7e3dad6b75"
+    },
+    {
+      "path": "integrations/hermes/harbor_task_terminal/upstream_dispatch/dispatch_env.py",
+      "sha256": "b8c108a2f4102fb3450e6fe4ac44f4b43431cb8f09600c47290333fd9a8130c8"
+    },
+    {
+      "path": "integrations/hermes/harbor_task_terminal/upstream_dispatch/plugin.yaml",
+      "sha256": "248e56d2b1c3e551893e74b14c039791baeacd377bb0c7cd4355211f9ef58bcb"
+    },
+    {
+      "path": "integrations/hermes/harbor_task_terminal/upstream_dispatch/provider.py",
+      "sha256": "f69ff8ae83fcca72983c9d4120021c0853dac1b0adf0da9cbbe7bc83aecf4e86"
+    },
+    {
+      "path": "knip.jsonc",
+      "sha256": "340b9ccb44eef2f915c5e0001c612c59d787984db3d1f67647c99f8d09fa3851"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "5f5558c3064afcd25060519ab7368f8914e3295c4f13f5ca8505e8fe2bc46e05"
+    },
+    {
+      "path": "package.json",
+      "sha256": "d3e6d21ba92b32eec18ec6b4d0ab47c33e9d3c101c579048afec1de76b6c6c4b"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha256": "1a8b2ef065686db61407685a473dfa8c9d810c87de3b80169acca65568232e01"
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "sha256": "7043add1d00a58589a58df45324d2d9907aa19c9e147074d908ad74b8b587f43"
+    },
+    {
+      "path": "profiles/native-codegraph.yaml",
+      "sha256": "97610ede22d7e4c8e1dc28cb4108631d997a2f5e53954334c3e9d0bb3ab42792"
+    },
+    {
+      "path": "tsconfig.eslint.json",
+      "sha256": "6defceda11bc1088faef269ee7aa2854da8813b1fd53c1fb190cc29dda4ebb8d"
+    },
+    {
+      "path": "tsconfig.json",
+      "sha256": "4bc214954d76f745830a5ede205ff627f593da4d7105dd0ed198a3eb413f252f"
+    }
+  ],
+  "images": [
+    {
+      "name": "codegraph",
+      "reference": "ghcr.io/chris-madsen/new-ace-codegraph@sha256:f06edaff74521dfb829029bb4339d5707a1df64d047f4d8c6e6a37c5547c62f4",
+      "sourceSha": "b94c386cef355ffa28a4e84b296df29d53051896",
+      "sbom": {
+        "path": "codegraph.spdx.json",
+        "sha256": "7340252a22f90c3860c7a1f0bc5981fb7d0e85d734e773ca4d795443e94689ba"
+      },
+      "archiveSha256": "3f71914455851d3787378f748267bdf11721e86a64a3e28db0dd198d5c1098b4",
+      "provenance": "GitHub Actions build provenance attestation pushed to registry"
+    },
+    {
+      "name": "harbor-runner",
+      "reference": "ghcr.io/chris-madsen/new-ace-harbor-runner@sha256:c31115e80d57fc8ac3eda0f8d911ee9ef797ba69a621c2100819e7751332363b",
+      "sourceSha": "b94c386cef355ffa28a4e84b296df29d53051896",
+      "sbom": {
+        "path": "harbor-runner.spdx.json",
+        "sha256": "5af18d66a08a3b3a579aa797842610627d05f5e92a1fa61e277e9cd5522c2180"
+      },
+      "archiveSha256": "27f42202c97209dc0838a2896bfb4ecfe698cee98ee710ce28861732d619f6d4",
+      "provenance": "GitHub Actions build provenance attestation pushed to registry"
+    }
+  ],
+  "charts": [
+    {
+      "name": "app-template",
+      "version": "4.5.0",
+      "reference": "oci://ghcr.io/bjw-s-labs/helm/app-template@sha256:1a39cfda7c319682a75f6aa59769327b9d0224e364f822d058d24874fcae4822"
+    }
+  ],
+  "platform": {
+    "targetPlatform": "linux/amd64",
+    "nixFlakeLockSha256": "5cdad62503bdf1a54227914667ed38efbf3b2da6fb746d0d761d440c5262ce32",
+    "runtimeVersions": {
+      "schemaVersion": 1,
+      "k3sVersion": "1.37.2+k3s1",
+      "openbaoVersion": "2.7.3",
+      "fluxVersion": "2.10.0",
+      "fluxControllerImages": [
+        "ghcr.io/fluxcd/helm-controller:v1.7.1",
+        "ghcr.io/fluxcd/kustomize-controller:v1.10.1",
+        "ghcr.io/fluxcd/notification-controller:v1.10.0",
+        "ghcr.io/fluxcd/source-controller:v1.10.1"
+      ],
+      "sharedPlatformRepository": "chris-madsen/Hybrid-RAG",
+      "sharedPlatformCommit": "68bcf196bc39405dc650f9439625553476ec6a20",
+      "sharedPlatformDeploymentVersion": "0.30.12",
+      "bifrostImage": "ghcr.io/chris-madsen/hybrid-rag-bifrost@sha256:c153b6b28a53c4c4157f6488d4475ee35948b23c6f8704cfeae14bb1177bd65d",
+      "fluxControllerPins": {
+        "schemaVersion": 1,
+        "fluxVersion": "2.10.0",
+        "platform": "linux/amd64",
+        "controllers": [
+          {
+            "name": "helm-controller",
+            "tag": "ghcr.io/fluxcd/helm-controller:v1.7.1",
+            "indexDigest": "sha256:54526cc6ed1202d71d44c310676448065664f3255ad671d9a69ac26f904e617a",
+            "amd64ManifestDigest": "sha256:cb69af98bf251ef50951bbd01834360977066b85abfcff99a5075c3528eedd13"
+          },
+          {
+            "name": "kustomize-controller",
+            "tag": "ghcr.io/fluxcd/kustomize-controller:v1.10.1",
+            "indexDigest": "sha256:37db29b25dae35b881a5e064acedb0cc954442da453a39eaa0eab7a90dbecc4e",
+            "amd64ManifestDigest": "sha256:641ce1625e648f883d44765affbe44bcef8ed7e0c334f03761bcf5c36561eedb"
+          },
+          {
+            "name": "notification-controller",
+            "tag": "ghcr.io/fluxcd/notification-controller:v1.10.0",
+            "indexDigest": "sha256:9f58b9532ec9d3ccf539cd3ccdf283477a5dcb7777b922db5477d8bbd4d3767c",
+            "amd64ManifestDigest": "sha256:49a961cf36f842780327540c8fbac93e60e965066d7a204cb56b182c34704bd8"
+          },
+          {
+            "name": "source-controller",
+            "tag": "ghcr.io/fluxcd/source-controller:v1.10.1",
+            "indexDigest": "sha256:611b6bca3eae95bcff471414d1fb14a4ab83d7f14e609cccef2bd389c121f37e",
+            "amd64ManifestDigest": "sha256:0d0012714ea71c4adceb87f21a880801d2a366a426f9bff382491eb1380f2bc3"
+          }
+        ]
+      }
+    },
+    "role": "shared platform dependency; not installed by release"
+  },
+  "dependencies": {
+    "runner": {
+      "harborRevision": "33e3a17b639bdb9b34a07f6418a9fe3d68fe7887",
+      "hermesRevision": "9527545eb284651cfa73297a1893a90a905c0d7c",
+      "pythonImage": "docker.io/library/python@sha256:e60ad028afdcdd14772a3d46decf0eaf616720f9102aeb4397a2045ff6718c3d",
+      "uvImage": "ghcr.io/astral-sh/uv@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d",
+      "pythonVersion": "3.14",
+      "hermesRepository": "https://github.com/chris-madsen/hermes-agent.git",
+      "hermesTree": "7ed95bd203e9610e4d58ae1654364fb09ff0196e"
+    },
+    "codegraph": {
+      "version": "1.6.7",
+      "platform": "linux-x64",
+      "url": "https://github.com/colbymchenry/codegraph/releases/download/v1.6.7/codegraph-linux-x64.tar.gz",
+      "sha256": "55910bef8053997c5ffd0224e87d6543a498f0ad7ac320458fb33df662217a16"
+    },
+    "lockFiles": [
+      {
+        "path": "hermes.uv.lock",
+        "sha256": "97367c6bf21aa3711bae5aa0d0662d9a68585a03a2a9d11cd9b17393435c4f91"
+      },
+      {
+        "path": "harbor.uv.lock",
+        "sha256": "9cfbeb04fea154f3720fa7f4478899a1476812f630fd0db3a01e2817b55238e0"
+      }
+    ]
+  },
+  "benchmarkEvidence": null,
+  "localControlArchive": null,
+  "qualification": {
+    "status": "PUBLISHED_EXPERIMENTAL",
+    "deployment": "NOT_RUN",
+    "stable": false,
+    "qualityAndEconomics": "NOT_QUALIFIED",
+    "benchmarkArtifacts": "not included"
+  }
+}
