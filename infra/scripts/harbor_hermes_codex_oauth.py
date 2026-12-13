@@ -667,7 +667,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         if not isinstance(uid, str) or not uid:
             raise RuntimeError("Harbor task pod UID is unavailable")
         from scripts.harbor_kubernetes_exec_proxy import _validate_pod
-        _validate_pod(api, namespace, pod_name, uid)
+        _validate_pod(cast(object, api), namespace, pod_name, uid)
         return {"api": api, "namespace": namespace, "pod": pod_name, "uid": uid}
 
     def _openbao_session(self, task_uid: str, task_api: Any) -> OpenBaoOAuthStoreSession:
@@ -728,7 +728,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         pod = await asyncio.to_thread(api.read_namespaced_pod, name=pod_name, namespace=namespace)
         if getattr(getattr(pod, "metadata", None), "uid", None) != expected_uid:
             raise RuntimeError("Harbor task pod was replaced during trusted execution")
-        _validate_pod(api, namespace, pod_name, expected_uid)
+        _validate_pod(cast(object, api), namespace, pod_name, expected_uid)
         timeout_sec = max(1, int(timeout + 0.999))
         if stdin_data is not None and len(stdin_data) > 32768:
             # Harbor exec has no stdin parameter. Its native tar upload avoids
