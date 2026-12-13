@@ -41,7 +41,7 @@ jobs:
           python-version: '3.14'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: '22'
+          node-version-file: .node-version
       - name: Apply exact source patches and build candidate
         run: |
           set -euo pipefail

@@ -37,7 +37,8 @@
     "infra/scripts/",
     "infra/oci-images/",
     "infra/hermes/",
-    "infra/deployment/"
+    "infra/deployment/",
+    ".node-version"
   ],
   "images": {
     "codegraph": [

@@ -20,7 +20,7 @@ jobs:
           python-version: '3.14'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22.22.2'
+          node-version-file: .node-version
       - name: Fetch exact reviewed Hermes fork
         run: |
           mkdir -p .cache

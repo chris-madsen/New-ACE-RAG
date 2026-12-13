@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
-          node-version: '22.22.2'
+          node-version-file: .node-version
       - name: Select and validate exact release request
         id: request
         env:
@@ -112,7 +112,7 @@ jobs:
           cp "$RUNNER_TEMP/runner-oci/inputs.json" "$assets/harbor-runner-inputs.json"
           PUBLISH
       - name: Generate and retain SPDX SBOM
-        uses: anchore/sbom-action@f8bdd1d8ac5e901a77a92f111440fdb1b593736b
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ghcr.io/chris-madsen/new-ace-codegraph@${{ steps.publish.outputs.codegraph_digest }}
           registry-username: ${{ github.actor }}
@@ -123,7 +123,7 @@ jobs:
           upload-artifact: true
           upload-release-assets: false
       - name: Generate and retain Runner SPDX SBOM
-        uses: anchore/sbom-action@f8bdd1d8ac5e901a77a92f111440fdb1b593736b
+        uses: anchore/sbom-action@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
         with:
           image: ghcr.io/chris-madsen/new-ace-harbor-runner@${{ steps.publish.outputs.harbor_runner_digest }}
           registry-username: ${{ github.actor }}
@@ -140,13 +140,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Attest the published image digest
-        uses: actions/attest-build-provenance@c074443f1aee8d4aeeae555aebba3282517141b2
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/chris-madsen/new-ace-codegraph
           subject-digest: ${{ steps.publish.outputs.codegraph_digest }}
           push-to-registry: true
       - name: Attest the published Runner digest
-        uses: actions/attest-build-provenance@c074443f1aee8d4aeeae555aebba3282517141b2
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ghcr.io/chris-madsen/new-ace-harbor-runner
           subject-digest: ${{ steps.publish.outputs.harbor_runner_digest }}

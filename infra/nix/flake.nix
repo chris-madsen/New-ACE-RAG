@@ -5,12 +5,13 @@
   outputs = { nixpkgs, riftri-src, ... }: let
     system = "x86_64-linux";
     pkgs = import nixpkgs { inherit system; };
+    nodeVersion = builtins.replaceStrings ["\n" "\r"] ["" ""] (builtins.readFile ./node-version);
     pnpm = import ./pnpm.nix { inherit pkgs; };
     riftri = import ./riftri-source.nix { inherit pkgs riftri-src; };
-  in {
+  in assert pkgs.nodejs_24.version == nodeVersion; {
     packages.${system} = { ace-pnpm = pnpm; ace-riftri = riftri; ace-riftri-upstream = import ./riftri.nix { inherit pkgs; }; };
     devShells.${system}.default = pkgs.mkShell {
-      packages = with pkgs; [ python314 uv nodejs_22 git curl jq kubernetes-helm kubectl buildkit runc skopeo ] ++ [ pnpm riftri ];
+      packages = with pkgs; [ python314 uv nodejs_24 git curl jq kubernetes-helm kubectl buildkit runc skopeo ] ++ [ pnpm riftri ];
       LD_LIBRARY_PATH = "${pkgs.stdenv.cc.cc.lib}/lib";
       OPENSPEC_TELEMETRY = "0";
       OPENSPEC_NO_UPDATE_CHECK = "1";

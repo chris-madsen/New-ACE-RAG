@@ -1,0 +1,31 @@
+# Ported from Hybrid-RAG; retain weekly reviewed dependency updates.
+# Only configure package ecosystems actually present in New ACE.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    groups:
+      first-party-actions:
+        patterns:
+          - "actions/*"
+      codeql:
+        patterns:
+          - "github/codeql-action*"
+  - package-ecosystem: "nix"
+    directory: "/infra/nix"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+  - package-ecosystem: "docker"
+    directory: "/infra/oci-images"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+    # JSON-pinned build arguments and native upstream commits need explicit
+    # coordinated updates; Dependabot alone does not maintain those pins.
