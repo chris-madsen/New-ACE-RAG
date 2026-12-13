@@ -1,0 +1,53 @@
+[project]
+name = "new-ace-rag"
+version = "0.0.0"
+requires-python = ">=3.12,<3.15"
+dependencies = ["pydantic>=2.12,<3", "icontract>=2.7,<3"]
+
+[dependency-groups]
+dev = ["basedpyright>=1.39,<2", "ruff>=0.15,<1", "hypothesis>=6.140,<7", "import-linter>=2.5,<3"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py312"
+extend-exclude = [".venv", "node_modules", ".agents"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "B", "ANN", "RUF"]
+
+[tool.importlinter]
+root_packages = ["new_ace"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Domain is independent of adapters"
+type = "layers"
+layers = ["new_ace.adapters", "new_ace.domain"]
+
+[[tool.importlinter.contracts]]
+name = "Domain has no boundary or IO dependencies"
+type = "forbidden"
+source_modules = ["new_ace.domain"]
+forbidden_modules = ["pydantic", "subprocess", "socket", "requests", "httpx", "hermes_state", "hermes_state_sessions", "hermes_cli", "agent", "run_agent", "kubernetes"]
+
+[[tool.importlinter.contracts]]
+name = "Runtime cannot import test or benchmark oracles"
+type = "forbidden"
+source_modules = ["new_ace"]
+forbidden_modules = ["tests", "benchmarks"]
+
+[tool.basedpyright]
+include = ["."]
+exclude = ["**/.venv", "**/node_modules", "**/__pycache__", "**/.agents", "**/.git", "**/dist", "**/build"]
+extraPaths = ["src", "infra/ci/type-safety"]
+pythonVersion = "3.12"
+typeCheckingMode = "strict"
+reportAny = "error"
+reportExplicitAny = "error"
+reportMatchNotExhaustive = "error"
+reportIgnoreCommentWithoutRule = "error"
+reportUnnecessaryTypeIgnoreComment = "error"
+reportUnannotatedClassAttribute = "error"
+reportUnreachable = "error"

@@ -70,6 +70,14 @@ The system SHALL prefer pinned maintained native integrations, with traceable so
 - **WHEN** a module is designed
 - **THEN** native Hermes Python/uv is preferred; TS/Effect/pnpm and TypeSpec are used only for justified modules or selected versioned contracts
 
+#### Scenario: Type-safe first-party implementation
+- **WHEN** a pull request adds or changes Python, JavaScript or TypeScript
+- **THEN** the required verification job runs strict static checks, rejects new diagnostic debt and unchecked suppressions, validates untrusted input at typed boundaries and checks closed-state exhaustiveness and domain invariants with executable tests; new domain code has no legacy allowances
+
+#### Scenario: Architecture fitness
+- **WHEN** a domain module imports effectful adapters or prohibited dependencies, or runtime code imports test or benchmark oracles
+- **THEN** the architecture contract fails; negative compiler and import probes prove that the gates reject intentionally invalid code
+
 ### Requirement: AC-027 — Deferred extensions boundary
 
 The foundation SHALL remain usable without diagnostics, document RAG or temporal-memory providers; later extensions retain independent qualification and authorization boundaries. (Trace: FR-16,18; NFR-08,10)

@@ -7,13 +7,38 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version-file: .node-version
       - name: Deterministic checks
         run: sh infra/ci/verify.sh
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.14.10'
+      - name: Install exact quality toolchains
+        run: |
+          python -m pip install --disable-pip-version-check uv==0.12.3
+          uv sync --locked
+          npm ci --ignore-scripts --strict-peer-deps
+      - name: Blocking type safety, ADT and architecture gates
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PYTHONPATH: src:infra/ci/type-safety
+        run: |
+          npm run check
+          npm run lint
+          if [ -n "$BASE_SHA" ]; then
+            .venv/bin/python infra/ci/type-safety/gate.py "$BASE_SHA"
+          else
+            .venv/bin/python infra/ci/type-safety/gate.py
+          fi
+          .venv/bin/python -m unittest discover -s infra/ci/type-safety/tests
+          .venv/bin/lint-imports pyproject.toml --no-cache
+          .venv/bin/python infra/ci/type-safety/negative_probes.py
+          git diff --exit-code
