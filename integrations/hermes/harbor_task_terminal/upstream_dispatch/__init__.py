@@ -11,10 +11,20 @@ session. The contract is in ``dispatch_env.py`` and README.md.
 
 from __future__ import annotations
 
+from typing import Protocol, runtime_checkable
+
 from .provider import DispatchProvider
 
 
-def register(ctx) -> None:
+@runtime_checkable
+class DispatchContext(Protocol):
+    def get_config(self, key: str, default: object = None) -> object: ...
+    def register_terminal_environment_provider(self, provider: DispatchProvider) -> object: ...
+
+
+def register(ctx: object) -> None:
+    if not isinstance(ctx, DispatchContext):
+        raise RuntimeError("Dispatch registration context unavailable")
     ctx.register_terminal_environment_provider(DispatchProvider(get_config=ctx.get_config))
 
 

@@ -23,11 +23,13 @@ import subprocess
 import tempfile
 import uuid
 from pathlib import Path
-from typing import Any, Optional
+from collections.abc import Mapping
+from importlib import import_module
+from typing import IO, cast, final
 
 from hermes_constants import get_hermes_home
 from tools.environments.base import BaseEnvironment, EnvironmentConnectionError
-from tools.environments.base_output import _popen_bash
+from tools.environments.base_output import ProcessHandle
 from tools.environments.file_sync import FileSyncManager, iter_sync_files, quoted_mkdir_command, quoted_rm_command
 from tools.environments.remote_common import bash_argv, prepend_unset, resolve_passthrough_env
 
@@ -37,7 +39,7 @@ _JOB_TIMEOUT_S = 120
 _STDERR_TAIL = 600
 
 
-def resolve_image(task_image: Optional[str], configured: Optional[str]) -> str:
+def resolve_image(task_image: str | None, configured: object) -> str:
     """The per-task image Hermes passes (batch runs), else the plugin's ``image`` setting, else
     Hermes' default sandbox image. The program decides what an image means on its platform."""
     for value in (task_image, configured):
@@ -61,6 +63,7 @@ def _tail(text: str) -> str:
     return text if len(text) <= _STDERR_TAIL else "..." + text[-_STDERR_TAIL:]
 
 
+@final
 class DispatchEnvironment(BaseEnvironment):
     """Spawn-per-call: every command is one ``<program> exec <id> bash -c <script>`` process."""
 
@@ -71,8 +74,8 @@ class DispatchEnvironment(BaseEnvironment):
     _passwordless_sudo_probe_supported = True
 
     def __init__(self, program: list[str], cwd: str = "~", timeout: int = 60, task_id: str = "default",
-                 image: str = "", persistent: bool = True, resources: Optional[dict] = None,
-                 sync_files: bool = True, spawn_timeout: int = 300):
+                 image: str = "", persistent: bool = True, resources: Mapping[str, object] | None = None,
+                 sync_files: bool = True, spawn_timeout: int = 300) -> None:
         super().__init__(cwd=cwd, timeout=timeout)
         self.program = list(program)
         self.image = image
@@ -80,7 +83,7 @@ class DispatchEnvironment(BaseEnvironment):
         self.sandbox_id = sandbox_id(task_id, persistent)
         self._resources = resources or {}
         self._spawned = False
-        self._sync_manager: Optional[FileSyncManager] = None
+        self._sync_manager: FileSyncManager | None = None
 
         self._job("spawn", timeout=spawn_timeout)
         self._spawned = True
@@ -121,10 +124,10 @@ class DispatchEnvironment(BaseEnvironment):
         except subprocess.TimeoutExpired:
             raise EnvironmentConnectionError(
                 f"dispatch program `{operation}` for {self.sandbox_id} timed out after {timeout:.0f}s",
-                retry_hint="Check the dispatch program and its platform, then retry.")
+                retry_hint="Check the dispatch program and its platform, then retry.") from None
         except OSError as exc:
             raise EnvironmentConnectionError(f"dispatch program could not start: {exc}",
-                                             retry_hint="Check plugins.entries.dispatch.settings.program.")
+                                             retry_hint="Check plugins.entries.dispatch.settings.program.") from exc
         if result.returncode != 0:
             raise EnvironmentConnectionError(
                 f"dispatch program `{operation}` for {self.sandbox_id} exited {result.returncode}: "
@@ -134,13 +137,14 @@ class DispatchEnvironment(BaseEnvironment):
     def _exec_argv(self, argv: list[str]) -> list[str]:
         return [*self.program, "exec", self.sandbox_id, *argv]
 
-    def _exec(self, script: str, *, timeout: float = _JOB_TIMEOUT_S, stdin: Any = subprocess.DEVNULL,
-              stdout: Any = subprocess.PIPE) -> subprocess.CompletedProcess:
+    def _exec(self, script: str, *, timeout: float = _JOB_TIMEOUT_S, stdin: int | IO[bytes] | None = subprocess.DEVNULL,
+              stdout: int | IO[bytes] | None = subprocess.PIPE) -> subprocess.CompletedProcess[bytes]:
         return subprocess.run(self._exec_argv(["bash", "-c", script]), stdin=stdin, stdout=stdout,
                               stderr=subprocess.PIPE, timeout=timeout, check=False, env=self._job_env("exec"))
 
-    def _exec_checked(self, script: str, what: str, **kwargs) -> subprocess.CompletedProcess:
-        result = self._exec(script, **kwargs)
+    def _exec_checked(self, script: str, what: str, *, timeout: float = _JOB_TIMEOUT_S,
+                      stdin: int | IO[bytes] | None = subprocess.DEVNULL) -> subprocess.CompletedProcess[bytes]:
+        result = self._exec(script, timeout=timeout, stdin=stdin)
         if result.returncode != 0:
             raise EnvironmentConnectionError(
                 f"{what} failed (exit {result.returncode}): {_tail(result.stderr.decode(errors='replace'))}",
@@ -158,21 +162,29 @@ class DispatchEnvironment(BaseEnvironment):
             self._sync_manager.sync()  # rate-limited internally
 
     def _run_bash(self, cmd_string: str, *, login: bool = False, timeout: int = 120,
-                  stdin_data: str | None = None) -> subprocess.Popen:
+                  stdin_data: str | None = None) -> ProcessHandle:
         """Skill and ``terminal.env_passthrough`` values travel in the program's environment with their
         names in ``HERMES_SANDBOX_ENV`` (``docker exec -e NAME`` copies one from there), never in argv.
         Profile-scoped names the active scope lacks are unset inside the sandbox."""
         values, unset_names = resolve_passthrough_env()
         cmd = self._exec_argv(bash_argv(prepend_unset(cmd_string, unset_names), login))
         env = {**self._job_env("exec"), **values, "HERMES_SANDBOX_ENV": " ".join(sorted(values))}
-        return _popen_bash(cmd, stdin_data, env=env)
+        # Use the pinned native helper (including its async stdin writer).
+        spawn = cast(object, getattr(import_module("tools.environments.base_output"), "_popen_bash", None))
+        if not callable(spawn):
+            raise RuntimeError("Native Hermes process launcher unavailable")
+        result = spawn(cmd, stdin_data, env=env)
+        if not isinstance(result, subprocess.Popen):
+            raise RuntimeError("Native Hermes process launcher returned an invalid handle")
+        # _popen_bash always sets text=True and UTF-8 encoding.
+        return cast(subprocess.Popen[str], result)
 
-    def exec_prefix(self, *, user: Optional[str] = None, interactive: bool = True) -> Optional[list[str]]:
+    def exec_prefix(self, *, user: str | None = None, interactive: bool = True) -> list[str] | None:
         """Local argv running its remainder in the sandbox, so Bot Desktop, ``computer_use`` and the
         browser follow the terminal here. *user* is the program's concern and is ignored."""
         return self._exec_argv([]) if self._spawned else None
 
-    def cleanup(self, force_remove: bool = False):
+    def cleanup(self, force_remove: bool = False) -> None:
         """Pause a persistent sandbox (idle reaping and session close; the next command resumes it).
         Delete a throwaway one, or any one on an explicit teardown (``force_remove``)."""
         if not self._spawned:
@@ -214,6 +226,7 @@ class DispatchEnvironment(BaseEnvironment):
                     shutil.copy2(host_path, staged)
             tar = subprocess.Popen(["tar", "-chf", "-", "-C", staging, "."], stdin=subprocess.DEVNULL,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            assert tar.stdout is not None
             try:
                 result = self._exec(f"tar xf - --no-overwrite-dir -C {shlex.quote(base)}", stdin=tar.stdout,
                                     timeout=120)

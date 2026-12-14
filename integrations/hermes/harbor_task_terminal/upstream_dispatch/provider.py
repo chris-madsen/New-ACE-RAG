@@ -6,7 +6,11 @@ import logging
 import os
 import shlex
 import shutil
-from typing import Any, Callable, Optional
+from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING, cast
+
+if TYPE_CHECKING:
+    from .dispatch_env import DispatchEnvironment
 
 from agent.terminal_env_provider import TerminalEnvironmentProvider
 
@@ -17,12 +21,12 @@ SETTING_KEYS = ("program", "image", "disposable", "sync_files", "spawn_timeout")
 _SETTINGS_PATH = f"plugins.entries.{BACKEND_NAME}.settings"
 
 
-def parse_program(value: Any) -> list[str]:
+def parse_program(value: object) -> list[str]:
     """``program`` as an argv: a list is used as given, a string is split like a shell would.
 
     ``~`` in the first word expands, so ``~/.hermes/dispatch.sh`` works from any cwd."""
     if isinstance(value, (list, tuple)):
-        argv = [str(part) for part in value if str(part)]
+        argv = [str(part) for part in cast(list[object] | tuple[object, ...], value) if str(part)]
     elif isinstance(value, str) and value.strip():
         argv = shlex.split(value, posix=os.name != "nt")
     else:
@@ -32,7 +36,7 @@ def parse_program(value: Any) -> list[str]:
     return argv
 
 
-def program_missing_reason(argv: list[str]) -> Optional[str]:
+def program_missing_reason(argv: list[str]) -> str | None:
     """Why *argv* cannot start, or None. Cheap: a PATH lookup and a stat, no process."""
     if not argv:
         return (f"no dispatch program configured: hermes config set {_SETTINGS_PATH}.program "
@@ -53,12 +57,12 @@ class DispatchProvider(TerminalEnvironmentProvider):
     # Commands run in a machine the program provides, never on this host: host OS/home/cwd hints are
     # suppressed and host-looking cwds are sanitized. Approval prompts stay on unless the user declares
     # the sandbox disposable, since nothing stops a dispatch program from running commands on the host.
-    is_remote = True
-    is_container = True
-    supports_streams = True
+    is_remote: bool = True
+    is_container: bool = True
+    supports_streams: bool = True
 
-    def __init__(self, get_config: Optional[Callable[..., Any]] = None) -> None:
-        self._get_config = get_config
+    def __init__(self, get_config: Callable[[str, object], object] | None = None) -> None:
+        self._get_config: Callable[[str, object], object] | None = get_config
 
     @property
     def name(self) -> str:
@@ -68,7 +72,7 @@ class DispatchProvider(TerminalEnvironmentProvider):
     def display_name(self) -> str:
         return "Dispatch program"
 
-    def settings(self) -> dict[str, Any]:
+    def settings(self) -> dict[str, object]:
         """``plugins.entries.dispatch.settings``, read at call time so each profile gets its own."""
         if self._get_config is None:
             return {}
@@ -86,7 +90,7 @@ class DispatchProvider(TerminalEnvironmentProvider):
         return "a sandbox started by your dispatch program (likely Linux)"
 
     @property
-    def default_cwd(self) -> Optional[str]:
+    def default_cwd(self) -> str | None:
         return "~"
 
     @property
@@ -94,13 +98,13 @@ class DispatchProvider(TerminalEnvironmentProvider):
         return bool(self.settings().get("disposable"))
 
     @property
-    def cache_path_base(self) -> Optional[str]:
+    def cache_path_base(self) -> str | None:
         return "~/.hermes" if self.settings().get("sync_files", True) is not False else None
 
     def is_available(self) -> bool:
         return program_missing_reason(self.program()) is None
 
-    def check_requirements(self, config: dict[str, Any]) -> bool:
+    def check_requirements(self, config: dict[str, object]) -> bool:
         reason = program_missing_reason(self.program())
         if reason:
             logger.error("dispatch backend selected but %s", reason)
@@ -126,8 +130,8 @@ class DispatchProvider(TerminalEnvironmentProvider):
         return [(reason is None, "Dispatch program", f"({shlex.join(argv)})" if reason is None else f"({reason})")]
 
     def create_environment(self, *, cwd: str, timeout: int, task_id: str = "default",
-                           image: Optional[str] = None, container_config: Optional[dict[str, Any]] = None,
-                           **kwargs: Any):
+                           image: str | None = None, container_config: Mapping[str, object] | None = None,
+                           **kwargs: object) -> DispatchEnvironment:
         from .dispatch_env import DispatchEnvironment, resolve_image
 
         settings = self.settings()
@@ -136,6 +140,9 @@ class DispatchProvider(TerminalEnvironmentProvider):
         if reason:
             raise RuntimeError(f"terminal.backend is dispatch but {reason}")
         cc = container_config or {}
+        spawn_timeout = settings.get("spawn_timeout") or 300
+        if not isinstance(spawn_timeout, (str, int, float)):
+            raise ValueError("Invalid dispatch spawn timeout")
         return DispatchEnvironment(
             program=argv, cwd=cwd, timeout=timeout, task_id=task_id,
             image=resolve_image(image, settings.get("image")),
@@ -143,4 +150,4 @@ class DispatchProvider(TerminalEnvironmentProvider):
             resources={"cpu": cc.get("container_cpu", 0), "memory_mb": cc.get("container_memory", 0),
                        "disk_mb": cc.get("container_disk", 0)},
             sync_files=settings.get("sync_files", True) is not False,
-            spawn_timeout=int(settings.get("spawn_timeout") or 300))
+            spawn_timeout=int(spawn_timeout))
