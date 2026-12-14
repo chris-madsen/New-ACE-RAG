@@ -70,6 +70,31 @@ def _append_profile(path: Path, record: Mapping[str, object]) -> None:
         os.close(descriptor)
 
 
+def _request_controls(value: object) -> dict[str, object] | None:
+    # Native request previews can be truncated. Report unknown, never guess controls.
+    if not isinstance(value, dict):
+        return None
+    body = cast(dict[object, object], value).get("body")
+    if not isinstance(body, dict):
+        return None
+    fields = cast(dict[object, object], body)
+    result: dict[str, object] = {"modelSha256": _id(fields.get("model"))}
+    reasoning = fields.get("reasoning")
+    effort = cast(dict[object, object], reasoning).get("effort") if isinstance(reasoning, dict) else None
+    result["reasoningEffort"] = effort if isinstance(effort, str) and effort in (
+        "none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra") else None
+    for name in ("store", "parallel_tool_calls"):
+        if type(fields.get(name)) is bool:
+            result[name] = fields[name]
+    for name in ("temperature", "top_p"):
+        number = _number(fields.get(name))
+        if number is not None:
+            result[name] = number
+    if type(fields.get("seed")) is int:
+        result["seed"] = fields["seed"]
+    return result
+
+
 def _input_kind(item: object) -> str:
     if not isinstance(item, dict):
         return "other"
@@ -154,6 +179,8 @@ def register_round_profile(ctx: object) -> None:
                     row.update({
                         "inputItems": len(items) if items is not None else None,
                         "inputBytes": len(input_encoded) if input_encoded is not None else None,
+                        "inputSha256": _digest(input_encoded) if input_encoded is not None else None,
+                        "requestControls": _request_controls(values.get("request")),
                         "inputItemBytesByKind": dict(components) if items is not None else None,
                         "repeatedItemBytesByKind": dict(repeated) if items is not None else None,
                         "instructionsBytes": len(_compact(system)) if system is not None else None,
