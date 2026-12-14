@@ -360,3 +360,85 @@ def check_workspace_binding() -> None:
 
 asyncio.run(check_native_task_execution())
 check_workspace_binding()
+
+def check_native_usage_context() -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        logs = Path(directory)
+        runner = native_call(runner_module, "HermesCodexOAuth", logs_dir=logs, model_name="openai-codex/fixture",
+                             version="0.22.4", skip_install=True, skip_model_parsing=True)
+        context_module = import_module("harbor.models.agent.context")
+        session_path = logs / "hermes-session.jsonl"
+        trajectory_path = logs / "trajectory.json"
+        root_hash = hashlib.sha256(b"root").hexdigest()
+        fields = ("input_tokens", "output_tokens", "cache_read_tokens",
+                  "cache_write_tokens", "reasoning_tokens", "api_call_count")
+
+        def fixture(input_tokens: int, output_tokens: int, cached: int, written: int,
+                    *, sid: str = "root") -> dict[str, object]:
+            counts = dict(zip(fields, (input_tokens, output_tokens, cached, written, 0, 1), strict=True))
+            raw = (json.dumps({"id": sid, **counts, "messages": [
+                {"role": "user", "content": "fixture"},
+                {"role": "assistant", "content": "answer", "usage": {"prompt_tokens": 999, "completion_tokens": 888}},
+            ]}) + "\n").encode()
+            session_path.write_bytes(raw)
+            tip_hash = hashlib.sha256(sid.encode()).hexdigest()
+            rows = [{"idSha256": tip_hash, "kind": "primary", **counts}]
+            return {"schemaVersion": 1, "scope": "native-persisted-session-tree",
+                    "sessionSha256": hashlib.sha256(raw).hexdigest(),
+                    "rootSessionIdSha256": tip_hash, "tipSessionIdSha256": tip_hash,
+                    "segments": rows, "auxiliaryByTask": {}}
+
+        def set_state(name: str, value: object) -> None:
+            setattr(runner, name, value)
+
+        def populate(expected: tuple[int | None, int | None, int | None]) -> None:
+            context = native_call(context_module, "AgentContext")
+            native_call(runner, "populate_context_post_run", context)
+            result = mapping(native_call(context, "model_dump"))
+            assert (result["n_input_tokens"], result["n_output_tokens"], result["n_cache_tokens"]) == expected, result
+
+        def trajectory_totals() -> tuple[object, object, object]:
+            receipt = mapping(cast(object, json.loads(trajectory_path.read_text())))
+            metrics = mapping(receipt["final_metrics"])
+            return (metrics.get("total_prompt_tokens"), metrics.get("total_completion_tokens"),
+                    metrics.get("total_cached_tokens"))
+
+        initial = fixture(10, 4, 3, 2)
+        set_state("_native_usage_scope", initial)
+        populate((15, 4, 3))
+        assert trajectory_totals() == (15, 4, 3)
+        assert stat.S_IMODE(trajectory_path.stat().st_mode) == 0o600
+        previous = native_call(runner, "_read_native_totals")
+        assert previous is not None
+        set_state("_native_usage_before_run", previous)
+        set_state("_last_run_was_resume", True)
+        resumed = fixture(18, 7, 5, 3)
+        set_state("_native_usage_scope", resumed)
+        populate((11, 3, 2))
+        populate((11, 3, 2))  # Idempotent for a repeated Harbor context population.
+        assert trajectory_totals() == (26, 7, 5)
+        set_state("_native_usage_scope", None)
+        populate((None, None, None))
+        assert trajectory_totals() == (None, None, None)
+        set_state("_native_usage_scope", {**resumed, "sessionSha256": "0" * 64})
+        populate((None, None, None))
+        set_state("_native_usage_scope", resumed)
+        set_state("_native_usage_before_run", None)
+        populate((None, None, None))
+        set_state("_native_usage_before_run", previous)
+        set_state("_native_usage_scope", fixture(2, 1, 0, 0))
+        populate((None, None, None))
+        unrelated = fixture(18, 7, 5, 3, sid="different")
+        assert unrelated["rootSessionIdSha256"] != root_hash
+        set_state("_native_usage_scope", unrelated)
+        populate((None, None, None))
+        set_state("_last_run_was_resume", False)
+        set_state("_native_usage_scope", fixture(0, 0, 0, 0))
+        populate((0, 0, 0))
+        assert trajectory_totals() == (0, 0, 0)
+        session_path.unlink()
+        populate((None, None, None))
+    print("PASS: verified usage totals, resume deltas, unknown versus actual zero on real Harbor")
+
+
+check_native_usage_context()

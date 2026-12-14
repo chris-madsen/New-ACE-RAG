@@ -28,8 +28,9 @@ import time
 import textwrap
 import uuid
 from collections.abc import Awaitable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, Protocol, TypedDict, cast, override, runtime_checkable
+from typing import Literal, Protocol, TypedDict, cast, override, runtime_checkable
 from urllib.parse import urlsplit
 
 import yaml
@@ -221,6 +222,57 @@ def _task_exec_result(result: object) -> TaskExecResult:
     return {"stdout": stdout or "", "stderr": stderr or "", "return_code": code}
 
 
+@dataclass(frozen=True, slots=True)
+class NativeTotals:
+    root: str
+    prompt: int
+    completion: int
+    cached: int
+
+    def since(self, previous: "NativeTotals") -> "NativeTotals | None":
+        if self.root != previous.root:
+            return None
+        prompt = self.prompt - previous.prompt
+        completion = self.completion - previous.completion
+        cached = self.cached - previous.cached
+        if prompt < 0 or completion < 0 or cached < 0 or cached > prompt:
+            return None
+        return NativeTotals(self.root, prompt, completion, cached)
+
+
+def _verified_native_totals(raw: bytes, report: object) -> NativeTotals | None:
+    try:
+        counts = validate_native_usage(raw, report)
+        root = _config_object(report, "Native usage report")["rootSessionIdSha256"]
+        if not isinstance(root, str):
+            return None
+        return NativeTotals(root, counts["input_tokens"] + counts["cache_read_tokens"] + counts["cache_write_tokens"],
+                            counts["output_tokens"], counts["cache_read_tokens"])
+    except (ValueError, TypeError, KeyError, RecursionError):
+        return None
+
+
+@runtime_checkable
+class NativeFinalMetrics(Protocol):
+    total_prompt_tokens: int | None
+    total_completion_tokens: int | None
+    total_cached_tokens: int | None
+
+
+@runtime_checkable
+class NativeTrajectory(Protocol):
+    @property
+    def final_metrics(self) -> object: ...
+    def to_json_dict(self) -> object: ...
+
+
+@runtime_checkable
+class NativeAgentContext(Protocol):
+    n_input_tokens: int | None
+    n_output_tokens: int | None
+    n_cache_tokens: int | None
+
+
 class HermesCodexOAuthOptions(HermesOptions):
     reasoning_effort: Literal["low", "medium", "high", "xhigh"] = Field(
         default="high",
@@ -250,12 +302,27 @@ class HermesCodexOAuth(Hermes):
     capabilities = Hermes.capabilities.model_copy(update={"reasoning_effort": True})
     options_model = HermesCodexOAuthOptions
     options: HermesCodexOAuthOptions
+    logs_dir: Path
+    _requested_version: str | None
+    _version: str | None
+    _version_was_pinned: bool
+    _native_session_id: str | None
+    _native_usage_scope: object
+    _native_usage_before_run: NativeTotals | None
+    _last_hermes_stderr: str
+    _last_run_was_resume: bool
 
-    def __init__(self, *args: Any, version: str | None = None, **kwargs: Any) -> None:
-        super().__init__(*args, version=version, **kwargs)
+    def __init__(self, logs_dir: Path, prompt_template_path: Path | str | None = None,
+                 version: str | None = None, extra_env: dict[str, str] | None = None,
+                 **kwargs: object) -> None:
+        super().__init__(logs_dir, prompt_template_path, version, extra_env, **kwargs)
         # Harbor setup may replace _version when skip_install is configured.
         # Retain the requested identity independently of detected metadata.
         self._requested_version = version
+        self._native_usage_scope = None
+        self._native_usage_before_run = None
+        self._native_session_id = None
+        self._last_hermes_stderr = ""
         if version is not None:
             self._version = version
             self._version_was_pinned = True
@@ -772,8 +839,8 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         uid = _pod_uid(pod)
         if not isinstance(uid, str) or not uid:
             raise RuntimeError("Harbor task pod UID is unavailable")
-        from scripts.harbor_kubernetes_exec_proxy import _validate_pod
-        _validate_pod(api, namespace, pod_name, uid)
+        from scripts.harbor_kubernetes_exec_proxy import validate_pod
+        validate_pod(api, namespace, pod_name, uid)
         return {"api": api, "namespace": namespace, "pod": pod_name, "uid": uid}
 
     def _openbao_session(self, task_uid: str, task_api: object) -> OpenBaoOAuthStoreSession:
@@ -832,7 +899,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         self, environment: NativeTaskEnvironment, identity: Mapping[str, object],
         command: str, cwd: str, timeout: float, stdin_data: bytes | None,
     ) -> TaskExecResult:
-        from scripts.harbor_kubernetes_exec_proxy import _validate_pod
+        from scripts.harbor_kubernetes_exec_proxy import validate_pod
         api = _pod_api(_native_task_attribute(environment, "_api"))
         namespace, pod_name, expected_uid = (
             identity.get("namespace"), identity.get("pod"), identity.get("uid"))
@@ -843,7 +910,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         pod = await asyncio.to_thread(api.read_namespaced_pod, name=pod_name, namespace=namespace)
         if _pod_uid(pod) != expected_uid:
             raise RuntimeError("Harbor task pod was replaced during trusted execution")
-        _validate_pod(api, namespace, pod_name, expected_uid)
+        validate_pod(api, namespace, pod_name, expected_uid)
         timeout_sec = max(1, int(timeout + 0.999))
         if stdin_data is not None and len(stdin_data) > 32768:
             # Harbor exec has no stdin parameter. Its native tar upload avoids
@@ -1150,12 +1217,16 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         # Keep the previous native resume ID, but never let a failed new attempt
         # publish the previous attempt's stderr or session/usage artifacts.
         self._last_hermes_stderr = ""
+        resume = cast(object, getattr(self, "_resume", None))
+        if type(resume) is not bool:
+            raise RuntimeError("Pinned Harbor resume state is unavailable")
+        self._last_run_was_resume = resume
+        self._native_usage_before_run = self._read_native_totals() if self._last_run_was_resume else None
         self._clear_native_session_artifacts()
         self.verify_runner_image()
-        self._last_run_was_resume = self._resume
         if self._requested_version is not None and not await self._requested_runtime_is_installed(environment):
             raise RuntimeError("Pinned Hermes runtime is not installed in the trusted Runner image")
-        session_id = getattr(self, "_native_session_id", None)
+        session_id = self._native_session_id
         if self._resume and session_id is None and self._version_was_pinned:
             raise RuntimeError("Cannot resume pinned Hermes because the previous run exported no native session ID.")
         if not self.model_name or not self.model_name.startswith("openai-codex/"):
@@ -1276,52 +1347,49 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             finally:
                 self._cleanup_workspace_routing()
 
-    @override
-    def _convert_hermes_session_to_atif(self, jsonl_text: str, session_id: str):
-        trajectory = super()._convert_hermes_session_to_atif(jsonl_text, session_id)
-        if trajectory is None or trajectory.final_metrics is None:
-            return trajectory
+    def _read_native_totals(self) -> NativeTotals | None:
         try:
-            session = json.loads(jsonl_text)
-        except ValueError:
-            return trajectory
-        if not isinstance(session, dict):
-            return trajectory
-        fields = ("input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens")
-        if hasattr(self, "_native_usage_scope"):
-            try:
-                totals = validate_native_usage(jsonl_text.encode("utf-8"), self._native_usage_scope)
-            except (ValueError, TypeError, KeyError):
-                # The current Runner must not silently report only the tip.
-                # Preserve the transcript; leave usage unknown if the tree is incomplete.
-                trajectory.final_metrics.total_prompt_tokens = None
-                trajectory.final_metrics.total_completion_tokens = None
-                trajectory.final_metrics.total_cached_tokens = None
-                return trajectory
-            counters = [totals[field] for field in fields]
-        else:
-            counters = [session.get(field) for field in fields]
-        if all(type(value) is int and value >= 0 for value in counters):
-            # Hermes v0.22.3 exports cumulative uncached input and separate cache
-            # buckets, not per-message usage. Harbor prompt totals include cache.
-            uncached, output, cached, written = counters
-            trajectory.final_metrics.total_prompt_tokens = uncached + cached + written
-            trajectory.final_metrics.total_completion_tokens = output
-            trajectory.final_metrics.total_cached_tokens = cached
-        return trajectory
+            raw = (self.logs_dir / "hermes-session.jsonl").read_bytes()
+        except OSError:
+            return None
+        return _verified_native_totals(raw, self._native_usage_scope)
 
-    @override
-    def _extract_native_session_id(self, export_output: str) -> str | None:
-        # Harbor uses this identity to difference cumulative metrics on resume.
-        # The actual --resume target remains the unmodified native tip ID below.
-        report = getattr(self, "_native_usage_scope", None)
-        if report is not None:
-            try:
-                validate_native_usage(export_output.encode("utf-8"), report)
-                return report["rootSessionIdSha256"]
-            except (ValueError, TypeError, KeyError):
-                pass
-        return super()._extract_native_session_id(export_output)
+    def populate_context_post_run(self, context: object) -> None:
+        # Harbor's default post-run aggregation converts missing totals to zero.
+        # Keep its native transcript conversion, but report only verified usage.
+        if not isinstance(context, NativeAgentContext):
+            raise TypeError("Pinned Harbor AgentContext interface unavailable")
+        context.n_input_tokens = context.n_output_tokens = context.n_cache_tokens = None
+        try:
+            raw = (self.logs_dir / "hermes-session.jsonl").read_bytes()
+            trajectory = cast(object, super()._convert_hermes_session_to_atif(raw.decode("utf-8"), str(uuid.uuid4())))
+        except Exception:
+            # Conversion is diagnostic; do not mask an agent failure.
+            return
+        if not isinstance(trajectory, NativeTrajectory):
+            return
+        metrics = trajectory.final_metrics
+        totals = _verified_native_totals(raw, self._native_usage_scope)
+        observed = totals
+        if self._last_run_was_resume:
+            previous = self._native_usage_before_run
+            observed = totals.since(previous) if totals is not None and previous is not None else None
+        if not isinstance(metrics, NativeFinalMetrics):
+            return
+        # The trajectory describes the cumulative native transcript, while
+        # AgentContext describes this particular physical run.
+        metrics.total_prompt_tokens = totals.prompt if totals is not None else None
+        metrics.total_completion_tokens = totals.completion if totals is not None else None
+        metrics.total_cached_tokens = totals.cached if totals is not None else None
+        try:
+            self._write_private_artifact(self.logs_dir / "trajectory.json",
+                                         json.dumps(trajectory.to_json_dict(), indent=2).encode("utf-8"))
+        except (OSError, ValueError, TypeError):
+            return
+        if observed is not None:
+            context.n_input_tokens = observed.prompt
+            context.n_output_tokens = observed.completion
+            context.n_cache_tokens = observed.cached
 
     def _clear_native_session_artifacts(self) -> None:
         self._native_usage_scope = None
@@ -1332,12 +1400,14 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
     async def _export_session(self) -> None:
         self._native_session_id = None
         self._clear_native_session_artifacts()
-        stderr = getattr(self, "_last_hermes_stderr", "")
+        stderr = self._last_hermes_stderr
         session_ids = sorted(set(re.findall(r"^session_id: ([A-Za-z0-9][A-Za-z0-9_-]{0,255})$",
                                             stderr, re.MULTILINE)))
         if len(session_ids) != 1:
             return
-        session_id = session_ids[0]
+        session_id = cast(object, session_ids[0])
+        if not isinstance(session_id, str):
+            return
         path = Path(self.logs_dir) / "hermes-session.jsonl"
         # Export into a private staging directory on the same filesystem.
         # A failed or cancelled CLI call must never publish a partial session
@@ -1355,8 +1425,10 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
                 if result.returncode:
                     return
                 rows = [line for line in staged.read_text(encoding="utf-8").splitlines() if line.strip()]
-                exported = json.loads(rows[0]) if len(rows) == 1 else None
-                if not isinstance(exported, dict) or exported.get("id") != session_id:
+                if len(rows) != 1:
+                    return
+                exported = _config_object(cast(object, json.loads(rows[0])), "Native session export")
+                if exported.get("id") != session_id:
                     return
                 staged.chmod(0o600)
                 staged.replace(path)
@@ -1381,7 +1453,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             )
             if result.returncode:
                 raise ValueError("Native usage tree export failed")
-            report = json.loads(target.read_bytes())
+            report = cast(object, json.loads(target.read_bytes()))
             validate_native_usage(session_path.read_bytes(), report)
             self._native_usage_scope = report
         except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
