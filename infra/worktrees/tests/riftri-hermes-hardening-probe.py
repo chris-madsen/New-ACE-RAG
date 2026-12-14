@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+from riftri_native_probe import hardened_argv, hardened_env, native_hardening
 
 source = Path(sys.argv[1]).resolve(strict=True)
 root = Path(sys.argv[2]).resolve(strict=True)
@@ -14,10 +15,9 @@ assert subprocess.check_output(["git", "-C", str(source), "rev-parse", "HEAD"], 
 # bounded_probe_run lazily imports the upstream process supervisor and psutil.
 # Loading a single file through importlib without its package is not sufficient.
 sys.path.insert(0, str(source))
-from hermes_cli import _subprocess_compat as compat
+compat = native_hardening()
 
-env = compat.noninteractive_repo_git_env(root)
-assert env is not None, "Hermes Git hardening discovery failed"
+env = hardened_env(compat, root)
 settings = {env[f"GIT_CONFIG_KEY_{i}"]: env[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(env["GIT_CONFIG_COUNT"]))}
 assert settings["core.hooksPath"] == os.devnull
 assert settings["core.fsmonitor"] == "false"
@@ -25,10 +25,10 @@ assert settings["filter.ace-probe.smudge"] == ""
 assert settings["filter.ace-probe.required"] == "false"
 path = root / ".worktrees" / ("subagent-" + mode)
 branch = "hermes-subagent/subagent-" + mode
-def git(*args):
+def git(*args: str) -> bytes:
     return subprocess.check_output(["git", *args], cwd=root)
 before = git("worktree", "list", "--porcelain")
-result = subprocess.run(["git", *compat.harden_git_argv(["worktree", "add", str(path), "-b", branch, "HEAD"])],
+result = subprocess.run(["git", *hardened_argv(compat, ["worktree", "add", str(path), "-b", branch, "HEAD"])],
                         cwd=root, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
 if mode == "native":
     assert result.returncode == 0, result.stderr
