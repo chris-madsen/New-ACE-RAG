@@ -118,13 +118,14 @@ def register_round_profile(ctx: object) -> None:
             with lock:
                 if event == "pre":
                     # Raw native hook input is independent of its truncated request preview.
-                    items = values.get("request_messages")
+                    raw_items = values.get("request_messages")
+                    items = cast(list[object], raw_items) if isinstance(raw_items, list) else None
                     components: Counter[str] = Counter()
                     repeated: Counter[str] = Counter()
                     fingerprints: Counter[tuple[str, str]] = Counter()
                     previous: Counter[tuple[str, str]] = prior.get(sid, Counter()).copy() if sid is not None else Counter()
-                    if isinstance(items, list):
-                        for item in cast(list[object], items):
+                    if items is not None:
+                        for item in items:
                             encoded = _compact(item)
                             kind = _input_kind(item)
                             key = (kind, _digest(encoded))
@@ -145,7 +146,7 @@ def register_round_profile(ctx: object) -> None:
                                 and isinstance(sha, str) and re.fullmatch(r"[a-f0-9]{64}", sha)):
                             schema_profile = {k: schema[k] for k in ("bytes", "count", "sha256")}
                     system = values.get("system_prompt")
-                    input_encoded = _compact(items) if isinstance(items, list) else None
+                    input_encoded = _compact(items) if items is not None else None
 
                     def marker(text: str) -> bool:
                         # A marker is evidence of native injection syntax, not a proof
@@ -154,10 +155,10 @@ def register_round_profile(ctx: object) -> None:
                                 or (input_encoded is not None and _compact(text)[1:-1] in input_encoded))
 
                     row.update({
-                        "inputItems": len(items) if isinstance(items, list) else None,
+                        "inputItems": len(items) if items is not None else None,
                         "inputBytes": len(input_encoded) if input_encoded is not None else None,
-                        "inputItemBytesByKind": dict(components) if isinstance(items, list) else None,
-                        "repeatedItemBytesByKind": dict(repeated) if isinstance(items, list) else None,
+                        "inputItemBytesByKind": dict(components) if items is not None else None,
+                        "repeatedItemBytesByKind": dict(repeated) if items is not None else None,
                         "instructionsBytes": len(_compact(system)) if system is not None else None,
                         "instructionsSha256": _digest(_compact(system)) if system is not None else None,
                         "cbmSkillPreloadMarker": marker('with the "codebase-memory" skill preloaded'),
