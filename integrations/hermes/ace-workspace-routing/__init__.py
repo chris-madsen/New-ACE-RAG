@@ -25,7 +25,7 @@ import sqlite3
 import stat
 import subprocess
 import time
-from typing import Literal, cast
+from typing import Literal, TypedDict, cast
 from urllib.parse import urlsplit
 
 PINNED_COMMIT = "5b147ab036d6d19131bff8d20701b5001eab844a"
@@ -119,7 +119,6 @@ HEADERS = {"x-bf-ace-workspace", "x-bf-ace-workspace-proof", "x-bf-session-id",
            "x-ace-workspace-id", "x-workspace-id", "x-bf-workspace-id"}
 Backend = Literal["local", "docker", "k3s-task-shell", "ace_harbor_task"]
 _SCOPE: contextvars.ContextVar[tuple[str, object, str, str, bool, object, Backend] | None] = contextvars.ContextVar("ace_hermes_workspace_scope", default=None)
-_KANBAN_SCOPE = contextvars.ContextVar("ace_hermes_kanban_scope", default=None)
 _FRESHNESS_SCOPE = contextvars.ContextVar("ace_native_graph_freshness", default=None)
 _NATIVE_CODEX_BASE = "https://chatgpt.com/backend-api/codex"
 
@@ -319,66 +318,116 @@ def managed_checkout_selector(root: str | Path, workspace: object, branch: objec
         raise RuntimeError("ACE_HERMES_KANBAN_WORKSPACE_UNAVAILABLE") from exc
 
 
-def live_managed_selector(root, context, *, claim_is_live, get_task):
+class ManagedContext(TypedDict):
+    db: str
+    board: str
+    task_id: str
+    run_id: int
+    claim_lock: str
+    profile: str
+    workspace: str
+    branch: str
+    goal_mode: bool
+
+
+_KANBAN_SCOPE: contextvars.ContextVar[tuple[str, ManagedContext] | None] = contextvars.ContextVar("ace_hermes_kanban_scope", default=None)
+
+
+def _required_text(mapping: dict[str, object], name: str, error: str) -> str:
+    value = mapping.get(name)
+    if not isinstance(value, str) or not value:
+        raise RuntimeError(error)
+    return value
+
+
+def managed_context(value: object) -> ManagedContext:
+    error = "ACE_HERMES_KANBAN_FRAME_INVALID"
+    context = _mapping(value, error)
+    run_id, goal_mode = context.get("run_id"), context.get("goal_mode", False)
+    if type(run_id) is not int or type(goal_mode) is not bool:
+        raise RuntimeError(error)
+    return {
+        "db": _required_text(context, "db", error),
+        "board": _required_text(context, "board", error),
+        "task_id": _required_text(context, "task_id", error),
+        "run_id": run_id,
+        "claim_lock": _required_text(context, "claim_lock", error),
+        "profile": _required_text(context, "profile", error),
+        "workspace": _required_text(context, "workspace", error),
+        "branch": _required_text(context, "branch", error),
+        "goal_mode": goal_mode,
+    }
+
+
+def live_managed_selector(root: str | Path, context: object, *,
+                          claim_is_live: Callable[[ManagedContext], object],
+                          get_task: Callable[[sqlite3.Connection, str], object]) -> str:
     """Re-use the pinned native claim oracle and current native card record.
 
     Read-only observation, not a second board or scheduler. Board write authority
     and atomic stage-transition admission remain the protected executor's job.
     """
+    binding = managed_context(context)
     try:
-        if not claim_is_live(context):
+        if claim_is_live(binding) is not True:
             raise RuntimeError("ACE_HERMES_KANBAN_CLAIM_STALE")
-        db = Path(context["db"]).resolve(strict=True)
+        db = Path(binding["db"]).resolve(strict=True)
         with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as conn:
             conn.row_factory = sqlite3.Row
-            card = get_task(conn, context["task_id"])
-        if (card is None or card.status != "running"
-                or card.current_run_id != context["run_id"]
-                or card.claim_lock != context["claim_lock"]
-                or card.assignee != context["profile"]
-                or card.workspace_kind != "worktree"
-                or card.workspace_path != context["workspace"]
-                or card.branch_name != context["branch"]
-                or bool(getattr(card, "goal_mode", False)) != context.get("goal_mode", False)):
+            card = get_task(conn, binding["task_id"])
+        expected: dict[str, object] = {
+            "status": "running", "current_run_id": binding["run_id"],
+            "claim_lock": binding["claim_lock"], "assignee": binding["profile"],
+            "workspace_kind": "worktree", "workspace_path": binding["workspace"],
+            "branch_name": binding["branch"], "goal_mode": binding["goal_mode"],
+        }
+        if card is None or any(
+            type(observed := _native_attr(card, name)) is not type(wanted) or observed != wanted
+            for name, wanted in expected.items()
+        ):
             raise RuntimeError("ACE_HERMES_KANBAN_CARD_BINDING_CHANGED")
-        selector = managed_checkout_selector(root, context["workspace"], context["branch"])
-        if not claim_is_live(context):
+        selector = managed_checkout_selector(root, binding["workspace"], binding["branch"])
+        if claim_is_live(binding) is not True:
             raise RuntimeError("ACE_HERMES_KANBAN_CLAIM_STALE")
         return selector
     except (KeyError, OSError, ValueError, sqlite3.Error) as exc:
         raise RuntimeError("ACE_HERMES_KANBAN_BINDING_UNAVAILABLE") from exc
 
 
-def require_managed_board(context):
+def require_managed_board(context: object) -> dict[str, object]:
     """The protected native guard must be installed and the exact board sealed.
 
     This is a read-only admission prerequisite, not filesystem isolation or a
     substitute for the existing final-send authorization.
     """
+    binding = managed_context(context)
     try:
-        from hermes_cli import ace_sdlc_guard as guard
-        db = Path(context["db"]).resolve(strict=True)
-        if str(db) != context["db"]:
+        guard = import_module("hermes_cli.ace_sdlc_guard")
+        db = Path(binding["db"]).resolve(strict=True)
+        if str(db) != binding["db"]:
             raise RuntimeError("ACE_HERMES_KANBAN_BOARD_ALIAS")
         with closing(sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)) as conn:
-            guard.attach(conn, db)
-            if not guard.is_sealed(conn):
+            _native_method(guard, "attach")(conn, db)
+            if _native_method(guard, "is_sealed")(conn) is not True:
                 raise RuntimeError("ACE_HERMES_KANBAN_SEAL_REQUIRED")
-            manifest = guard.validate_manifest(guard.protected_json(guard.manifest_path(db)))
-            card = manifest["cards"].get(context["task_id"])
-            if (manifest["board"] != context["board"] or card is None
-                    or context["profile"] not in (card["implementer"], card.get("reviewer"))):
+            manifest = _mapping(_native_method(guard, "validate_manifest")(
+                _native_method(guard, "protected_json")(_native_method(guard, "manifest_path")(db))),
+                "ACE_HERMES_KANBAN_GUARD_SCOPE_MISMATCH")
+            cards = _mapping(manifest.get("cards"), "ACE_HERMES_KANBAN_GUARD_SCOPE_MISMATCH")
+            card = _mapping(cards.get(binding["task_id"]), "ACE_HERMES_KANBAN_GUARD_SCOPE_MISMATCH")
+            if (manifest.get("board") != binding["board"]
+                    or binding["profile"] not in (card.get("implementer"), card.get("reviewer"))):
                 raise RuntimeError("ACE_HERMES_KANBAN_GUARD_SCOPE_MISMATCH")
-            if context.get("goal_mode", False) != card.get("goal_mode", False):
+            if binding["goal_mode"] is not card.get("goal_mode", False):
                 raise RuntimeError("ACE_HERMES_KANBAN_GOAL_MISMATCH")
-            source_sha = card["source_sha"]
+            source_sha = card.get("source_sha")
         # The protected assignment's source must be in the actual worktree
         # history. HEAD may advance during implementation; exact review-head
         # evidence and authorized writes are still the protected gate's job.
-        if not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", source_sha):
+        if not isinstance(source_sha, str) or not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", source_sha):
             raise RuntimeError("ACE_HERMES_KANBAN_SOURCE_INVALID")
         try:
-            git(context["workspace"], "merge-base", "--is-ancestor", source_sha, "HEAD")
+            git(binding["workspace"], "merge-base", "--is-ancestor", source_sha, "HEAD")
         except subprocess.CalledProcessError as exc:
             raise RuntimeError("ACE_HERMES_KANBAN_SOURCE_MISMATCH") from exc
         return card
@@ -740,13 +789,13 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
     if conversation_loop.perform_api_call is not turn_api_call.perform_api_call:
         raise RuntimeError("ACE_HERMES_EXECUTION_SEAM_CHANGED")
 
-    def live_selector(context):
+    def live_selector(context: object) -> str:
         require_managed_board(context)
         return live_managed_selector(root, context,
                                      claim_is_live=session_kanban._bound_claim_is_live,
                                      get_task=kanban_db.get_task)
 
-    def verify_managed_turn(session, selector, child, backend):
+    def verify_managed_turn(session: str, selector: str, child: bool, backend: Backend) -> None:
         frame_binding = _KANBAN_SCOPE.get()
         if frame_binding is None:
             # Ambient worker markers can deny, but never authorize a turn.
@@ -768,25 +817,22 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
     native_managed_turn = session_kanban._run_task_turns
 
     @functools.wraps(native_managed_turn)
-    def managed_turn(agent, frame, history, context):
-        session = str(getattr(agent, "session_id", "") or "")
-        if (not session or (frame.get("scope") or {}).get("session_id") != session
-                or (frame.get("policy") or {}).get("source") != "kanban"
-                or _KANBAN_SCOPE.get() is not None):
-            raise RuntimeError("ACE_HERMES_KANBAN_FRAME_INVALID")
+    def managed_turn(agent: object, frame: object, history: object, context: object) -> object:
+        error = "ACE_HERMES_KANBAN_FRAME_INVALID"
+        session = _native_attr(agent, "session_id")
+        native_frame = _mapping(frame, error)
+        scope = _mapping(native_frame.get("scope"), error)
+        policy = _mapping(native_frame.get("policy"), error)
+        if (not isinstance(session, str) or not session or scope.get("session_id") != session
+                or policy.get("source") != "kanban" or _KANBAN_SCOPE.get() is not None):
+            raise RuntimeError(error)
         # Freeze only native identity coordinates; never retain raw prompt,
         # credentials, or model output in the routing scope.
-        fields = ("db", "board", "task_id", "run_id", "claim_lock", "profile", "workspace", "branch")
         try:
-            # Reuse the owner's frozen frame, not worker-controlled ambient
-            # identity, including the native Goal mode.
-            frozen = json.loads(frame["policy"]["kanban_json"])
-            if (not isinstance(frozen, dict) or any(frozen.get(name) != context[name] for name in fields)
-                    or type(context.get("goal_mode", False)) is not bool
-                    or frozen.get("goal_mode", False) != context.get("goal_mode", False)):
+            frozen = managed_context(cast(object, json.loads(_required_text(policy, "kanban_json", error))))
+            binding = managed_context(context)
+            if frozen != binding:
                 raise RuntimeError("ACE_HERMES_KANBAN_FRAME_INVALID")
-            binding = {name: context[name] for name in fields}
-            binding["goal_mode"] = context.get("goal_mode", False)
         except (KeyError, ValueError, TypeError) as exc:
             raise RuntimeError("ACE_HERMES_KANBAN_FRAME_INVALID") from exc
         if (managed is None or managed["workspace"] != binding["workspace"]
@@ -794,7 +840,7 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
             raise RuntimeError("ACE_HERMES_KANBAN_DEDICATED_PROFILE_REQUIRED")
         try:
             active_home = get_hermes_home().resolve(strict=True)
-            if (Path(frame["home"]).resolve(strict=True) != active_home
+            if (Path(_required_text(native_frame, "home", error)).resolve(strict=True) != active_home
                     or Path(resolve_profile_env(binding["profile"])).resolve(strict=True) != active_home):
                 raise RuntimeError("ACE_HERMES_KANBAN_PROFILE_MISMATCH")
         except (KeyError, OSError, ValueError) as exc:
@@ -958,8 +1004,9 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
             raise RuntimeError("ACE_HERMES_AUX_NATIVE_RESPONSES_REQUIRED")
         if str(client._real_client.base_url).rstrip("/") != endpoint:
             raise RuntimeError("ACE_HERMES_AUX_ROUTE_DENIED")
-        if _SCOPE.get() is None and _KANBAN_SCOPE.get() is not None:
-            session, context = _KANBAN_SCOPE.get()
+        kanban = _KANBAN_SCOPE.get()
+        if _SCOPE.get() is None and kanban is not None:
+            session, context = kanban
             if not context["goal_mode"] or str(client.base_url).rstrip("/") != endpoint:
                 raise RuntimeError("ACE_HERMES_GOAL_AUX_SCOPE_REQUIRED")
             selector = live_selector(context)
