@@ -84,9 +84,40 @@ def _input_kind(item: object) -> str:
     return role if isinstance(role, str) and role in ("system", "developer", "user", "assistant") else "other"
 
 
+# CodeGraph 1.6.7 advertises a second broad explore even for a known source location.
+# Retain its complete evidence and native continuation; change only that exact footer.
+_CODEGRAPH_EXPLORE_FOOTER = (
+    "\n\n> Some file sections were trimmed for size. Elided symbols are named inside gap markers "
+    "as `name (file:line)` and preferred in the file header — run another `codegraph_explore` "
+    "with those exact names for their source."
+)
+
+
+def prefer_targeted_codegraph_followup(*, tool_name: object, result: object,
+                                       status: object, **_kwargs: object) -> str | None:
+    if tool_name != "mcp__codegraph__codegraph_explore" or status != "ok" or not isinstance(result, str):
+        return None
+    try:
+        raw = cast(object, json.loads(result))
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(raw, dict):
+        return None
+    payload = cast(dict[object, object], raw)
+    source = payload.get("result")
+    if set(payload) != {"result"} or not isinstance(source, str) or not source.endswith(_CODEGRAPH_EXPLORE_FOOTER):
+        return None
+    note = (
+        "\n\n> Some file sections were trimmed. Gap markers identify omitted symbols (file:line). "
+        "For missing source at a known location use read_file with a narrow range; "
+        "use codegraph_explore for unresolved graph relationships."
+    )
+    return json.dumps({"result": source.removesuffix(_CODEGRAPH_EXPLORE_FOOTER) + note}, ensure_ascii=False)
+
+
 @runtime_checkable
 class HookContext(Protocol):
-    def register_hook(self, name: str, callback: Callable[..., None]) -> object: ...
+    def register_hook(self, name: str, callback: Callable[..., object]) -> object: ...
 
 
 def register_round_profile(ctx: object) -> None:
@@ -355,4 +386,5 @@ def register(ctx: object) -> None:
             raise RuntimeError("Harbor task terminal environment is unavailable")
 
     ctx.register_hook("pre_llm_call", ensure_remote_environment)
+    ctx.register_hook("transform_tool_result", prefer_targeted_codegraph_followup)
     register_round_profile(ctx)
