@@ -927,7 +927,8 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             environment_hint += (
                 " For repository investigation, use CodeGraph explore for initial symbol discovery. "
                 "Treat the returned source as already read. Once relevant files and symbols are known, "
-                "use native read_file with narrow line ranges or search_files for missing evidence "
+                "use codegraph_node with file/offset/limit or symbol/includeCode, or native read_file with narrow line ranges "
+                "or search_files for missing evidence "
                 "instead of another broad explore. Trace actual callers and enclosing control flow "
                 "before claiming a call is necessary. Stop retrieving when the question is supported."
             )

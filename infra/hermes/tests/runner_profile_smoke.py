@@ -52,6 +52,7 @@ graph_hint = graph_agent.pop("environment_hint")
 assert isinstance(native_hint, str) and isinstance(graph_hint, str)
 assert graph_hint.startswith(native_hint + " ")
 assert "native read_file with narrow line ranges" in graph_hint
+assert "codegraph_node with file/offset/limit or symbol/includeCode" in graph_hint
 assert "instead of another broad explore" in graph_hint
 assert "Trace actual callers and enclosing control flow" in graph_hint
 assert graph == native

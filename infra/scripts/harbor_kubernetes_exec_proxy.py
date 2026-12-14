@@ -52,7 +52,9 @@ def remote_command(mode: str, environment: dict[str, str], tool: str | None = No
     root = _workspace(environment)
     shell = (
         f"cd -- {shlex.quote(root)} && "
-        "exec env CODEGRAPH_TELEMETRY=0 /opt/codegraph/bin/codegraph serve --mcp --no-telemetry --path "
+        # Use the upstream adaptive budget and exact node reader, not a local truncator.
+        "exec env CODEGRAPH_TELEMETRY=0 CODEGRAPH_MCP_TOOLS=explore,node CODEGRAPH_EXPLORE_MAX_CHARS=12000 "
+        "/opt/codegraph/bin/codegraph serve --mcp --no-telemetry --path "
         + shlex.quote(root)
     )
     return ["/bin/sh", "-c", shell]

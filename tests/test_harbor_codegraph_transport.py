@@ -28,6 +28,9 @@ class TransportTest(unittest.TestCase):
         command=remote_command("mcp",self.env)
         self.assertEqual(command[:2], ["/bin/sh","-c"])
         self.assertIn("/opt/codegraph/bin/codegraph serve --mcp --no-telemetry --path /workspace/trpc",command[2])
+        self.assertIn("CODEGRAPH_MCP_TOOLS=explore,node", command[2])
+        self.assertIn("CODEGRAPH_EXPLORE_MAX_CHARS=12000", command[2])
+        self.assertEqual(command, remote_command("mcp", {**self.env, "CODEGRAPH_EXPLORE_MAX_CHARS": "999999", "CODEGRAPH_MCP_TOOLS": "all"}))
     def test_no_other_operation_or_root_escape(self) -> None:
         for mode,tool in [("hook",None),("cli","index_repository"),("mcp","unexpected")]:
             with self.assertRaises(ValueError):
