@@ -41,7 +41,7 @@ from harbor.models.agent.context import AgentContext
 from integrations.hermes.harbor_task_terminal.transport import HarborTaskExecBroker
 from scripts.harbor_oauth_lease import KubernetesLeaseLock
 from scripts.harbor_native_usage import validate_native_usage
-from scripts.harbor_openbao_oauth import OpenBaoClient, OpenBaoError, OpenBaoOAuthStoreSession
+from scripts.harbor_openbao_oauth import OpenBaoClient, OpenBaoOAuthStoreSession, stage_gateway_auth
 
 
 class HermesCodexOAuthOptions(HermesOptions):
@@ -258,62 +258,10 @@ class HermesCodexOAuth(Hermes):
         auth_path: Path, oauth: OpenBaoOAuthStoreSession, endpoint: str,
     ) -> None:
         """Stage subscription OAuth as a pinned Hermes pool route without provider env overrides."""
-        from scripts.harbor_openbao_oauth import validate_auth_store
-
-        raw = auth_path.read_bytes()
-        validate_auth_store(raw)
-        auth_store = json.loads(raw)
-        providers = auth_store.get("providers")
-        provider_state = providers.get("openai-codex") if isinstance(providers, dict) else None
-        tokens = provider_state.get("tokens") if isinstance(provider_state, dict) else None
-        pool = auth_store.setdefault("credential_pool", {})
-        if not isinstance(pool, dict):
-            raise RuntimeError("Hermes credential pool is malformed")
-        entries = pool.get("openai-codex")
-        entries = entries if isinstance(entries, list) else []
-        valid_singleton = (
-            isinstance(tokens, dict)
-            and all(isinstance(tokens.get(key), str) and tokens[key].strip()
-                    for key in ("access_token", "refresh_token"))
-        )
-        if valid_singleton:
-            access_token, refresh_token = tokens["access_token"], tokens["refresh_token"]
-            match = next(
-                (entry for entry in entries
-                 if isinstance(entry, dict) and entry.get("access_token") == access_token),
-                None,
-            )
-            if match is None:
-                match = {
-                    "id": uuid.uuid4().hex[:12],
-                    "label": "ACE Bifrost",
-                    "auth_type": "oauth",
-                    "priority": 0,
-                    "source": "manual:device_code",
-                    "access_token": access_token,
-                    "refresh_token": refresh_token,
-                }
-                entries.insert(0, match)
-            else:
-                match["refresh_token"] = refresh_token
-                match["auth_type"] = "oauth"
-        if not entries:
-            raise RuntimeError("Hermes subscription OAuth credential pool is unavailable")
-        for entry in entries:
-            if (not isinstance(entry, dict)
-                    or not isinstance(entry.get("access_token"), str) or not entry["access_token"].strip()
-                    or not isinstance(entry.get("refresh_token"), str) or not entry["refresh_token"].strip()):
-                raise RuntimeError("Hermes subscription OAuth pool entry is malformed")
-            entry["base_url"] = endpoint
-            entry["auth_type"] = "oauth"
-        pool["openai-codex"] = entries
-        if isinstance(providers, dict):
-            providers.pop("openai-codex", None)
-            if not providers:
-                auth_store.pop("providers", None)
-
-        encoded = (json.dumps(auth_store, separators=(",", ":"), sort_keys=True) + "\n").encode("utf-8")
-        validate_auth_store(encoded)
+        try:
+            encoded = stage_gateway_auth(auth_path.read_bytes(), endpoint)
+        except (ValueError, TypeError, UnicodeError):
+            raise RuntimeError("Hermes subscription OAuth store is malformed") from None
         try:
             info = auth_path.lstat()
         except OSError:
@@ -322,7 +270,7 @@ class HermesCodexOAuth(Hermes):
                 or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600):
             raise RuntimeError("Hermes OAuth profile file is not private")
         temporary = auth_path.parent / (".auth-route-" + uuid.uuid4().hex + ".tmp")
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
         descriptor = os.open(temporary, flags, 0o600)
         try:
             with os.fdopen(descriptor, "wb") as stream:
