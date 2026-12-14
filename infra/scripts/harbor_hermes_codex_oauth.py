@@ -1038,10 +1038,17 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
                 raise RuntimeError("CodeGraph task index contains invalid counters")
             counts[name] = value
         version = status.get("version")
+        profile_root = Path(__file__).resolve().parents[1] / "hermes"
+        policy = _config_object(
+            cast(object, json.loads((profile_root / "harbor-profile.json").read_text())),
+            "Hermes pinned profile policy",
+        )
+        pin = _config_object(policy["codegraph"], "Pinned CodeGraph release")
+        if not isinstance(version, str) or version != pin.get("version"):
+            raise RuntimeError("CodeGraph task version does not match pinned instructions")
         index = _config_object(status.get("index", {}), "CodeGraph index metadata")
         state = index.get("state")
-        if ((version is not None and not isinstance(version, str))
-                or (state is not None and not isinstance(state, str))):
+        if state is not None and not isinstance(state, str):
             raise RuntimeError("CodeGraph task index contains invalid metadata")
         receipt = {
             "schemaVersion": 1, "taskPodUid": task_uid,

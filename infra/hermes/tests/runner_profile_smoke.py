@@ -137,6 +137,16 @@ async def check_index_setup() -> None:
                 raise AssertionError("Boolean index count was accepted")
             assert not receipt_path.exists()
             del status["fileCount"]
+            for version in ("1.6.8", None):
+                status["version"] = version
+                try:
+                    await prepare()
+                except RuntimeError as error:
+                    assert str(error) == "CodeGraph task version does not match pinned instructions"
+                else:
+                    raise AssertionError("Unpinned CodeGraph version was accepted")
+                assert not receipt_path.exists()
+            status["version"] = "1.6.7"
             await prepare()
             assert mapping(cast(object, json.loads(receipt_path.read_text())))["fileCount"] is None
 
