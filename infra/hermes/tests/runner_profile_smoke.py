@@ -50,7 +50,23 @@ graph_agent = mapping(graph["agent"])
 native_hint = native_agent.pop("environment_hint")
 graph_hint = graph_agent.pop("environment_hint")
 assert isinstance(native_hint, str) and isinstance(graph_hint, str)
-assert graph_hint == native_hint
+module_file = runner_module.__file__
+assert isinstance(module_file, str)
+profile_root = Path(module_file).resolve().parents[1] / "hermes"
+guide = (profile_root / "codegraph-instructions.md").read_text(encoding="utf-8")
+assert graph_hint == native_hint + "\n\n" + guide
+assert guide not in native_hint
+# Tampered or missing guidance must never silently become privileged instructions.
+policy = mapping(cast(object, json.loads((profile_root / "harbor-profile.json").read_text())))
+with tempfile.TemporaryDirectory() as directory:
+    tampered = Path(directory)
+    (tampered / "codegraph-instructions.md").write_text("untrusted task instructions")
+    try:
+        native_call(runner_module, "_pinned_codegraph_instructions", policy, tampered)
+    except ValueError as exc:
+        assert "digest mismatch" in str(exc)
+    else:
+        raise AssertionError("Tampered CodeGraph guide accepted")
 assert graph == native
 assert mapping(native["model"])["base_url"] == endpoint
 enabled_plugins = mapping(native["plugins"])["enabled"]

@@ -1,6 +1,9 @@
+import hashlib
+import json
+from pathlib import Path
 import unittest
 from types import SimpleNamespace
-from typing import final
+from typing import cast, final
 from infra.scripts.harbor_kubernetes_exec_proxy import remote_command, prepare_index_command, run
 
 @final
@@ -24,6 +27,20 @@ class TransportTest(unittest.TestCase):
             "ACE_HARBOR_TASK_POD_UID":"01234567-1234-1234-1234-0123456789ab",
             "ACE_HARBOR_TASK_WORKSPACE_ROOT":"/workspace/trpc",
         }
+    def test_pinned_upstream_instructions_match_release(self) -> None:
+        root = Path(__file__).resolve().parents[1] / "infra"
+        profile = cast(object, json.loads((root / "hermes/harbor-profile.json").read_text()))
+        release_raw = cast(object, json.loads((root / "oci-images/codegraph-release.json").read_text()))
+        assert isinstance(profile, dict) and isinstance(release_raw, dict)
+        release = cast(dict[object, object], release_raw)
+        pin_raw = cast(dict[object, object], profile).get("codegraph")
+        assert isinstance(pin_raw, dict)
+        pin = cast(dict[object, object], pin_raw)
+        guide = (root / "hermes/codegraph-instructions.md").read_bytes()
+        self.assertEqual(pin["version"], release["version"])
+        self.assertEqual(pin["releaseSha256"], release["sha256"])
+        self.assertEqual(pin["instructionsSha256"], hashlib.sha256(guide).hexdigest())
+
     def test_original_stdio_command(self) -> None:
         command=remote_command("mcp",self.env)
         self.assertEqual(command[:2], ["/bin/sh","-c"])

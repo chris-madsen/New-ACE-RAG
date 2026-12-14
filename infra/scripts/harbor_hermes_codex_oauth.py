@@ -60,6 +60,16 @@ def _config_object(value: object, label: str) -> dict[str, object]:
     return cast(dict[str, object], mapping)
 
 
+def _pinned_codegraph_instructions(policy: Mapping[str, object], profile_root: Path) -> str:
+    # MCP initialize instructions from the reviewed, digest-pinned upstream release.
+    # Never promote mutable task-pod content to trusted system instructions.
+    pin = _config_object(policy["codegraph"], "Pinned CodeGraph release")
+    raw = (profile_root / "codegraph-instructions.md").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != pin.get("instructionsSha256"):
+        raise ValueError("Pinned CodeGraph instructions digest mismatch")
+    return raw.decode("utf-8")
+
+
 def _config_section(config: dict[str, object], name: str) -> dict[str, object]:
     return _config_object(config.setdefault(name, {}), f"Hermes {name} configuration")
 
@@ -885,8 +895,9 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         codegraph_enabled: bool = False,
     ) -> str:
         config = _config_object(_yaml_call("safe_load", base_yaml), "Hermes generated base config")
+        profile_root = Path(__file__).resolve().parents[1] / "hermes"
         policy = _config_object(
-            cast(object, json.loads((Path(__file__).resolve().parents[1] / "hermes/harbor-profile.json").read_text())),
+            cast(object, json.loads((profile_root / "harbor-profile.json").read_text())),
             "Hermes pinned profile policy",
         )
         config["provider"] = "openai-codex"
@@ -922,6 +933,8 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             "Use this directory or its descendants for repository searches and terminal workdir; "
             "do not start repository searches at filesystem root (/)."
         )
+        if codegraph_enabled:
+            environment_hint += "\n\n" + _pinned_codegraph_instructions(policy, profile_root)
         agent["environment_hint"] = environment_hint
         config["agent"] = agent
         # Identical direct native tool policy in both arms. Only add the original MCP.
