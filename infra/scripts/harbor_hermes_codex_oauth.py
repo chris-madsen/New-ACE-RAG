@@ -30,20 +30,25 @@ import uuid
 from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal, Protocol, TypedDict, cast, override, runtime_checkable
+from typing import Literal, Protocol, TypedDict, cast, final, override, runtime_checkable
 from urllib.parse import urlsplit
 
-import yaml
-from pydantic import Field
+from pydantic import Field, field_validator
 
-from harbor.agents.installed.base import with_prompt_template
 from harbor.agents.installed.hermes import Hermes, HermesOptions
-from harbor.environments.base import BaseEnvironment
+from harbor.environments.base import BaseEnvironment, ExecResult
 from harbor.models.agent.context import AgentContext
 from integrations.hermes.harbor_task_terminal.transport import HarborTaskExecBroker
 from scripts.harbor_oauth_lease import KubernetesLeaseLock
 from scripts.harbor_native_usage import validate_native_usage
 from scripts.harbor_openbao_oauth import OpenBaoClient, OpenBaoOAuthStoreSession, stage_gateway_auth
+
+
+def _yaml_call(name: str, *args: object, **kwargs: object) -> object:
+    method = cast(object, getattr(import_module("yaml"), name, None))
+    if not callable(method):
+        raise RuntimeError(f"Pinned PyYAML method is unavailable: {name}")
+    return method(*args, **kwargs)
 
 
 def _config_object(value: object, label: str) -> dict[str, object]:
@@ -274,10 +279,17 @@ class NativeAgentContext(Protocol):
 
 
 class HermesCodexOAuthOptions(HermesOptions):
-    reasoning_effort: Literal["low", "medium", "high", "xhigh"] = Field(
+    reasoning_effort: str | None = Field(
         default="high",
         description="Reasoning effort forwarded to Hermes openai-codex.",
     )
+    @field_validator("reasoning_effort")
+    @classmethod
+    def _validate_reasoning_effort(cls, value: str | None) -> str:
+        if value is None or value not in ("low", "medium", "high", "xhigh"):
+            raise ValueError("Unsupported Hermes reasoning effort")
+        return value
+
     context_length: int | None = Field(default=None, gt=0)
     compression_threshold_tokens: int | None = Field(default=None, gt=0)
     tool_search_mode: Literal["off"] = "off"
@@ -298,10 +310,10 @@ class HermesCodexOAuthOptions(HermesOptions):
     context_plugin_sha256: str = ""
 
 
+@final
 class HermesCodexOAuth(Hermes):
     capabilities = Hermes.capabilities.model_copy(update={"reasoning_effort": True})
     options_model = HermesCodexOAuthOptions
-    options: HermesCodexOAuthOptions
     logs_dir: Path
     _requested_version: str | None
     _version: str | None
@@ -326,6 +338,12 @@ class HermesCodexOAuth(Hermes):
         if version is not None:
             self._version = version
             self._version_was_pinned = True
+
+    def _runner_options(self) -> HermesCodexOAuthOptions:
+        options = self.options
+        if not isinstance(options, HermesCodexOAuthOptions):
+            raise TypeError("Pinned Harbor options model is unavailable")
+        return options
 
     def get_version_command(self) -> str | None:
         return 'export PATH="$HOME/.local/bin:$PATH"; hermes --version'
@@ -724,7 +742,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         config_path = home / "config.yaml"
         if resume:
             if (config_path.is_symlink() or not config_path.is_file()
-                    or cast(object, yaml.safe_load(config_path.read_text())) != cast(object, yaml.safe_load(config_yaml))):
+                    or _yaml_call("safe_load", config_path.read_text()) != _yaml_call("safe_load", config_yaml)):
                 raise RuntimeError("Trusted Hermes resume profile is unavailable")
         else:
             temporary = home / (".config-" + uuid.uuid4().hex + ".tmp")
@@ -1051,7 +1069,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         tool_search_mode: str = "off",
         codegraph_enabled: bool = False,
     ) -> str:
-        config = _config_object(cast(object, yaml.safe_load(base_yaml)), "Hermes generated base config")
+        config = _config_object(_yaml_call("safe_load", base_yaml), "Hermes generated base config")
         policy = _config_object(
             cast(object, json.loads((Path(__file__).resolve().parents[1] / "hermes/harbor-profile.json").read_text())),
             "Hermes pinned profile policy",
@@ -1157,7 +1175,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         config["plugins"] = plugins
         if ace_context_enabled:
             raise ValueError("Retired direct ACE context injection is prohibited; configure the Bifrost LLM Gateway")
-        encoded = cast(object, yaml.dump(config, default_flow_style=False))
+        encoded = _yaml_call("dump", config, default_flow_style=False)
         if not isinstance(encoded, str):
             raise RuntimeError("Hermes generated an invalid YAML profile")
         return encoded
@@ -1167,7 +1185,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         self, _environment: BaseEnvironment,
     ) -> str:
         # Harbor's task workdir is runner-side; terminal commands execute in a task Pod.
-        workspace_root = self.options.ace_workspace_root
+        workspace_root = self._runner_options().ace_workspace_root
         if not workspace_root.startswith("/workspace/") or str(Path(workspace_root)) != workspace_root or ".." in Path(workspace_root).parts:
             raise ValueError("Invalid task workspace root")
         return workspace_root
@@ -1211,9 +1229,13 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         self._write_private_artifact(Path(self.logs_dir) / "codegraph-index.json",
                                      json.dumps(receipt).encode("utf-8"))
 
-    @with_prompt_template
     @override
     async def run(self, instruction: str, environment: BaseEnvironment, context: AgentContext) -> None:
+        instruction = self.render_instruction(instruction)
+        options = self._runner_options()
+        effort = options.reasoning_effort
+        if effort is None or effort not in ("low", "medium", "high", "xhigh"):
+            raise ValueError("Unsupported Hermes reasoning effort")
         # Keep the previous native resume ID, but never let a failed new attempt
         # publish the previous attempt's stderr or session/usage artifacts.
         self._last_hermes_stderr = ""
@@ -1234,25 +1256,25 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         model = self.model_name.split("/", 1)[1]
         if not model:
             raise ValueError("Hermes openai-codex model name is empty")
-        if self.options.ace_context_enabled:
+        if options.ace_context_enabled:
             raise ValueError("Native ACE ContextEngine injection is retired; route the agent through Bifrost")
         endpoint = self._validate_bifrost_endpoint(
             self._extra_env.get("ACE_AGENT_GATEWAY_BASE_URL") or os.environ.get("ACE_AGENT_GATEWAY_BASE_URL"),
-            self.options.bifrost_endpoint_sha256,
+            options.bifrost_endpoint_sha256,
             self._extra_env.get("ACE_AGENT_GATEWAY_ALLOWED_HOSTS")
             or os.environ.get("ACE_AGENT_GATEWAY_ALLOWED_HOSTS", ""),
         )
         workspace_root = self._resolve_remote_workspace_root(environment)
         task = await self._task_identity(environment)
-        if self.options.codegraph_enabled:
+        if options.codegraph_enabled:
             await self._prepare_codegraph_index(environment, task, workspace_root)
         config_yaml = self._provider_config(
-            self._build_config_yaml(model, self.options.max_turns),
-            self.options.reasoning_effort, self.options.ace_context_enabled, endpoint, workspace_root,
-            context_length=self.options.context_length,
-            compression_threshold_tokens=self.options.compression_threshold_tokens,
-            tool_search_mode=self.options.tool_search_mode,
-            codegraph_enabled=self.options.codegraph_enabled,
+            self._build_config_yaml(model, options.max_turns),
+            effort, options.ace_context_enabled, endpoint, workspace_root,
+            context_length=options.context_length,
+            compression_threshold_tokens=options.compression_threshold_tokens,
+            tool_search_mode=options.tool_search_mode,
+            codegraph_enabled=options.codegraph_enabled,
         )
         env = self._runtime_environment({
             **self._agent_gateway_environment(endpoint),
@@ -1265,17 +1287,17 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             "HARBOR_INSTRUCTION": instruction,
         })
         for name, option in (
-            ("ACE_EVIDENCE_SOURCE_COMMIT", self.options.ace_evidence_source_commit),
-            ("ACE_EVIDENCE_SOURCE_MANIFEST_SHA256", self.options.ace_evidence_source_manifest_sha256),
+            ("ACE_EVIDENCE_SOURCE_COMMIT", options.ace_evidence_source_commit),
+            ("ACE_EVIDENCE_SOURCE_MANIFEST_SHA256", options.ace_evidence_source_manifest_sha256),
         ):
             value = option or self._extra_env.get(name) or os.environ.get(name)
             if value:
                 env[name] = value
-        if self.options.codegraph_enabled:
-            config = _config_object(cast(object, yaml.safe_load(config_yaml)), "Hermes generated config")
+        if options.codegraph_enabled:
+            config = _config_object(_yaml_call("safe_load", config_yaml), "Hermes generated config")
             codegraph = _config_object(_config_section(config, "mcp_servers")["codegraph"], "CodeGraph configuration")
             codegraph["env"] = {name: env[name] for name in _config_section(codegraph, "env")}
-            encoded = cast(object, yaml.safe_dump(config))
+            encoded = _yaml_call("safe_dump", config)
             if not isinstance(encoded, str):
                 raise RuntimeError("Hermes generated an invalid YAML profile")
             config_yaml = encoded
@@ -1291,7 +1313,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         cli_args = ["--yolo", "chat"]
         if self._resume:
             cli_args.extend(["--resume", session_id or "latest"])
-        cli_args.extend(self._retrieval_tool_args(self.options.codegraph_enabled))
+        cli_args.extend(self._retrieval_tool_args(options.codegraph_enabled))
         cli_args.extend(["-Q", "--model", model, "--provider", "openai-codex", "-q", instruction])
         try:
             async with self._openbao_session(task["uid"], task["api"]) as oauth:
@@ -1334,9 +1356,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
                     self._write_private_artifact(Path(self.logs_dir) / "hermes.txt",
                                                  (stdout + stderr).encode("utf-8"))
                     if return_code != 0:
-                        result = type("ExecResult", (), {
-                            "return_code": return_code, "stdout": stdout, "stderr": stderr,
-                        })()
+                        result = ExecResult(return_code=return_code, stdout=stdout, stderr=stderr)
                         raise self._classify_exec_error("hermes --yolo chat", result)
                     oauth.assert_healthy()
                 finally:
