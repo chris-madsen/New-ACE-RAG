@@ -9,15 +9,17 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import final
 
-from integrations.hermes.harbor_task_terminal import _workspace_probe_command
+from integrations.hermes.harbor_task_terminal import workspace_probe_command
 
 
+@final
 class HarborTaskSourceProbeTest(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name) / "repo with spaces"
+        self.root = Path(self.temp.name) / "repo with 'quote' and spaces"
         self.root.mkdir()
         self.git("init", "-q")
         self.git("config", "user.name", "Fixture")
@@ -31,15 +33,15 @@ class HarborTaskSourceProbeTest(unittest.TestCase):
             "sourceTree": self.git("rev-parse", "HEAD^{tree}").stdout.strip(),
         }
 
-    def git(self, *args):
+    def git(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             ["git", "-C", str(self.root), *args],
             text=True, capture_output=True, check=True,
         )
 
-    def probe(self, **overrides):
+    def probe(self, **overrides: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["bash", "-c", _workspace_probe_command({**self.binding, **overrides})],
+            ["bash", "-c", workspace_probe_command({**self.binding, **overrides})],
             cwd=self.root, text=True, capture_output=True, check=False,
         )
 
