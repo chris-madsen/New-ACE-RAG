@@ -1,6 +1,6 @@
 # Type-safety quality gate
 
-The existing unconditional PR verification job runs this suite inside the locked lean Nix shell (generated version receipts under infra/nix). The Python language floor is 3.12. The root pyproject/uv.lock own runtime and dev dependencies; the native compiler and ESLint reuse the existing Node locks. No deployed runner or upstream Hermes fork is changed.
+The existing unconditional PR verification job runs this suite inside the locked lean Nix shell (generated version receipts under infra/nix). The Python language floor is 3.12. The root pyproject/uv.lock own runtime and dev dependencies; the native compiler and ESLint reuse the existing Node locks. The lean shell additionally locks the actual Harbor source revision used by the Runner. Dependency setup verifies the revision against the image inputs and links its source under the excluded virtual environment for import resolution. No Harbor runtime dependencies are installed in the quality environment; its real class signatures are checked without local stubs or diagnostic suppressions. The upstream Hermes fork is unchanged.
 
 ## Reproduce
 

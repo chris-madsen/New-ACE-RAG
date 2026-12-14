@@ -366,6 +366,18 @@ def check_native_usage_context() -> None:
         logs = Path(directory)
         runner = native_call(runner_module, "HermesCodexOAuth", logs_dir=logs, model_name="openai-codex/fixture",
                              version="0.22.4", skip_install=True, skip_model_parsing=True)
+        options = native_call(runner, "_runner_options")
+        assert mapping(native_call(options, "model_dump"))["reasoning_effort"] == "high"
+        for effort in ("low", "medium", "high", "xhigh"):
+            validated = native_call(runner_module, "HermesCodexOAuthOptions", reasoning_effort=effort)
+            assert mapping(native_call(validated, "model_dump"))["reasoning_effort"] == effort
+        for invalid in (None, "unsupported", 42):
+            try:
+                native_call(runner_module, "HermesCodexOAuthOptions", reasoning_effort=invalid)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError("Invalid reasoning effort accepted")
         context_module = import_module("harbor.models.agent.context")
         session_path = logs / "hermes-session.jsonl"
         trajectory_path = logs / "trajectory.json"

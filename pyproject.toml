@@ -41,7 +41,7 @@ forbidden_modules = ["tests", "benchmarks"]
 [tool.basedpyright]
 include = ["."]
 exclude = ["**/.venv", "**/node_modules", "**/__pycache__", "**/.agents", "**/.git", "**/dist", "**/build"]
-extraPaths = ["src", "infra/ci/type-safety"]
+extraPaths = ["src", "infra/ci/type-safety", ".venv/harbor-type-source"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 reportAny = "error"

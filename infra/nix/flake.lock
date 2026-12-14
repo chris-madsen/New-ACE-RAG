@@ -1,5 +1,22 @@
 {
   "nodes": {
+    "harbor-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1795772577,
+        "narHash": "sha256-yy1tir38vlubpqE/0KrBkcfNewh4/Cc7uEV1ibNWbKY=",
+        "owner": "tenstorrent",
+        "repo": "harbor",
+        "rev": "33e3a17b639bdb9b34a07f6418a9fe3d68fe7887",
+        "type": "github"
+      },
+      "original": {
+        "owner": "tenstorrent",
+        "repo": "harbor",
+        "rev": "33e3a17b639bdb9b34a07f6418a9fe3d68fe7887",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1795234589,
@@ -14,12 +31,6 @@
         "repo": "nixpkgs",
         "rev": "2786a2a72088ecf32aea5b3ec52099e6a7cff78f",
         "type": "github"
-      }
-    },
-    "root": {
-      "inputs": {
-        "nixpkgs": "nixpkgs",
-        "riftri-src": "riftri-src"
       }
     },
     "riftri-src": {
@@ -37,6 +48,13 @@
         "repo": "riftri",
         "rev": "e9530ec24dbc513d6c617af4935a6f8195d98213",
         "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "harbor-src": "harbor-src",
+        "nixpkgs": "nixpkgs",
+        "riftri-src": "riftri-src"
       }
     }
   },
