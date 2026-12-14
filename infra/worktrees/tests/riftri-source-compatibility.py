@@ -2,27 +2,28 @@
 """Positive candidate integration: actual patched Hermes allocation/finalization, native Riftri.
 No provider credentials or model calls. All repository data is disposable.
 """
-import json
 import os
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from collections.abc import Mapping
+from riftri_native_probe import hardened_env, native_hardening
 
 upstream = Path(sys.argv[1]).resolve(strict=True)
 base = Path(sys.argv[2]).resolve(strict=True)
 backend = sys.argv[3]
 sys.path.insert(0, str(upstream))
-from tools import subagent_worktree as native
-from hermes_cli import _subprocess_compat as compat
+compat = native_hardening()
 
-def run(cwd, *args, env=None, ok=True):
+def run(cwd: Path, *args: str, env: Mapping[str, str] | None = None,
+        ok: bool = True) -> subprocess.CompletedProcess[str]:
     p = subprocess.run(args, cwd=cwd, env=env, text=True, capture_output=True, timeout=120)
     if ok:
         assert p.returncode == 0, (args, p.stderr)
     return p
 
-def git(cwd, *args, env=None):
+def git(cwd: Path, *args: str, env: Mapping[str, str] | None = None) -> str:
     return run(cwd, "git", *args, env=env).stdout
 
 # Keep failed mounted fixtures for the disposable runner to unmount; do not
@@ -66,8 +67,7 @@ if True:
     hook.chmod(0o755)
     git(root, "config", "filter.ace-probe.smudge", 'touch "$ACE_RIFTRI_SENTINEL_ROOT/filter-executed"; cat')
     git(root, "config", "filter.ace-probe.required", "true")
-    env = compat.noninteractive_repo_git_env(root)
-    assert env is not None
+    env = hardened_env(compat, root)
     trusted = [env[f"GIT_CONFIG_VALUE_{i}"] for i in range(int(env["GIT_CONFIG_COUNT"]))
                if env[f"GIT_CONFIG_KEY_{i}"] == "safe.directory"]
     assert trusted == [str(root)], trusted
