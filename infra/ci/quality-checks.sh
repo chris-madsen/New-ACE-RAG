@@ -25,7 +25,8 @@ print("ACE_PRUNE_END")
 PY
     git diff --stat
     exit 1
-fi.venv/bin/python -m unittest discover -s infra/ci/type-safety/tests
+fi
+.venv/bin/python -m unittest discover -s infra/ci/type-safety/tests
 .venv/bin/lint-imports pyproject.toml --no-cache
 .venv/bin/python infra/ci/type-safety/negative_probes.py
 git diff --exit-code
