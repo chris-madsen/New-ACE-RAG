@@ -281,12 +281,12 @@ def stage_gateway_auth(raw: bytes, endpoint: str) -> bytes:
         access_token, refresh_token = _pair(tokens)
         match = next((entry for entry in entries if entry.get("access_token") == access_token), None)
         if match is None:
-            match = {
+            new_entry: dict[str, object] = {
                 "id": uuid.uuid4().hex[:12], "label": "ACE Bifrost",
                 "auth_type": "oauth", "priority": 0, "source": "manual:device_code",
                 "access_token": access_token, "refresh_token": refresh_token,
             }
-            entries.insert(0, match)
+            entries.insert(0, new_entry)
         else:
             if match.get("auth_type") != "oauth":
                 raise ValueError("Hermes matching pool entry has invalid auth type")
