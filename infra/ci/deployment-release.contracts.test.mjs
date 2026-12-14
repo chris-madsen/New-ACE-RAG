@@ -1,3 +1,4 @@
+// @ts-check
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -6,7 +7,34 @@ import { calculateNextDeploymentVersion, classifyDeploymentImpact, allocateDeplo
   createInitialReleaseState, validateDeploymentReleaseState, normalizeDeploymentConfigBytes,
   recordDeploymentE2eFailure, recordDeploymentE2ePass, rollbackStateToStable,
   parseDeploymentImpactDeclaration, validateDeploymentImpactDeclaration } from '../deployment/deployment-release.mjs';
-const sha = character => character.repeat(40);
+
+/** @typedef {{highestAssignedVersion: string, lastSourceSha: string | null | undefined}} ReleaseLedgerEvidence */
+
+/** @param {string} character @returns {string} */
+const sha = (character) => character.repeat(40);
+
+/** @param {unknown} value @returns {value is Record<string, unknown>} */
+const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** @param {string} serialized @returns {unknown} */
+const decodeJson = (serialized) => {
+  /** @type {unknown} */
+  const decoded = JSON.parse(serialized);
+  return decoded;
+};
+
+/** @param {unknown} value @returns {ReleaseLedgerEvidence} */
+const validateReleaseLedger = (value) => {
+  assert.equal(validateDeploymentReleaseState(value), true);
+  if (!isRecord(value)) throw new Error('release ledger must be a JSON object');
+  const highestAssignedVersion = value.highestAssignedVersion;
+  const lastSourceSha = value.lastSourceSha;
+  if (typeof highestAssignedVersion !== 'string'
+    || (lastSourceSha !== undefined && lastSourceSha !== null && typeof lastSourceSha !== 'string')) {
+    throw new Error('validated release ledger fields have invalid types');
+  }
+  return { highestAssignedVersion, lastSourceSha };
+};
 
 test('deployment impact derives all changed categories and treats docs/tests as no deployment impact', () => {
   assert.equal(classifyDeploymentImpact([]), 'none');
@@ -33,7 +61,9 @@ test('deployment impact rejects traversal and noncanonical repository paths', ()
 test('every tracked repository path has an explicit deployment impact category', () => {
   const result = spawnSync('git', ['ls-files', '-z'], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
-  for (const path of result.stdout.split('\0').filter(Boolean)) assert.doesNotThrow(() => classifyDeploymentImpact([path]), path);
+  for (const path of result.stdout.split('\0').filter(Boolean)) {
+    assert.doesNotThrow(() => classifyDeploymentImpact([path]), path);
+  }
 });
 
 test('deployment version counters advance by impact, keep failed numbers consumed, and reset on major', () => {
@@ -111,18 +141,25 @@ test('PR declaration is a single explicit impact plus an optional owner-set majo
 test('initial release state is independent of legacy product and no release is allocated', () => {
   const state = createInitialReleaseState('local-k3s');
   assert.equal(validateDeploymentReleaseState(state), true);
-  const ledger = JSON.parse(readFileSync('infra/deployment/releases/local-k3s/state.json', 'utf8'));
-  assert.equal(validateDeploymentReleaseState(ledger), true);
+  const ledger = validateReleaseLedger(decodeJson(readFileSync('infra/deployment/releases/local-k3s/state.json', 'utf8')));
   if (ledger.highestAssignedVersion !== '0.0.0') {
-    const bundle = JSON.parse(readFileSync('infra/deployment/releases/local-k3s/versions/' + ledger.highestAssignedVersion + '.json', 'utf8'));
-    assert.equal(bundle.version, ledger.highestAssignedVersion);
-    assert.equal(bundle.sourceMainSha, ledger.lastSourceSha);
+    const bundlePath = 'infra/deployment/releases/local-k3s/versions/' + ledger.highestAssignedVersion + '.json';
+    const bundleValue = decodeJson(readFileSync(bundlePath, 'utf8'));
+    if (!isRecord(bundleValue)) throw new Error('release bundle must be a JSON object');
+    const bundleVersion = bundleValue.version;
+    const sourceMainSha = bundleValue.sourceMainSha;
+    if (typeof bundleVersion !== 'string' || typeof sourceMainSha !== 'string') {
+      throw new Error('validated release bundle fields have invalid types');
+    }
+    assert.equal(bundleVersion, ledger.highestAssignedVersion);
+    assert.equal(sourceMainSha, ledger.lastSourceSha);
   }
   assert.equal(state.highestAssignedVersion, '0.0.0');
   assert.equal(state.activeVersion, null);
   assert.equal(state.stableVersion, null);
   assert.equal(allocateDeploymentVersion(state, 'both').version, '0.1.1');
 });
+
 test('runtime behavior and infrastructure changes advance independent counters', () => {
   assert.equal(classifyDeploymentImpact(['infra/scripts/harbor_hermes_codex_oauth.py']), 'business-logic');
   assert.equal(classifyDeploymentImpact(['infra/oci-images/Dockerfile.runner']), 'infrastructure');
