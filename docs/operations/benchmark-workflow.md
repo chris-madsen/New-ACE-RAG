@@ -16,3 +16,9 @@ Implement smallest complete change
 ```
 
 Profile model rounds, repeated reads, schema/result bytes, index setup, actual usage and resource pressure. Record preparation, inference, queue and verification separately alongside total elapsed time. Reject unmeasured optimization, false quality acceptance or missing activation. No hard-coded expected answer in treatment prompts. Freeze independent held-out cases inside Full before qualification; do not tune against hidden expected patches or acceptance tests. No provider/auth changes merely to accelerate a benchmark. Exact commands and fixtures follow A/P/X; do not invent commands or mark them executed here.
+
+## Source-grounded explanation diagnostics
+
+Keep semantic review separate from artifact integrity. Review the final native answer against the pinned source and caller control flow, not merely the cited symbols or a successful job. For Gin, a middleware returning without an inner `Next()` does not stop the enclosing loop; the pinned `TestMiddlewareGeneralCase` confirms this. `Abort()` prevents pending handlers, not the current handler. Reject an answer contradicting either behavior. Bind the independent verdict to the final answer hash. An unreviewed or rejected pair cannot establish accepted-task savings.
+
+The [2026-12-14 control-flow diagnostic](../research/evidence/new-ace-gin-control-flow-2026-12-14.json) preserves the failed pair and a matched neutral prompt variant with correct answers but a token regression. This is diagnostic evidence, not a canonical prompt change or release admission. Avoid broad repeated retrieval; validate a targeted-read strategy on fresh matched runs before promoting it.

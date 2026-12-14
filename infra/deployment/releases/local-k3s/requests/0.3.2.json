@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "targetKey": "local-k3s",
+  "version": "0.3.2",
+  "impact": "both",
+  "major": 0,
+  "previousVersion": "0.2.1",
+  "status": "experimental-pre-release",
+  "selectedImages": [
+    "codegraph",
+    "harbor-runner"
+  ],
+  "benchmarkEvidencePath": "docs/research/evidence/new-ace-gin-regression-2026-12-14.json"
+}
