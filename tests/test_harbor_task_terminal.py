@@ -1,13 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
+import hashlib
 import json
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import final
+from typing import cast, final
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -196,17 +198,30 @@ class HarborResponseValidationTests(unittest.TestCase):
                 validate_response({**good, **malformed})
 
 
+def profile_row(raw: str) -> dict[str, object]:
+    value = cast(object, json.loads(raw))
+    assert isinstance(value, dict)
+    mapping = cast(dict[object, object], value)
+    assert all(isinstance(key, str) for key in mapping)
+    return cast(dict[str, object], mapping)
+
+
+def compact_fixture(value: object) -> bytes:
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode("utf-8")
+
+
 class HarborRoundProfileTests(unittest.TestCase):
     def test_native_hooks_report_metadata_without_request_content(self) -> None:
         from integrations.hermes.harbor_task_terminal import (
-            ROUND_PROFILE_ENV, _compact, _digest, _register_round_profile,
+            ROUND_PROFILE_ENV, register_round_profile,
         )
 
+        @final
         class Context:
-            def __init__(self):
-                self.hooks = {}
+            def __init__(self) -> None:
+                self.hooks: dict[str, Callable[..., None]] = {}
 
-            def register_hook(self, name, callback):
+            def register_hook(self, name: str, callback: Callable[..., None]) -> None:
                 self.hooks[name] = callback
 
         ctx = Context()
@@ -214,7 +229,7 @@ class HarborRoundProfileTests(unittest.TestCase):
             path = Path(directory) / "profile.jsonl"
             path.touch(mode=0o600)
             with patch.dict(os.environ, {ROUND_PROFILE_ENV: str(path)}):
-                _register_round_profile(ctx)
+                register_round_profile(ctx)
             self.assertEqual(len(ctx.hooks), 5)
             first = [{"type": "message", "role": "user", "content": "private-user"}]
             extra = {"type": "function_call_output", "call_id": "private-call", "output": "private-source"}
@@ -233,40 +248,46 @@ class HarborRoundProfileTests(unittest.TestCase):
             ctx.hooks["post_tool_call"](**base, result="private-source", tool_call_id="private-call",
                                          args={"path": "private-path"}, duration_ms=10)
             ctx.hooks["pre_api_request"](**{**base, "api_request_id": "request-2", "api_call_count": 2},
-                                          request_messages=first + [extra])
+                                          request_messages=[*first, extra])
             ctx.hooks["api_request_error"](**base, status_code=429, retryable=True,
                                            error={"message": "private-error"})
             ctx.hooks["post_auxiliary_call"](**base, usage=None)
             raw = path.read_text()
             self.assertNotIn("private-", raw)
-            rows = [json.loads(line) for line in raw.splitlines()]
+            rows = [profile_row(line) for line in raw.splitlines()]
             self.assertEqual([r["event"] for r in rows], ["pre", "post", "tool", "pre", "error", "auxiliary"])
             self.assertEqual(rows[0]["toolSchema"], schema)
-            self.assertEqual(rows[0]["inputBytes"], len(_compact(first)))
+            self.assertEqual(rows[0]["inputBytes"], len(compact_fixture(first)))
             self.assertEqual(rows[0]["repeatedItemBytesByKind"], {})
             self.assertTrue(rows[0]["cbmSkillPreloadMarker"])
             self.assertEqual(rows[0]["requestSha256"], rows[1]["requestSha256"])
             self.assertEqual(rows[1]["usage"], usage)
             self.assertEqual(rows[2]["resultBytes"], len("private-source"))
-            self.assertEqual(rows[2]["toolCallSha256"], _digest(b"private-call"))
-            self.assertEqual(rows[3]["repeatedItemBytesByKind"], {"user": len(_compact(first[0]))})
-            self.assertEqual(rows[3]["inputItemBytesByKind"]["tool_output"], len(_compact(extra)))
+            self.assertEqual(rows[2]["toolCallSha256"], hashlib.sha256(b"private-call").hexdigest())
+            self.assertEqual(rows[3]["repeatedItemBytesByKind"], {"user": len(compact_fixture(first[0]))})
+            self.assertEqual(rows[3]["inputItemBytesByKind"], {"user": len(compact_fixture(first[0])), "tool_output": len(compact_fixture(extra))})
             self.assertEqual(rows[4]["statusCode"], 429)
             self.assertIsNone(rows[5]["usage"])
             # Missing/invalid telemetry does not manufacture zero usage or fail the agent.
             ctx.hooks["pre_api_request"](**{**base, "request_tool_profile": None}, request_messages=None)
-            self.assertIsNone(json.loads(path.read_text().splitlines()[-1])["toolSchema"])
+            self.assertIsNone(profile_row(path.read_text().splitlines()[-1])["toolSchema"])
+            # Native hook data cannot select a different event or coerce a numeric digest.
+            ctx.hooks["pre_api_request"](**{**base, "request_tool_profile": {**schema, "sha256": 10**63}},
+                                         _event="post", request_messages=[])
+            last = profile_row(path.read_text().splitlines()[-1])
+            self.assertEqual(last["event"], "pre")
+            self.assertIsNone(last["toolSchema"])
             # Never follow a replaced path into a different artifact.
             original = Path(directory) / "original"
             path.rename(original)
             path.symlink_to(original)
             ctx.hooks["post_api_request"](**base, usage=usage)
-            self.assertEqual(len(original.read_text().splitlines()), 7)
+            self.assertEqual(len(original.read_text().splitlines()), 8)
 
     def test_disabled_profile_does_not_register_hooks(self) -> None:
-        from integrations.hermes.harbor_task_terminal import ROUND_PROFILE_ENV, _register_round_profile
+        from integrations.hermes.harbor_task_terminal import ROUND_PROFILE_ENV, register_round_profile
         with patch.dict(os.environ, {ROUND_PROFILE_ENV: ""}):
-            _register_round_profile(None)
+            register_round_profile(None)
 
 
 if __name__ == "__main__":
