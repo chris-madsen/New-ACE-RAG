@@ -24,6 +24,12 @@ test('unclassified paths fail closed instead of silently assigning a deployment 
   assert.throws(() => classifyDeploymentImpact(['new-runtime-tree/entry.ts']), /unclassified deployment impact/u);
 });
 
+test('deployment impact rejects traversal and noncanonical repository paths', () => {
+  assert.throws(() => classifyDeploymentImpact(['src/../docs/README.md']), /canonical repository-relative/u);
+  assert.throws(() => classifyDeploymentImpact(['src\\..\\docs\\README.md']), /canonical repository-relative/u);
+  assert.throws(() => classifyDeploymentImpact(['/src/application/entry.ts']), /canonical repository-relative/u);
+});
+
 test('every tracked repository path has an explicit deployment impact category', () => {
   const result = spawnSync('git', ['ls-files', '-z'], { encoding: 'utf8' });
   assert.equal(result.status, 0, result.stderr);
