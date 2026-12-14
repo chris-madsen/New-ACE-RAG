@@ -57,10 +57,10 @@ mkdir -p "$context/ace/scripts" "$context/ace/integrations/hermes" "$context/ace
 for name in harbor_hermes_codex_oauth harbor_native_usage harbor_openbao_oauth harbor_oauth_lease harbor_kubernetes_exec_proxy; do
   install -m 0555 "$root/infra/scripts/$name.py" "$context/ace/scripts/$name.py"
 done
-cp -a "$root/integrations/hermes/ace-workspace-routing" "$root/integrations/hermes/harbor_task_terminal" "$context/ace/integrations/hermes/"
+cp -a "$root/integrations/hermes/harbor_task_terminal" "$context/ace/integrations/hermes/"
 install -m 0444 "$root/infra/hermes/native-runtime.json" "$root/infra/hermes/harbor-profile.json" "$context/ace/hermes/"
 find "$context/ace" -name __pycache__ -type d -prune -exec rm -rf {} +
-for name in prune auxiliary_lineage usage; do
+for name in prune auxiliary_lineage usage direct_route; do
   sed 's/from infra.scripts.harbor_/from scripts.harbor_/g' "$root/infra/hermes/tests/test_native_$name.py" > "$context/harbor_native_${name}_test.py"
   chmod 0444 "$context/harbor_native_${name}_test.py"
 done

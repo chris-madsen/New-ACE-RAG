@@ -33,6 +33,6 @@ class NativeProfileTest(unittest.TestCase):
         self.assertIs(mapping(profile["auth"])["adopt_external_logins"], False)
         self.assertIs(mapping(mapping(profile["auxiliary"])["title_generation"])["model_upgrade_enabled"], False)
         self.assertIs(mapping(profile["compression"])["codex_responses_native"], False)
-        self.assertEqual(mapping(profile["compression"])["codex_app_server_auto"], "off")
+        self.assertEqual(mapping(profile["compression"])["codex_app_server_auto"], "native")
         self.assertIs(mapping(profile["delegation"])["worktree_isolation"], False)
         self.assertNotIn("model", profile)

@@ -13,7 +13,6 @@ from __future__ import annotations
 import asyncio
 import base64
 import copy
-import importlib.util
 from importlib import import_module
 import json
 import hashlib
@@ -31,7 +30,6 @@ from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, Protocol, TypedDict, cast, final, override, runtime_checkable
-from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 
@@ -41,8 +39,10 @@ from harbor.models.agent.context import AgentContext
 from integrations.hermes.harbor_task_terminal.transport import HarborTaskExecBroker
 from scripts.harbor_oauth_lease import KubernetesLeaseLock
 from scripts.harbor_native_usage import validate_native_usage
-from scripts.harbor_openbao_oauth import OpenBaoClient, OpenBaoOAuthStoreSession, stage_gateway_auth
+from scripts.harbor_openbao_oauth import OpenBaoClient, OpenBaoOAuthStoreSession, single_codex_row
 
+
+NATIVE_CODEX_ENDPOINT = "https://chatgpt.com/backend-api/codex"
 
 def _yaml_call(name: str, *args: object, **kwargs: object) -> object:
     method = cast(object, getattr(import_module("yaml"), name, None))
@@ -294,20 +294,7 @@ class HermesCodexOAuthOptions(HermesOptions):
     compression_threshold_tokens: int | None = Field(default=None, gt=0)
     tool_search_mode: Literal["off"] = "off"
     codegraph_enabled: bool = False
-    ace_context_enabled: bool = Field(
-        default=False,
-        description="Retired ACE native context mode (always rejected); configure Bifrost Gateway instead.",
-    )
-    bifrost_endpoint_sha256: str = Field(
-        default="",
-        description="SHA-256 identity of the explicitly configured Bifrost Responses endpoint.",
-    )
     ace_workspace_root: str = Field(default="/workspace/trpc")
-    ace_allowed_roots: str = Field(default="/workspace")
-    ace_evidence_source_commit: str = ""
-    ace_evidence_source_manifest_sha256: str = ""
-    ace_context_bridge_sha256: str = ""
-    context_plugin_sha256: str = ""
 
 
 @final
@@ -348,52 +335,6 @@ class HermesCodexOAuth(Hermes):
     def get_version_command(self) -> str | None:
         return 'export PATH="$HOME/.local/bin:$PATH"; hermes --version'
 
-    @staticmethod
-    def _validate_bifrost_endpoint(endpoint: str | None, expected_sha256: str | None,
-                                   allowed_hosts: str = "") -> str:
-        if not endpoint or not expected_sha256 or not re.fullmatch(r"[a-f0-9]{64}", expected_sha256):
-            raise ValueError("Hermes Bifrost endpoint and pinned SHA-256 identity are required")
-        normalized = endpoint.strip().rstrip("/")
-        try:
-            # Reject ambiguous URLs before either parser or SDK normalizes them.
-            if not re.fullmatch(r"https?://[^/?#\s\\]+/chatgpt_passthrough/backend-api/codex",
-                                normalized, re.IGNORECASE):
-                raise ValueError("unsafe endpoint")
-            parsed = urlsplit(normalized)
-            _ = parsed.port  # urlsplit validates the port only on access
-            hostname = (parsed.hostname or "").lower().rstrip(".")
-            if (parsed.scheme not in ("http", "https") or not hostname
-                    or parsed.username is not None or parsed.password is not None
-                    or parsed.query or parsed.fragment):
-                raise ValueError("unsafe endpoint")
-        except ValueError as exc:
-            raise ValueError("Hermes Bifrost endpoint is not a safe HTTP(S) URL") from exc
-        # Hermes passes the base to OpenAI; its SDK appends only /responses.
-        # Require the complete Codex base, never the gateway prefix alone.
-        if parsed.path != "/chatgpt_passthrough/backend-api/codex":
-            raise ValueError("Hermes openai-codex requires Bifrost /chatgpt_passthrough/backend-api/codex base path")
-        if (hostname == "openai.com" or hostname.endswith(".openai.com")
-                or hostname == "chatgpt.com" or hostname.endswith(".chatgpt.com")):
-            raise ValueError("direct OpenAI/Codex endpoints bypass Bifrost and are prohibited")
-        # A matching hash of an attacker-supplied URL is only a configuration
-        # fingerprint; it does NOT prove Bifrost. Refuse arbitrary public hosts
-        # unless the deployment owner explicitly allowlists that exact host.
-        local_hosts = {"localhost", "127.0.0.1", "::1", "host.docker.internal",
-                       "bifrost", "bifrost-gateway"}
-        extra_hosts = {entry.strip().lower().rstrip(".") for entry in allowed_hosts.split(",")
-                       if entry.strip()}
-        if hostname not in local_hosts and hostname not in extra_hosts:
-            raise ValueError("Bifrost endpoint host is not explicitly permitted")
-        actual_sha256 = hashlib.sha256(normalized.encode("utf-8")).hexdigest()
-        if actual_sha256 != expected_sha256:
-            raise ValueError("Hermes Bifrost endpoint does not match the pinned experiment identity")
-        return normalized
-
-    @staticmethod
-    def _agent_gateway_environment(gateway_endpoint: str) -> dict[str, str]:
-        """Pass the sole agent-neutral Gateway endpoint to native Hermes."""
-        return {"ACE_AGENT_GATEWAY_BASE_URL": gateway_endpoint}
-
     def _runtime_environment(self, extra: Mapping[str, str] | None = None) -> dict[str, str]:
         env = os.environ.copy()
         for name in ("BAO_TOKEN", "VAULT_TOKEN", "ACE_HARBOR_OPENBAO_TOKEN",
@@ -408,7 +349,12 @@ class HermesCodexOAuth(Hermes):
         })
         if extra:
             env.update(extra)
-        env.pop("HERMES_CODEX_BASE_URL", None)
+        # Pin the native profile-scoped override, including credential rotation and
+        # auxiliary calls. Never rewrite the shared OAuth row's legacy route.
+        for name in tuple(env):
+            if name.startswith(("ACE_AGENT_GATEWAY_", "ACE_EVIDENCE_SOURCE_", "ACE_CONTEXT_")):
+                env.pop(name)
+        env["HERMES_CODEX_BASE_URL"] = NATIVE_CODEX_ENDPOINT
         # The trusted task profile owns agent.environment_hint. The native env
         # override takes precedence, so never inherit an unrelated host hint.
         env.pop("HERMES_ENVIRONMENT_HINT", None)
@@ -448,78 +394,24 @@ class HermesCodexOAuth(Hermes):
     @override
     def preflight(cls, kwargs: dict[str, object] | None = None, env: Mapping[str, str] | None = None) -> None:
         super().preflight(kwargs, env)
-        options = kwargs or {}
         configured_env = env or {}
-        bifrost_endpoint = configured_env.get("ACE_AGENT_GATEWAY_BASE_URL") or os.environ.get("ACE_AGENT_GATEWAY_BASE_URL")
-        endpoint_sha256 = options.get("bifrost_endpoint_sha256")
-        if endpoint_sha256 is not None and not isinstance(endpoint_sha256, str):
-            raise ValueError("Hermes Bifrost endpoint SHA-256 identity must be a string")
-        cls._validate_bifrost_endpoint(
-            bifrost_endpoint, endpoint_sha256,
-            configured_env.get("ACE_AGENT_GATEWAY_ALLOWED_HOSTS")
-            or os.environ.get("ACE_AGENT_GATEWAY_ALLOWED_HOSTS", ""),
-        )
+        if any(name in (kwargs or {}) for name in (
+            "bifrost_endpoint_sha256", "ace_context_enabled", "ace_allowed_roots",
+            "ace_context_bridge_sha256", "context_plugin_sha256",
+            "ace_evidence_source_commit", "ace_evidence_source_manifest_sha256",
+        )):
+            raise ValueError("Legacy gateway job options are not supported by the standalone Runner")
         for name in ("ACE_HARBOR_OPENBAO_ADDR", "ACE_HARBOR_OPENBAO_ROLE",
                      "ACE_HARBOR_TRUSTED_NAMESPACE"):
             if not (configured_env.get(name) or os.environ.get(name)):
                 raise ValueError(f"Trusted Harbor Runner requires {name}")
-        workspace_id = (
-            configured_env.get("ACE_AGENT_GATEWAY_WORKSPACE_ID")
-            or os.environ.get("ACE_AGENT_GATEWAY_WORKSPACE_ID", "")
-        )
-        workspace_root = (
-            configured_env.get("ACE_AGENT_GATEWAY_WORKSPACE_ROOT")
-            or os.environ.get("ACE_AGENT_GATEWAY_WORKSPACE_ROOT", "")
-        )
-        if not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", workspace_id):
-            raise ValueError("Trusted Harbor Runner requires ACE_AGENT_GATEWAY_WORKSPACE_ID")
-        if (not workspace_root.startswith("/") or str(Path(workspace_root)) != workspace_root
-                or ".." in Path(workspace_root).parts):
-            raise ValueError("Trusted Harbor Runner requires ACE_AGENT_GATEWAY_WORKSPACE_ROOT")
-
 
     @staticmethod
     def _native_runtime_program(program: str, args: list[str] | None = None) -> list[str]:
         return ["/opt/hermes/bin/python", "-I", "-c", program, *(args or [])]
 
-    @staticmethod
-    def _stage_gateway_credentials(
-        auth_path: Path, oauth: OpenBaoOAuthStoreSession, endpoint: str,
-    ) -> None:
-        """Stage subscription OAuth as a pinned Hermes pool route without provider env overrides."""
-        try:
-            encoded = stage_gateway_auth(auth_path.read_bytes(), endpoint)
-        except (ValueError, TypeError, UnicodeError):
-            raise RuntimeError("Hermes subscription OAuth store is malformed") from None
-        try:
-            info = auth_path.lstat()
-        except OSError:
-            raise RuntimeError("Hermes OAuth profile file is unavailable") from None
-        if (auth_path.is_symlink() or not stat.S_ISREG(info.st_mode)
-                or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600):
-            raise RuntimeError("Hermes OAuth profile file is not private")
-        temporary = auth_path.parent / (".auth-route-" + uuid.uuid4().hex + ".tmp")
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-        descriptor = os.open(temporary, flags, 0o600)
-        try:
-            with os.fdopen(descriptor, "wb") as stream:
-                stream.write(encoded)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.replace(temporary, auth_path)
-            os.chmod(auth_path, 0o600)
-        except BaseException:
-            try:
-                temporary.unlink()
-            except FileNotFoundError:
-                pass
-            raise
-        # Treat route-only staging as baseline so OpenBao receives only token
-        # refreshes, never a formatting/configuration-only rewrite.
-        oauth.initial_auth = encoded
-
-    async def _verify_native_gateway_profile(self, env: dict[str, str], *, recover_quota: bool = False) -> None:
-        """Verify native routing; optionally let Hermes recover a cooldown inside the OAuth Lease."""
+    async def _verify_native_profile(self, env: dict[str, str], *, recover_quota: bool = False) -> None:
+        """Verify the fixed direct native route; optionally let Hermes recover a cooldown inside the OAuth Lease."""
         program = """
 phase = "native-import"
 import json, os, re, stat, sys
@@ -531,29 +423,23 @@ from hermes_cli.config import load_config_readonly, load_env
 from hermes_cli.fallback_config import get_fallback_chain
 from hermes_cli.runtime_provider import _pool_entry_mode_and_url
 phase = "profile-read"
-expected = os.environ["ACE_AGENT_GATEWAY_BASE_URL"]
+expected = "https://chatgpt.com/backend-api/codex"
 config = load_config_readonly()
 plugins = config.get("plugins") or {}
 enabled_plugins = plugins.get("enabled", []) if isinstance(plugins, dict) else []
-if not {"ace_harbor_task", "ace-workspace-routing"} <= set(enabled_plugins):
-    raise RuntimeError("Hermes Bifrost workspace routing plugins are not enabled")
+if "ace_harbor_task" not in enabled_plugins or "ace-workspace-routing" in enabled_plugins:
+    raise RuntimeError("Hermes standalone terminal plugin binding changed")
 phase = "workspace-binding"
 home = Path(os.environ["HERMES_HOME"])
-routing_binding_path = home / "plugins/ace-workspace-routing/binding.json"
 task_binding_path = home / "plugins/ace_harbor_task/task-binding.json"
 try:
-    routing_binding = json.loads(routing_binding_path.read_text(encoding="utf-8"))
+    binding_stat = task_binding_path.lstat()
     task_binding = json.loads(task_binding_path.read_text(encoding="utf-8"))
-    key_path = Path(routing_binding["routingKeyFile"])
-    key_stat = key_path.stat(follow_symlinks=False)
-    key_value = key_path.read_text(encoding="ascii")
-except (OSError, ValueError, KeyError, TypeError, UnicodeError):
-    raise RuntimeError("Hermes Bifrost workspace binding is unavailable") from None
-if (routing_binding.get("root") != "/workspace" or routing_binding.get("endpoint") != expected
-        or key_path.resolve(strict=True) != key_path or not stat.S_ISREG(key_stat.st_mode)
-        or key_stat.st_uid != os.getuid() or stat.S_IMODE(key_stat.st_mode) != 0o600
-        or not re.fullmatch(r"[a-f0-9]{64}", key_value)):
-    raise RuntimeError("Hermes Bifrost workspace key binding changed")
+    if (task_binding_path.is_symlink() or not stat.S_ISREG(binding_stat.st_mode)
+            or binding_stat.st_uid != os.getuid() or stat.S_IMODE(binding_stat.st_mode) != 0o600):
+        raise ValueError("untrusted task binding")
+except (OSError, ValueError, UnicodeError):
+    raise RuntimeError("Hermes task workspace source binding changed") from None
 if (not isinstance(task_binding, dict)
         or set(task_binding) != {"hostRoot", "remoteRoot", "sourceCommit", "sourceTree", "taskPodUid"}
         or task_binding.get("hostRoot") != "/workspace"
@@ -562,22 +448,6 @@ if (not isinstance(task_binding, dict)
         or not re.fullmatch(r"[a-f0-9]{40}", str(task_binding.get("sourceTree", "")))
         or task_binding.get("taskPodUid") != os.environ.get("ACE_HARBOR_TASK_POD_UID")):
     raise RuntimeError("Hermes task workspace source binding changed")
-# The plugin loader may report a failed registration without stopping Hermes.
-# Verify the staged plugin's exact native source seam pins before OAuth recovery
-# or any model call. Never synthesize routing headers or relax the signer.
-phase = "workspace-source"
-try:
-    import importlib.util
-    from agent import conversation_loop
-    routing_spec = importlib.util.spec_from_file_location(
-        "ace_workspace_routing_preflight", routing_binding_path.with_name("__init__.py"))
-    if routing_spec is None or routing_spec.loader is None:
-        raise RuntimeError("Hermes Bifrost workspace source verification failed")
-    routing = importlib.util.module_from_spec(routing_spec)
-    routing_spec.loader.exec_module(routing)
-    routing.verify_source(Path(conversation_loop.__file__).resolve().parents[1], harbor=True)
-except Exception:
-    raise RuntimeError("Hermes Bifrost workspace source verification failed") from None
 phase = "model-profile"
 model = config.get("model")
 compression = config.get("compression", {})
@@ -586,33 +456,30 @@ if (not isinstance(model, dict) or model.get("provider") != "openai-codex"
         or model.get("base_url") != expected
         or model.get("openai_runtime") == "codex_app_server"
         or compression.get("codex_responses_native") is not False
-        or compression.get("codex_app_server_auto") != "off"
+        or compression.get("codex_app_server_auto") != "native"
         or delegation.get("worktree_isolation") or get_fallback_chain(config)
         or (config.get("auth") or {}).get("adopt_external_logins") is not False):
-    raise RuntimeError("Hermes Gateway profile binding changed")
+    raise RuntimeError("Hermes native profile binding changed")
 phase = "profile-env"
 profile_env = load_env()
-if "HERMES_CODEX_BASE_URL" in profile_env:
-    raise RuntimeError("Legacy Hermes provider-specific endpoint override is prohibited")
+if profile_env.get("HERMES_CODEX_BASE_URL", expected) != expected or os.environ.get("HERMES_CODEX_BASE_URL") != expected:
+    raise RuntimeError("Hermes native endpoint override changed")
 phase = "auth-store"
 auth_store = json.loads((home / "auth.json").read_text(encoding="utf-8"))
 provider_state = (auth_store.get("providers") or {}).get("openai-codex", {})
 if isinstance(provider_state, dict) and provider_state.get("tokens"):
-    raise RuntimeError("Hermes singleton OAuth route bypasses the pinned profile endpoint")
+    raise RuntimeError("Hermes singleton OAuth route is not qualified for shared refresh")
 pool = auth_store.get("credential_pool") or {}
 entries = pool.get("openai-codex") if isinstance(pool, dict) else None
 if (not isinstance(entries, list) or not entries
-        or any(not isinstance(entry, dict) or entry.get("base_url") != expected for entry in entries)):
-    raise RuntimeError("Hermes pooled OAuth routes do not match the pinned Gateway endpoint")
-# The native override accessor returns only the legacy profile-scoped
-# HERMES_CODEX_BASE_URL, not the effective model/pool endpoint. Absence is
-# required; compare the effective route separately.
+        or len(entries) != 1 or any(not isinstance(entry, dict) or entry.get("auth_type") != "oauth" for entry in entries)):
+    raise RuntimeError("Hermes shared OAuth pool identity is not qualified")
 phase = "native-route"
-row_base = "https://chatgpt.com/backend-api/codex"
+row_base = entries[0].get("base_url", "")
 mode, pool_base = _pool_entry_mode_and_url("openai-codex", None, model, "", row_base)
 if (mode != "codex_responses" or pool_base != expected
-        or _codex_pool_route_base_url(row_base) != expected or bool(_codex_base_url_override())):
-    raise RuntimeError("Hermes native Gateway routing does not match the pin")
+        or _codex_pool_route_base_url(row_base) != expected or _codex_base_url_override() != expected):
+    raise RuntimeError("Hermes native routing does not match the pin")
 phase = "auxiliary-route"
 auxiliary = config.get("auxiliary") or {}
 if not isinstance(auxiliary, dict):
@@ -648,26 +515,23 @@ except AuthError as error:
     runtime = resolve_codex_runtime_credentials(read_only=False, refresh_if_expiring=False)
 if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expected
         or not runtime.get("api_key")):
-    raise RuntimeError("Hermes effective native OAuth route does not match the pinned Gateway endpoint")
+    raise RuntimeError("Hermes effective native OAuth route does not match the pinned endpoint")
 """
         reasons = {
-            "Hermes Bifrost workspace routing plugins are not enabled": "plugins",
-            "Hermes Bifrost workspace binding is unavailable": "workspace-binding",
-            "Hermes Bifrost workspace key binding changed": "workspace-key",
+            "Hermes standalone terminal plugin binding changed": "plugins",
             "Hermes task workspace source binding changed": "task-binding",
-            "Hermes Bifrost workspace source verification failed": "workspace-source",
-            "Hermes Gateway profile binding changed": "model-profile",
-            "Legacy Hermes provider-specific endpoint override is prohibited": "legacy-override",
-            "Hermes singleton OAuth route bypasses the pinned profile endpoint": "singleton-route",
-            "Hermes pooled OAuth routes do not match the pinned Gateway endpoint": "pool-binding",
-            "Hermes effective native OAuth route does not match the pinned Gateway endpoint": "native-oauth",
-            "Hermes native Gateway routing does not match the pin": "native-route",
+            "Hermes native profile binding changed": "model-profile",
+            "Hermes native endpoint override changed": "endpoint-override",
+            "Hermes singleton OAuth route is not qualified for shared refresh": "singleton-route",
+            "Hermes shared OAuth pool identity is not qualified": "pool-binding",
+            "Hermes effective native OAuth route does not match the pinned endpoint": "native-oauth",
+            "Hermes native routing does not match the pin": "native-route",
             "Hermes auxiliary route configuration is invalid": "auxiliary-config",
             "Hermes auxiliary route binding changed": "auxiliary-route",
             "Hermes vision route binding changed": "vision-config",
             "Hermes native vision route does not match the pin": "vision-route",
         }
-        phases = {"native-import", "profile-read", "workspace-binding", "workspace-source", "model-profile",
+        phases = {"native-import", "profile-read", "workspace-binding", "model-profile",
                   "profile-env", "auth-store", "native-oauth", "native-route",
                   "auxiliary-route", "vision-route"}
         allowed = set(reasons.values()) | {f"unexpected-{phase}" for phase in phases} | {
@@ -693,9 +557,9 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
                 text=True, timeout=60 if recover_quota else 30, check=False, env=self._runtime_environment(env),
             )
         except subprocess.TimeoutExpired:
-            raise RuntimeError("Hermes native Bifrost route verification failed: timeout") from None
+            raise RuntimeError("Hermes native direct route verification failed: timeout") from None
         except OSError:
-            raise RuntimeError("Hermes native Bifrost route verification failed: subprocess") from None
+            raise RuntimeError("Hermes native direct route verification failed: subprocess") from None
         prefix = "ACE_NATIVE_PROFILE_RESULT="
         reports = [line.removeprefix(prefix) for line in result.stdout.splitlines() if line.startswith(prefix)]
         if result.returncode == 0 and reports == ["ok"]:
@@ -705,7 +569,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             report = reports[0]
             if report in allowed:
                 reason = report
-        raise RuntimeError(f"Hermes native Bifrost route verification failed: {reason}")
+        raise RuntimeError(f"Hermes native direct route verification failed: {reason}")
 
 
     @staticmethod
@@ -733,12 +597,6 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             os.chmod(plugin_target / name, 0o600)
         shutil.copytree(plugin_source / "upstream_dispatch", plugin_target / "upstream_dispatch",
                         dirs_exist_ok=True, symlinks=False)
-        routing_source = ace_root / "integrations/hermes/ace-workspace-routing"
-        routing_target = home / "plugins/ace-workspace-routing"
-        routing_target.mkdir(mode=0o700, parents=True, exist_ok=True)
-        for name in ("__init__.py", "plugin.yaml"):
-            shutil.copyfile(routing_source / name, routing_target / name)
-            os.chmod(routing_target / name, 0o600)
         config_path = home / "config.yaml"
         if resume:
             if (config_path.is_symlink() or not config_path.is_file()
@@ -764,25 +622,11 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         return home
 
 
-    def _stage_workspace_routing(
-        self, endpoint: str, oauth: OpenBaoOAuthStoreSession, task: Mapping[str, object],
+    def _stage_task_binding(
+        self, task: Mapping[str, object],
         workspace_root: str, *, profile_home: Path = Path("/run/ace/hermes"),
         run_manifest_path: Path = Path("/input/run-manifest.json"),
     ) -> None:
-        settings = _config_object(cast(object, getattr(self, "_extra_env", {})), "Harbor environment")
-        workspace_id = (
-            settings.get("ACE_AGENT_GATEWAY_WORKSPACE_ID")
-            or os.environ.get("ACE_AGENT_GATEWAY_WORKSPACE_ID", "")
-        )
-        identity_root = (
-            settings.get("ACE_AGENT_GATEWAY_WORKSPACE_ROOT")
-            or os.environ.get("ACE_AGENT_GATEWAY_WORKSPACE_ROOT", "")
-        )
-        if (not isinstance(workspace_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", workspace_id)
-                or not isinstance(identity_root, str) or not identity_root.startswith("/")
-                or str(Path(identity_root)) != identity_root
-                or ".." in Path(identity_root).parts):
-            raise RuntimeError("Pinned Bifrost workspace identity is unavailable")
         try:
             manifest_root = run_manifest_path.parent.resolve(strict=True)
             manifest_path = run_manifest_path.resolve(strict=True)
@@ -797,6 +641,8 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             manifest = _config_object(raw_manifest, "Harbor task source identity")
         except ValueError:
             raise RuntimeError("Pinned Harbor task source identity is malformed") from None
+        if manifest.get("egressScope") != "public-reference":
+            raise RuntimeError("Standalone direct route requires an approved public-reference manifest")
         source_commit = manifest.get("taskSourceRevision")
         source_tree = manifest.get("taskSourceTree")
         if (not isinstance(source_commit, str) or not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", source_commit)
@@ -805,28 +651,6 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         task_uid = task.get("uid")
         if not isinstance(task_uid, str) or not task_uid:
             raise RuntimeError("Pinned Harbor task pod UID is unavailable")
-        ace_root = Path(__file__).resolve().parents[1]
-        routing_source = ace_root / "integrations/hermes/ace-workspace-routing/__init__.py"
-        spec = importlib.util.spec_from_file_location("ace_workspace_routing_for_harbor", routing_source)
-        if spec is None or spec.loader is None:
-            raise RuntimeError("Pinned Bifrost workspace signer is unavailable")
-        routing = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(routing)
-        source_key = oauth.client.read_workspace_routing_key(oauth.token)
-        derive = cast(object, getattr(routing, "workspace_routing_key_for_identity", None))
-        if not callable(derive):
-            raise RuntimeError("Pinned Bifrost workspace signer is unavailable")
-        derived_key = derive(source_key, workspace_id, identity_root)
-        if not isinstance(derived_key, bytes) or len(derived_key) != 32:
-            raise RuntimeError("Pinned Bifrost workspace signer returned an invalid key")
-        route_key_path = profile_home / "gateway-workspace-key"
-        self._write_private_artifact(route_key_path, derived_key.hex().encode("ascii"))
-        route_binding = profile_home / "plugins/ace-workspace-routing/binding.json"
-        self._write_private_artifact(route_binding, json.dumps({
-            "root": "/workspace",
-            "endpoint": endpoint,
-            "routingKeyFile": str(route_key_path),
-        }, sort_keys=True, separators=(",", ":")).encode("utf-8"))
         task_binding_path = profile_home / "plugins/ace_harbor_task/task-binding.json"
         self._write_private_artifact(task_binding_path, json.dumps({
             "hostRoot": "/workspace",
@@ -835,15 +659,6 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             "sourceTree": source_tree,
             "taskPodUid": task_uid,
         }, sort_keys=True, separators=(",", ":")).encode("utf-8"))
-
-    def _cleanup_workspace_routing(self, profile_home: Path = Path("/run/ace/hermes")) -> None:
-        key_path = profile_home / "gateway-workspace-key"
-        try:
-            info = key_path.lstat()
-        except FileNotFoundError:
-            return
-        if stat.S_ISREG(info.st_mode) and not key_path.is_symlink():
-            key_path.unlink()
 
     async def _task_identity(self, environment: object) -> TaskIdentity:
         native = _native_task_environment(environment)
@@ -1062,7 +877,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
 
     @staticmethod
     def _provider_config(
-        base_yaml: str, reasoning_effort: str, ace_context_enabled: bool, gateway_endpoint: str,
+        base_yaml: str, reasoning_effort: str,
         workspace_root: str = "/workspace", *,
         context_length: int | None = None,
         compression_threshold_tokens: int | None = None,
@@ -1083,21 +898,18 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         else:
             model_config = {}
         model_config["provider"] = "openai-codex"
-        model_config["base_url"] = gateway_endpoint
+        model_config["base_url"] = NATIVE_CODEX_ENDPOINT
         if context_length is not None:
             model_config["context_length"] = context_length
         config["model"] = model_config
         # Harbor owns one dedicated OAuth transaction; never adopt a host CLI login.
         auth = _config_section(config, "auth")
         config["auth"] = {**auth, **_config_object(policy["auth"], "Pinned auth policy")}
-        # Hermes v0.22.3 creates independent child sessions but may inherit
-        # the parent's endpoint even when delegation creates a new worktree.
-        # The current Gateway is bound to one workspace, not a session router.
-        # Keep same-workspace delegation available; never silently route a
-        # separate child worktree to the parent's ACE index.
+        # The remote terminal is bound to one task pod and worktree. Native
+        # child worktrees need a separately qualified remote binding.
         delegation = _config_section(config, "delegation")
         if bool(delegation.get("worktree_isolation", False)):
-            raise ValueError("Isolated Hermes child worktrees require an explicitly bound Gateway workspace; automatic routing is not supported")
+            raise ValueError("Isolated Hermes child worktrees require a separately qualified remote task binding")
         config["delegation"] = {**delegation, **_config_object(policy["delegation"], "Pinned delegation policy")}
         agent_value = config.get("agent")
         agent = _config_object(cast(object, agent_value), "Hermes agent configuration") if isinstance(agent_value, dict) else {}
@@ -1105,11 +917,21 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         # Native Hermes deliberately suppresses remote cwd in its default environment
         # prompt. Give both arms the same trusted task root via its supported hint.
         # Do not let the agent guess '/' and recursively scan the task filesystem.
-        agent["environment_hint"] = (
+        environment_hint = (
             f"Bound task workspace: {json.dumps(workspace_root)}. "
             "Use this directory or its descendants for repository searches and terminal workdir; "
             "do not start repository searches at filesystem root (/)."
         )
+        if codegraph_enabled:
+            # Explore is a broad source survey, not a line-range reader.
+            environment_hint += (
+                " For repository investigation, use CodeGraph explore for initial symbol discovery. "
+                "Treat the returned source as already read. Once relevant files and symbols are known, "
+                "use native read_file with narrow line ranges or search_files for missing evidence "
+                "instead of another broad explore. Trace actual callers and enclosing control flow "
+                "before claiming a call is necessary. Stop retrieving when the question is supported."
+            )
+        agent["environment_hint"] = environment_hint
         config["agent"] = agent
         # Identical direct native tool policy in both arms. Only add the original MCP.
         tools = _config_section(config, "tools")
@@ -1151,7 +973,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         auxiliary = _config_section(config, "auxiliary")
         vision = _config_section(auxiliary, "vision")
         auxiliary["vision"] = {
-            **vision, "provider": "openai-codex", "base_url": gateway_endpoint,
+            **vision, "provider": "openai-codex", "base_url": NATIVE_CODEX_ENDPOINT,
             "api_mode": "codex_responses",
         }
         # Keep instant titles but exclude an unrelated model call from both arms.
@@ -1168,13 +990,9 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         plugins = _config_section(config, "plugins")
         enabled = _config_names(plugins.get("enabled", []), "Hermes enabled plugin list")
         disabled = _config_names(plugins.get("disabled", []), "Hermes disabled plugin list")
-        plugins["enabled"] = sorted(set(enabled) | {"ace_harbor_task", "ace-workspace-routing"})
-        plugins["disabled"] = [
-            item for item in disabled if item not in {"ace_harbor_task", "ace-workspace-routing"}
-        ]
+        plugins["enabled"] = sorted((set(enabled) - {"ace-workspace-routing"}) | {"ace_harbor_task"})
+        plugins["disabled"] = sorted((set(disabled) - {"ace_harbor_task"}) | {"ace-workspace-routing"})
         config["plugins"] = plugins
-        if ace_context_enabled:
-            raise ValueError("Retired direct ACE context injection is prohibited; configure the Bifrost LLM Gateway")
         encoded = _yaml_call("dump", config, default_flow_style=False)
         if not isinstance(encoded, str):
             raise RuntimeError("Hermes generated an invalid YAML profile")
@@ -1256,28 +1074,19 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         model = self.model_name.split("/", 1)[1]
         if not model:
             raise ValueError("Hermes openai-codex model name is empty")
-        if options.ace_context_enabled:
-            raise ValueError("Native ACE ContextEngine injection is retired; route the agent through Bifrost")
-        endpoint = self._validate_bifrost_endpoint(
-            self._extra_env.get("ACE_AGENT_GATEWAY_BASE_URL") or os.environ.get("ACE_AGENT_GATEWAY_BASE_URL"),
-            options.bifrost_endpoint_sha256,
-            self._extra_env.get("ACE_AGENT_GATEWAY_ALLOWED_HOSTS")
-            or os.environ.get("ACE_AGENT_GATEWAY_ALLOWED_HOSTS", ""),
-        )
         workspace_root = self._resolve_remote_workspace_root(environment)
         task = await self._task_identity(environment)
         if options.codegraph_enabled:
             await self._prepare_codegraph_index(environment, task, workspace_root)
         config_yaml = self._provider_config(
             self._build_config_yaml(model, options.max_turns),
-            effort, options.ace_context_enabled, endpoint, workspace_root,
+            effort, workspace_root,
             context_length=options.context_length,
             compression_threshold_tokens=options.compression_threshold_tokens,
             tool_search_mode=options.tool_search_mode,
             codegraph_enabled=options.codegraph_enabled,
         )
         env = self._runtime_environment({
-            **self._agent_gateway_environment(endpoint),
             "TERMINAL_ENV": "ace_harbor_task",
             "ACE_HARBOR_TASK_SOCKET": "/run/ace/task.sock",
             "ACE_HARBOR_TASK_WORKSPACE_ROOT": workspace_root,
@@ -1286,13 +1095,6 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             "ACE_HARBOR_TASK_POD_UID": task["uid"],
             "HARBOR_INSTRUCTION": instruction,
         })
-        for name, option in (
-            ("ACE_EVIDENCE_SOURCE_COMMIT", options.ace_evidence_source_commit),
-            ("ACE_EVIDENCE_SOURCE_MANIFEST_SHA256", options.ace_evidence_source_manifest_sha256),
-        ):
-            value = option or self._extra_env.get(name) or os.environ.get(name)
-            if value:
-                env[name] = value
         if options.codegraph_enabled:
             config = _config_object(_yaml_call("safe_load", config_yaml), "Hermes generated config")
             codegraph = _config_object(_config_section(config, "mcp_servers")["codegraph"], "CodeGraph configuration")
@@ -1302,6 +1104,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
                 raise RuntimeError("Hermes generated an invalid YAML profile")
             config_yaml = encoded
         self._prepare_trusted_profile(config_yaml, resume=self._resume)
+        self._stage_task_binding(task, workspace_root)
 
         async def execute(command: str, cwd: str, timeout: float, stdin_data: bytes | None) -> TaskExecResult:
             return await self._execute_task_command(environment, task, command, cwd, timeout, stdin_data)
@@ -1317,22 +1120,19 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         cli_args.extend(["-Q", "--model", model, "--provider", "openai-codex", "-q", instruction])
         try:
             async with self._openbao_session(task["uid"], task["api"]) as oauth:
-                self._stage_workspace_routing(
-                    endpoint, oauth, task, workspace_root, profile_home=Path("/run/ace/hermes"),
-                    run_manifest_path=Path("/input/run-manifest.json"),
-                )
-                self._stage_gateway_credentials(Path("/run/ace/hermes/auth.json"), oauth, endpoint)
                 oauth.assert_healthy()
-                await self._verify_native_gateway_profile(env, recover_quota=True)
+                if single_codex_row(oauth.auth_path.read_bytes()) is None:
+                    raise RuntimeError("Shared native Codex OAuth requires one qualified pool row")
+                await self._verify_native_profile(env, recover_quota=True)
                 oauth.assert_healthy()
                 # Release the cluster-wide lock before native model execution.
-                # Only a qualified single-row store uses the shared native
-                # refresh transaction; unqualified stores keep the serial path.
+                # Keep the existing authoritative OAuth row and its route unchanged.
                 shared_identity = await oauth.enable_parallel()
+                if shared_identity is None:
+                    raise RuntimeError("Shared native Codex OAuth identity changed")
                 try:
                     profile_env = dict(env)
-                    if shared_identity is not None:
-                        profile_env["ACE_HARBOR_SHARED_OAUTH_ID"] = shared_identity
+                    profile_env["ACE_HARBOR_SHARED_OAUTH_ID"] = shared_identity
                     profile_path = Path(self.logs_dir).resolve() / "hermes-round-profile.jsonl"
                     try:
                         # A new invocation owns a new sidecar; never follow an existing file.
@@ -1362,10 +1162,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
                 finally:
                     await self._export_session()
         finally:
-            try:
-                await broker.close()
-            finally:
-                self._cleanup_workspace_routing()
+            await broker.close()
 
     def _read_native_totals(self) -> NativeTotals | None:
         try:

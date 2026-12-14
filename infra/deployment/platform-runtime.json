@@ -12,7 +12,6 @@
   "sharedPlatformRepository": "chris-madsen/Hybrid-RAG",
   "sharedPlatformCommit": "68bcf196bc39405dc650f9439625553476ec6a20",
   "sharedPlatformDeploymentVersion": "0.30.12",
-  "bifrostImage": "ghcr.io/chris-madsen/hybrid-rag-bifrost@sha256:c153b6b28a53c4c4157f6488d4475ee35948b23c6f8704cfeae14bb1177bd65d",
   "fluxControllerPins": {
     "schemaVersion": 1,
     "fluxVersion": "2.10.0",
