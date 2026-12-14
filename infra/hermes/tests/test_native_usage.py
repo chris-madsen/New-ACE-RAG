@@ -53,6 +53,7 @@ class NativeUsageTest(unittest.TestCase):
         self.db.record_auxiliary_usage("d2", "compression", input_tokens=700)
         self.db.end_session("p", "compression")
         self.add("p2", 50, "p")
+        self.db.end_session("p2", "cli_close")
         self.add("other", 600)
 
     def add(self, sid: str, n: int, parent: str | None = None,
@@ -80,6 +81,10 @@ class NativeUsageTest(unittest.TestCase):
         self.assertEqual(cast(dict[object, object], session)["input_tokens"], 50)
         self.assertEqual(report["auxiliaryByTask"]["compression"]["input_tokens"],705)
         self.assertEqual(report["auxiliaryByTask"]["compression"]["api_calls"],2)
+
+    def test_still_running_primary_is_unknown(self) -> None:
+        with self.assertRaisesRegex(ValueError, "still active"):
+            collect_native_usage(self.db, self.raw("other"))
 
     def test_still_running_delegate_is_unknown(self) -> None:
         self.add("running", 90, "p2", {"_delegate_from":"p2"}, "subagent")

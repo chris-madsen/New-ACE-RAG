@@ -102,6 +102,14 @@ def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _require_ended(row: Mapping[str, object]) -> None:
+    # A finite CLI viewer may detach while its native gateway is still running
+    # a completion notification. Persisted counters are not final in that case.
+    ended = row.get("ended_at")
+    if (type(ended) is not int and type(ended) is not float) or not 0 < ended < float("inf"):
+        raise ValueError("Native usage session still active or has invalid end time")
+
+
 def _counts(row: Mapping[str, object], fields: tuple[str, ...] = FIELDS) -> dict[str, int]:
     counts: dict[str, int] = {}
     for key in fields:
@@ -121,6 +129,7 @@ def collect_native_usage(db: NativeSessionDB, session_raw: bytes) -> NativeUsage
     parser = import_module("hermes_state_sessions")
 
     session = _session(session_raw)
+    _require_ended(session)
     sid = _identifier(session["id"])
     primary = _lineage(_native_call(db, "_resume_lineage_ids", sid))
     if not primary or primary[-1] != sid:
@@ -137,8 +146,7 @@ def collect_native_usage(db: NativeSessionDB, session_raw: bytes) -> NativeUsage
         if not raw_row:
             raise ValueError("Native session missing")
         row = _object(raw_row)
-        if kind == "delegate" and row.get("ended_at") is None:
-            raise ValueError("Native delegated session still active")
+        _require_ended(row)
         records.append({"idSha256": _sha(key.encode()), "kind": kind, **_counts(row)})
         for child_row in _children(_native_call(db, "_read_all",
             "SELECT id, source, parent_session_id, model_config FROM sessions WHERE parent_session_id = ?",
@@ -189,6 +197,7 @@ def collect_native_usage(db: NativeSessionDB, session_raw: bytes) -> NativeUsage
 def validate_native_usage(session_raw: bytes, report: object) -> dict[str, int]:
     """Bind the counter evidence to the unchanged native transcript."""
     session = _session(session_raw)
+    _require_ended(session)
     receipt = _object(report)
     if (type(receipt.get("schemaVersion")) is not int
             or receipt["schemaVersion"] != 1
