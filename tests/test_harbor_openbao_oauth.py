@@ -14,7 +14,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from infra.scripts.harbor_openbao_oauth import OpenBaoClient, OpenBaoError, OpenBaoLogin, single_codex_row, validate_auth_store
+from infra.scripts.harbor_openbao_oauth import OpenBaoClient, OpenBaoError, OpenBaoLogin, single_codex_row, stage_gateway_auth, validate_auth_store
 
 
 VALID_AUTH: dict[str, object] = {"credential_pool": {"openai-codex": [{"auth_type": "oauth", "access_token": "synthetic-access", "refresh_token": "synthetic-refresh"}]}}
@@ -157,6 +157,49 @@ class OpenBaoOAuthTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 validate_auth_store(value)
 
+
+
+class GatewayAuthStagingTests(unittest.TestCase):
+    def test_pooled_store_preserves_credentials_and_other_providers(self) -> None:
+        endpoint = "http://bifrost/chatgpt_passthrough/backend-api/codex"
+        raw = json.dumps({
+            "credential_pool": {"openai-codex": [
+                {"id": "fixture", "auth_type": "oauth", "access_token": "a", "refresh_token": "r",
+                 "base_url": "old", "last_refresh": 1}
+            ], "other": [{"id": "other"}]},
+            "providers": {"other": {"value": "unchanged"}},
+        }).encode()
+        staged = stage_gateway_auth(raw, endpoint)
+        row = single_codex_row(staged)
+        assert row is not None
+        self.assertEqual(row, {"id": "fixture", "auth_type": "oauth", "access_token": "a",
+                               "refresh_token": "r", "base_url": endpoint, "last_refresh": 1})
+        store = object_dict(cast(object, json.loads(staged)))
+        self.assertEqual(store["providers"], {"other": {"value": "unchanged"}})
+        self.assertEqual(object_dict(store["credential_pool"])["other"], [{"id": "other"}])
+        self.assertEqual(stage_gateway_auth(staged, endpoint), staged)
+
+    def test_legacy_token_is_promoted_and_matching_row_is_reused(self) -> None:
+        legacy = {"providers": {"openai-codex": {"auth_mode": "chatgpt",
+                  "tokens": {"access_token": "a", "refresh_token": "new"}}}}
+        endpoint = "http://bifrost/chatgpt_passthrough/backend-api/codex"
+        promoted = single_codex_row(stage_gateway_auth(json.dumps(legacy).encode(), endpoint))
+        assert promoted is not None
+        self.assertEqual(promoted["refresh_token"], "new")
+        existing = {**legacy, "credential_pool": {"openai-codex": [
+            {"id": "existing", "auth_type": "oauth", "access_token": "a", "refresh_token": "old"}
+        ]}}
+        updated = single_codex_row(stage_gateway_auth(json.dumps(existing).encode(), endpoint))
+        assert updated is not None
+        self.assertEqual(updated["id"], "existing")
+        self.assertEqual(updated["refresh_token"], "new")
+
+    def test_malformed_pool_cannot_be_repaired_by_coercing_credentials(self) -> None:
+        good = {"id": "fixture", "auth_type": "oauth", "access_token": "a", "refresh_token": "r"}
+        for row in (False, {**good, "auth_type": "api_key"}, {**good, "refresh_token": 1}):
+            raw = json.dumps({"credential_pool": {"openai-codex": [good, row]}}).encode()
+            with self.subTest(row=row), self.assertRaises(ValueError):
+                stage_gateway_auth(raw, "http://bifrost/chatgpt_passthrough/backend-api/codex")
 
 
 def object_dict(value: object) -> dict[object, object]:

@@ -41,7 +41,31 @@ from harbor.models.agent.context import AgentContext
 from integrations.hermes.harbor_task_terminal.transport import HarborTaskExecBroker
 from scripts.harbor_oauth_lease import KubernetesLeaseLock
 from scripts.harbor_native_usage import validate_native_usage
-from scripts.harbor_openbao_oauth import OpenBaoClient, OpenBaoError, OpenBaoOAuthStoreSession
+from scripts.harbor_openbao_oauth import OpenBaoClient, OpenBaoOAuthStoreSession, stage_gateway_auth
+
+
+def _config_object(value: object, label: str) -> dict[str, object]:
+    if not isinstance(value, dict):
+        raise ValueError(f"{label} must be a mapping")
+    mapping = cast(dict[object, object], value)
+    if not all(isinstance(key, str) for key in mapping):
+        raise ValueError(f"{label} must have string keys")
+    return cast(dict[str, object], mapping)
+
+
+def _config_section(config: dict[str, object], name: str) -> dict[str, object]:
+    return _config_object(config.setdefault(name, {}), f"Hermes {name} configuration")
+
+
+def _config_names(value: object, label: str) -> list[str]:
+    if not isinstance(value, list):
+        raise ValueError(f"{label} must be a list of strings")
+    result: list[str] = []
+    for item in cast(list[object], value):
+        if not isinstance(item, str):
+            raise ValueError(f"{label} must be a list of strings")
+        result.append(item)
+    return result
 
 
 class HermesCodexOAuthOptions(HermesOptions):
@@ -258,62 +282,10 @@ class HermesCodexOAuth(Hermes):
         auth_path: Path, oauth: OpenBaoOAuthStoreSession, endpoint: str,
     ) -> None:
         """Stage subscription OAuth as a pinned Hermes pool route without provider env overrides."""
-        from scripts.harbor_openbao_oauth import validate_auth_store
-
-        raw = auth_path.read_bytes()
-        validate_auth_store(raw)
-        auth_store = json.loads(raw)
-        providers = auth_store.get("providers")
-        provider_state = providers.get("openai-codex") if isinstance(providers, dict) else None
-        tokens = provider_state.get("tokens") if isinstance(provider_state, dict) else None
-        pool = auth_store.setdefault("credential_pool", {})
-        if not isinstance(pool, dict):
-            raise RuntimeError("Hermes credential pool is malformed")
-        entries = pool.get("openai-codex")
-        entries = entries if isinstance(entries, list) else []
-        valid_singleton = (
-            isinstance(tokens, dict)
-            and all(isinstance(tokens.get(key), str) and tokens[key].strip()
-                    for key in ("access_token", "refresh_token"))
-        )
-        if valid_singleton:
-            access_token, refresh_token = tokens["access_token"], tokens["refresh_token"]
-            match = next(
-                (entry for entry in entries
-                 if isinstance(entry, dict) and entry.get("access_token") == access_token),
-                None,
-            )
-            if match is None:
-                match = {
-                    "id": uuid.uuid4().hex[:12],
-                    "label": "ACE Bifrost",
-                    "auth_type": "oauth",
-                    "priority": 0,
-                    "source": "manual:device_code",
-                    "access_token": access_token,
-                    "refresh_token": refresh_token,
-                }
-                entries.insert(0, match)
-            else:
-                match["refresh_token"] = refresh_token
-                match["auth_type"] = "oauth"
-        if not entries:
-            raise RuntimeError("Hermes subscription OAuth credential pool is unavailable")
-        for entry in entries:
-            if (not isinstance(entry, dict)
-                    or not isinstance(entry.get("access_token"), str) or not entry["access_token"].strip()
-                    or not isinstance(entry.get("refresh_token"), str) or not entry["refresh_token"].strip()):
-                raise RuntimeError("Hermes subscription OAuth pool entry is malformed")
-            entry["base_url"] = endpoint
-            entry["auth_type"] = "oauth"
-        pool["openai-codex"] = entries
-        if isinstance(providers, dict):
-            providers.pop("openai-codex", None)
-            if not providers:
-                auth_store.pop("providers", None)
-
-        encoded = (json.dumps(auth_store, separators=(",", ":"), sort_keys=True) + "\n").encode("utf-8")
-        validate_auth_store(encoded)
+        try:
+            encoded = stage_gateway_auth(auth_path.read_bytes(), endpoint)
+        except (ValueError, TypeError, UnicodeError):
+            raise RuntimeError("Hermes subscription OAuth store is malformed") from None
         try:
             info = auth_path.lstat()
         except OSError:
@@ -322,7 +294,7 @@ class HermesCodexOAuth(Hermes):
                 or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600):
             raise RuntimeError("Hermes OAuth profile file is not private")
         temporary = auth_path.parent / (".auth-route-" + uuid.uuid4().hex + ".tmp")
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
         descriptor = os.open(temporary, flags, 0o600)
         try:
             with os.fdopen(descriptor, "wb") as stream:
@@ -869,16 +841,17 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         tool_search_mode: str = "off",
         codegraph_enabled: bool = False,
     ) -> str:
-        config = yaml.safe_load(base_yaml)
-        if not isinstance(config, dict):
-            raise RuntimeError("Hermes generated an invalid base config")
-        policy = json.loads((Path(__file__).resolve().parents[1] / "hermes/harbor-profile.json").read_text())
+        config = _config_object(cast(object, yaml.safe_load(base_yaml)), "Hermes generated base config")
+        policy = _config_object(
+            cast(object, json.loads((Path(__file__).resolve().parents[1] / "hermes/harbor-profile.json").read_text())),
+            "Hermes pinned profile policy",
+        )
         config["provider"] = "openai-codex"
-        model_config = config.get("model")
-        if isinstance(model_config, str):
-            model_config = {"default": model_config}
-        elif isinstance(model_config, dict):
-            model_config = dict(model_config)
+        model = config.get("model")
+        if isinstance(model, str):
+            model_config: dict[str, object] = {"default": model}
+        elif isinstance(model, dict):
+            model_config = dict(_config_object(cast(object, model), "Hermes model configuration"))
         else:
             model_config = {}
         model_config["provider"] = "openai-codex"
@@ -887,24 +860,19 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             model_config["context_length"] = context_length
         config["model"] = model_config
         # Harbor owns one dedicated OAuth transaction; never adopt a host CLI login.
-        auth = config.get("auth", {})
-        if not isinstance(auth, dict):
-            raise ValueError("Hermes auth configuration must be a mapping")
-        config["auth"] = {**auth, **policy["auth"]}
+        auth = _config_section(config, "auth")
+        config["auth"] = {**auth, **_config_object(policy["auth"], "Pinned auth policy")}
         # Hermes v0.22.3 creates independent child sessions but may inherit
         # the parent's endpoint even when delegation creates a new worktree.
         # The current Gateway is bound to one workspace, not a session router.
         # Keep same-workspace delegation available; never silently route a
         # separate child worktree to the parent's ACE index.
-        delegation = config.get("delegation", {})
-        if not isinstance(delegation, dict):
-            raise ValueError("Hermes delegation configuration must be a mapping")
+        delegation = _config_section(config, "delegation")
         if bool(delegation.get("worktree_isolation", False)):
             raise ValueError("Isolated Hermes child worktrees require an explicitly bound Gateway workspace; automatic routing is not supported")
-        config["delegation"] = {**delegation, **policy["delegation"]}
-        agent = config.get("agent")
-        if not isinstance(agent, dict):
-            agent = {}
+        config["delegation"] = {**delegation, **_config_object(policy["delegation"], "Pinned delegation policy")}
+        agent_value = config.get("agent")
+        agent = _config_object(cast(object, agent_value), "Hermes agent configuration") if isinstance(agent_value, dict) else {}
         agent["reasoning_effort"] = reasoning_effort
         # Native Hermes deliberately suppresses remote cwd in its default environment
         # prompt. Give both arms the same trusted task root via its supported hint.
@@ -916,15 +884,17 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         )
         config["agent"] = agent
         # Identical direct native tool policy in both arms. Only add the original MCP.
-        tools = config.setdefault("tools", {})
-        search = tools.setdefault("tool_search", {})
+        tools = _config_section(config, "tools")
+        search = _config_section(tools, "tool_search")
         search.pop("eager", None)
-        search.update(policy["tools"]["tool_search"])
+        search.update(_config_object(_config_object(policy["tools"], "Pinned tools policy")["tool_search"],
+                                     "Pinned tool search policy"))
         if tool_search_mode != "off":
             raise ValueError("Unsupported matched benchmark tool search mode")
-        config["mcp_servers"] = {}
+        servers: dict[str, object] = {}
+        config["mcp_servers"] = servers
         if codegraph_enabled:
-            config["mcp_servers"]["codegraph"] = {
+            servers["codegraph"] = {
                 "command": "/opt/harbor/bin/python",
                 "args": ["/opt/ace/scripts/harbor_kubernetes_exec_proxy.py", "mcp"],
                 "env": {
@@ -935,9 +905,10 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
                 },
             }
         # Only explicit benchmark overrides; keep native Hermes compression and its recovery.
-        config["compression"] = dict(policy["compression"])
+        compression = dict(_config_object(policy["compression"], "Pinned compression policy"))
+        config["compression"] = compression
         if compression_threshold_tokens is not None:
-            config["compression"].update(
+            compression.update(
                 # Native Hermes takes the lower of the ratio and the absolute cap.
                 # Preserve output reservation and the provider/auxiliary safety ceilings.
                 threshold=0.95,
@@ -945,40 +916,30 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
                 abort_on_summary_failure=True,
             )
         # Use the native large-window result budget, not the tighter MCP default.
-        config.setdefault("tool_budget", {}).update(policy["tool_budget"])
+        _config_section(config, "tool_budget").update(_config_object(policy["tool_budget"], "Pinned tool budget policy"))
         # The pinned native vision resolver has an independent discovery
         # chain. An explicit provider AND endpoint prevent its auto rescue.
         # Apply the same native configuration in both Harbor arms.
-        auxiliary = config.get("auxiliary", {})
-        if not isinstance(auxiliary, dict):
-            raise ValueError("Hermes auxiliary configuration must be a mapping")
-        vision = auxiliary.get("vision", {})
-        if not isinstance(vision, dict):
-            raise ValueError("Hermes vision configuration must be a mapping")
+        auxiliary = _config_section(config, "auxiliary")
+        vision = _config_section(auxiliary, "vision")
         auxiliary["vision"] = {
             **vision, "provider": "openai-codex", "base_url": gateway_endpoint,
             "api_mode": "codex_responses",
         }
         # Keep instant titles but exclude an unrelated model call from both arms.
-        title = auxiliary.get("title_generation", {})
-        if not isinstance(title, dict):
-            raise ValueError("Hermes title generation configuration must be a mapping")
-        auxiliary["title_generation"] = {**title, **policy["auxiliary"]["title_generation"]}
+        title = _config_section(auxiliary, "title_generation")
+        auxiliary["title_generation"] = {
+            **title,
+            **_config_object(_config_object(policy["auxiliary"], "Pinned auxiliary policy")["title_generation"],
+                             "Pinned title generation policy"),
+        }
         config["auxiliary"] = auxiliary
-        terminal = config.get("terminal", {})
-        if not isinstance(terminal, dict):
-            raise ValueError("Hermes terminal configuration must be a mapping")
+        terminal = _config_section(config, "terminal")
         terminal.update({"backend": "ace_harbor_task", "cwd": workspace_root})
         config["terminal"] = terminal
-        plugins = config.get("plugins", {})
-        if not isinstance(plugins, dict):
-            raise ValueError("Hermes plugin configuration must be a mapping")
-        enabled = plugins.get("enabled", [])
-        disabled = plugins.get("disabled", [])
-        if not isinstance(enabled, list) or not all(isinstance(item, str) for item in enabled):
-            raise ValueError("Hermes enabled plugin list is invalid")
-        if not isinstance(disabled, list) or not all(isinstance(item, str) for item in disabled):
-            raise ValueError("Hermes disabled plugin list is invalid")
+        plugins = _config_section(config, "plugins")
+        enabled = _config_names(plugins.get("enabled", []), "Hermes enabled plugin list")
+        disabled = _config_names(plugins.get("disabled", []), "Hermes disabled plugin list")
         plugins["enabled"] = sorted(set(enabled) | {"ace_harbor_task", "ace-workspace-routing"})
         plugins["disabled"] = [
             item for item in disabled if item not in {"ace_harbor_task", "ace-workspace-routing"}
@@ -986,7 +947,10 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         config["plugins"] = plugins
         if ace_context_enabled:
             raise ValueError("Retired direct ACE context injection is prohibited; configure the Bifrost LLM Gateway")
-        return yaml.dump(config, default_flow_style=False)
+        encoded = cast(object, yaml.dump(config, default_flow_style=False))
+        if not isinstance(encoded, str):
+            raise RuntimeError("Hermes generated an invalid YAML profile")
+        return encoded
 
 
     def _resolve_remote_workspace_root(
@@ -1081,11 +1045,13 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             if value:
                 env[name] = value
         if self.options.codegraph_enabled:
-            config = yaml.safe_load(config_yaml)
-            config["mcp_servers"]["codegraph"]["env"] = {
-                name: env[name] for name in config["mcp_servers"]["codegraph"]["env"]
-            }
-            config_yaml = yaml.safe_dump(config)
+            config = _config_object(cast(object, yaml.safe_load(config_yaml)), "Hermes generated config")
+            codegraph = _config_object(_config_section(config, "mcp_servers")["codegraph"], "CodeGraph configuration")
+            codegraph["env"] = {name: env[name] for name in _config_section(codegraph, "env")}
+            encoded = cast(object, yaml.safe_dump(config))
+            if not isinstance(encoded, str):
+                raise RuntimeError("Hermes generated an invalid YAML profile")
+            config_yaml = encoded
         self._prepare_trusted_profile(config_yaml, resume=self._resume)
 
         async def execute(command: str, cwd: str, timeout: float, stdin_data: bytes | None):

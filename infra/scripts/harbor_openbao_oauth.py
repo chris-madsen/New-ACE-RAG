@@ -9,6 +9,7 @@ from importlib import import_module
 import json
 import re
 import stat
+import uuid
 from pathlib import Path
 from types import TracebackType
 from typing import Protocol, cast, runtime_checkable
@@ -258,6 +259,55 @@ def _pair(row: dict[str, object]) -> tuple[str, str]:
 
 def _encode(store: dict[str, object]) -> bytes:
     return (json.dumps(store, separators=(",", ":"), sort_keys=True) + chr(10)).encode("utf-8")
+
+
+def stage_gateway_auth(raw: bytes, endpoint: str) -> bytes:
+    """Bind the existing OAuth pool to the native gateway; never refresh credentials here."""
+    validate_auth_store(raw)
+    store = _decode(raw)
+    providers = _object(store.get("providers"))
+    if providers is None and "providers" in store:
+        raise ValueError("Hermes provider store is malformed")
+    provider_state = _child(providers, "openai-codex")
+    tokens = _object(_child(provider_state, "tokens"))
+    pool = _require_object(store.setdefault("credential_pool", {}))
+    raw_entries = pool.get("openai-codex")
+    if raw_entries is not None and not isinstance(raw_entries, list):
+        raise ValueError("Hermes credential pool is malformed")
+    entries = [_require_object(row) for row in cast(list[object], raw_entries)] if isinstance(raw_entries, list) else []
+    if tokens is not None and _valid_pair(tokens):
+        if _child(provider_state, "auth_mode") != "chatgpt":
+            raise ValueError("Hermes legacy OAuth mode is invalid")
+        access_token, refresh_token = _pair(tokens)
+        match = next((entry for entry in entries if entry.get("access_token") == access_token), None)
+        if match is None:
+            new_entry: dict[str, object] = {
+                "id": uuid.uuid4().hex[:12], "label": "ACE Bifrost",
+                "auth_type": "oauth", "priority": 0, "source": "manual:device_code",
+                "access_token": access_token, "refresh_token": refresh_token,
+            }
+            entries.insert(0, new_entry)
+        else:
+            if match.get("auth_type") != "oauth":
+                raise ValueError("Hermes matching pool entry has invalid auth type")
+            match["refresh_token"] = refresh_token
+    if not entries:
+        raise ValueError("Hermes subscription OAuth credential pool is unavailable")
+    for entry in entries:
+        if not _valid_pair(entry):
+            raise ValueError("Hermes subscription OAuth pool entry is malformed")
+        # A non-OAuth row cannot be converted into a subscription credential.
+        if entry.get("auth_type") != "oauth":
+            raise ValueError("Hermes subscription OAuth pool entry has invalid auth type")
+        entry["base_url"] = endpoint
+    pool["openai-codex"] = entries
+    if providers is not None:
+        providers.pop("openai-codex", None)
+        if not providers:
+            store.pop("providers", None)
+    encoded = _encode(store)
+    validate_auth_store(encoded)
+    return encoded
 
 
 # Execute the actual pinned Hermes native implementation, not a second OAuth
