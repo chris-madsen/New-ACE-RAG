@@ -851,7 +851,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         if isinstance(model, str):
             model_config: dict[str, object] = {"default": model}
         elif isinstance(model, dict):
-            model_config = dict(_config_object(model, "Hermes model configuration"))
+            model_config = dict(_config_object(cast(object, model), "Hermes model configuration"))
         else:
             model_config = {}
         model_config["provider"] = "openai-codex"
@@ -872,7 +872,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             raise ValueError("Isolated Hermes child worktrees require an explicitly bound Gateway workspace; automatic routing is not supported")
         config["delegation"] = {**delegation, **_config_object(policy["delegation"], "Pinned delegation policy")}
         agent_value = config.get("agent")
-        agent = _config_object(agent_value, "Hermes agent configuration") if isinstance(agent_value, dict) else {}
+        agent = _config_object(cast(object, agent_value), "Hermes agent configuration") if isinstance(agent_value, dict) else {}
         agent["reasoning_effort"] = reasoning_effort
         # Native Hermes deliberately suppresses remote cwd in its default environment
         # prompt. Give both arms the same trusted task root via its supported hint.
