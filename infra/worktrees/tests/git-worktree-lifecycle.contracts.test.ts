@@ -1,3 +1,4 @@
+// @ts-check
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
@@ -5,6 +6,83 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+
+type JsonObject = Readonly<Record<string, unknown>>;
+type WorktreeRecordView = { branch: string, worktreePath: string, status: string, taskId: string, owner: string | null, sessionId: string | null, prNumber: number };
+type WorktreeAuditView = { path: string, status: string, taskId: string | null, owner: string | null };
+type RegistryIssueView = { code: string };
+type LifecycleJson = { action: string, worktrees: WorktreeAuditView[], registryIssues: RegistryIssueView[], record: WorktreeRecordView, worktreePath: string, deletedLocalBranch: boolean, remoteBranchTouched: boolean };
+type PullRequestFixture = { number: number, title: string, headRefName: string, baseRefName: string, state: 'OPEN' | 'CLOSED' | 'MERGED', mergedAt: string | null, headRefOid: string | null };
+
+const isRecord = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isString = (value: unknown): value is string => typeof value === 'string';
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value);
+const parseJson = (source: string): unknown => JSON.parse(source);
+const parseJsonObject = (source: string): JsonObject => {
+  const parsed = parseJson(source);
+  if (!isRecord(parsed)) throw new TypeError('fixture JSON must be an object');
+  return parsed;
+};
+const at = <T>(items: readonly T[], index: number, label: string): T => {
+  const value = items[index];
+  if (value === undefined) throw new Error(`${label} entry ${index} is missing`);
+  return value;
+};
+
+const decodeRecordView = (value: unknown): WorktreeRecordView => {
+  if (!isRecord(value)) return { branch: '', worktreePath: '', status: '', taskId: '', owner: null, sessionId: null, prNumber: 0 };
+  const nullableString = (field: unknown, label: string): string | null => {
+    if (field === undefined || field === null) return null;
+    if (!isString(field)) throw new TypeError(`CLI ${label} must be a string or null`);
+    return field;
+  };
+  return {
+    branch: isString(value.branch) ? value.branch : '',
+    worktreePath: isString(value.worktreePath) ? value.worktreePath : '',
+    status: isString(value.status) ? value.status : '',
+    taskId: isString(value.taskId) ? value.taskId : '',
+    owner: nullableString(value.owner, 'record owner'),
+    sessionId: nullableString(value.sessionId, 'record session id'),
+    prNumber: isNumber(value.prNumber) ? value.prNumber : 0,
+  };
+};
+
+const decodeCliJson = (value: unknown): LifecycleJson => {
+  if (!isRecord(value)) return {
+    action: '', worktrees: [], registryIssues: [], record: decodeRecordView(null), worktreePath: '',
+    deletedLocalBranch: false, remoteBranchTouched: false,
+  };
+  const worktrees: WorktreeAuditView[] = [];
+  if (value.worktrees !== undefined) {
+    if (!Array.isArray(value.worktrees)) throw new TypeError('CLI worktrees must be an array');
+    for (const entry of value.worktrees) {
+      if (!isRecord(entry)) throw new TypeError('CLI worktree audit entry must be an object');
+      worktrees.push({
+        path: isString(entry.path) ? entry.path : '',
+        status: isString(entry.status) ? entry.status : '',
+        taskId: isString(entry.taskId) ? entry.taskId : null,
+        owner: isString(entry.owner) ? entry.owner : null,
+      });
+    }
+  }
+  const registryIssues: RegistryIssueView[] = [];
+  if (value.registryIssues !== undefined) {
+    if (!Array.isArray(value.registryIssues)) throw new TypeError('CLI registry issues must be an array');
+    for (const entry of value.registryIssues) {
+      if (!isRecord(entry) || !isString(entry.code)) throw new TypeError('CLI registry issue must have a string code');
+      registryIssues.push({ code: entry.code });
+    }
+  }
+  return {
+    action: isString(value.action) ? value.action : '',
+    worktrees,
+    registryIssues,
+    record: decodeRecordView(value.record),
+    worktreePath: isString(value.worktreePath) ? value.worktreePath : '',
+    deletedLocalBranch: value.deletedLocalBranch === true,
+    remoteBranchTouched: value.remoteBranchTouched === true,
+  };
+};
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const cli = resolve(repoRoot, 'git-worktree-lifecycle.mjs');
@@ -28,7 +106,8 @@ const createRepository = async (): Promise<{ root: string; origin: string }> => 
   const checkout = join(root, 'checkout');
   execFileSync('git', ['init', '--bare', origin], { encoding: 'utf8' });
   execFileSync('git', ['init', '-b', 'main', checkout], { encoding: 'utf8' });
-  for (const [key, value] of [['user.name', 'Lifecycle Test'], ['user.email', 'lifecycle@example.test']] as const) {
+  const identity: Array<[string, string]> = [['user.name', 'Lifecycle Test'], ['user.email', 'lifecycle@example.test']];
+  for (const [key, value] of identity) {
     git(checkout, ['config', key, value]);
   }
   await writeFile(join(checkout, 'README.md'), 'fixture\n');
@@ -45,20 +124,21 @@ const runCli = (cwd: string, args: string[], pullRequests: unknown[] = []) => {
     encoding: 'utf8',
     env: { ...process.env, ACE_WORKTREE_LIFECYCLE_PR_JSON: JSON.stringify(pullRequests) },
   });
-  let json: any = null;
+  /** @type {unknown} */
+  let parsedJson = null;
   try {
-    json = JSON.parse(result.stdout);
+    parsedJson = parseJson(result.stdout);
   } catch {
     // Text/error assertions use stdout/stderr directly.
   }
-  return { ...result, json };
+  return { ...result, json: decodeCliJson(parsedJson) };
 };
 
 const branchPr = (
   branch: string,
   state: 'OPEN' | 'MERGED' = 'OPEN',
   headRefOid: string | null = null,
-) => ({
+): PullRequestFixture => ({
   number: state === 'OPEN' ? 101 : 102,
   title: 'fixture PR',
   headRefName: branch,
@@ -78,7 +158,7 @@ test('audit is read-only and start reuses the deterministic task worktree', asyn
   const audit = runCli(checkout, ['audit', '--json']);
   assert.equal(audit.status, 0, audit.stderr);
   assert.equal(audit.json.worktrees.length, 1);
-  assert.equal(audit.json.worktrees[0].status, 'legacy-unclassified');
+  assert.equal(at(audit.json.worktrees, 0, 'worktree').status, 'legacy-unclassified');
   assert.equal(git(checkout, ['worktree', 'list', '--porcelain']), before);
 
   const start = runCli(checkout, ['start', '--task-id', 'retrieval-gates', '--path', worktree, '--owner', 'test-owner', '--json']);
@@ -94,7 +174,8 @@ test('audit is read-only and start reuses the deterministic task worktree', asyn
 
   const registeredAudit = runCli(checkout, ['audit', '--json'], [branchPr('codex/retrieval-gates')]);
   assert.equal(registeredAudit.status, 0, registeredAudit.stderr);
-  const registered = registeredAudit.json.worktrees.find((item: any) => item.path === worktree);
+  const registered = registeredAudit.json.worktrees.find((item) => item.path === worktree);
+  assert.ok(registered);
   assert.equal(registered.status, 'pr-open');
   assert.equal(registered.taskId, 'retrieval-gates');
   assert.equal(registered.owner, 'test-owner');
@@ -287,7 +368,7 @@ test('merged dirty cleanup preserves local work and records merged-dirty', async
   assert.notEqual(cleanup.status, 0);
   assert.equal(cleanup.stderr.includes('WORKTREE_NOT_CLEAN'), true);
   assert.equal(git(worktree, ['status', '--porcelain']).includes('uncommitted.txt'), true);
-  const record = JSON.parse(await readFile(join(checkout, '.git', 'ace-worktree-state', 'dirty-task.json'), 'utf8'));
+  const record = parseJsonObject(await readFile(join(checkout, '.git', 'ace-worktree-state', 'dirty-task.json'), 'utf8'));
   assert.equal(record.status, 'merged-dirty');
 });
 
@@ -323,7 +404,7 @@ test('audit treats structurally incomplete registry records as invalid instead o
   const audit = runCli(checkout, ['audit', '--json']);
   assert.equal(audit.status, 0, audit.stderr);
   assert.equal(audit.json.registryIssues.length, 1);
-  assert.equal(audit.json.registryIssues[0].code, 'INVALID_RECORD');
+  assert.equal(at(audit.json.registryIssues, 0, 'registry issue').code, 'INVALID_RECORD');
   assert.equal(audit.json.worktrees.length, 1);
 });
 
@@ -340,7 +421,7 @@ test('audit reports malformed registry records without touching worktrees', asyn
   const audit = runCli(checkout, ['audit', '--json']);
   assert.equal(audit.status, 0, audit.stderr);
   assert.equal(audit.json.registryIssues.length, 1);
-  assert.equal(audit.json.registryIssues[0].code, 'INVALID_RECORD');
+  assert.equal(at(audit.json.registryIssues, 0, 'registry issue').code, 'INVALID_RECORD');
   assert.equal(audit.json.worktrees.length, 1);
 });
 
@@ -367,7 +448,7 @@ test('missing recorded Riftri owner refuses deletion instead of falling back to 
   const start = runCli(checkout, ['start', '--task-id', 'owner-required', '--path', worktree, '--json']);
   assert.equal(start.status, 0, start.stderr);
   const state = join(checkout, '.git', 'ace-worktree-state', 'owner-required.json');
-  const record = JSON.parse(await readFile(state, 'utf8'));
+  const record = parseJsonObject(await readFile(state, 'utf8'));
   await writeFile(state, JSON.stringify({ ...record, riftriStateDirectory: join(fixture.root, 'missing-riftri-state') }));
   const head = git(worktree, ['rev-parse', 'HEAD']);
   const cleanup = runCli(checkout, ['cleanup', '--task-id', 'owner-required', '--json'], [branchPr('codex/owner-required', 'MERGED', head)]);
