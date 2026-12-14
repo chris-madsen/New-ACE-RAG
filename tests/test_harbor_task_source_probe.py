@@ -5,13 +5,14 @@ provider, cluster, Hermes installation or credentials.
 """
 from __future__ import annotations
 
+import json
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from typing import final
 
-from integrations.hermes.harbor_task_terminal import workspace_probe_command
+from integrations.hermes.harbor_task_terminal import read_task_binding, workspace_probe_command
 
 
 @final
@@ -85,6 +86,47 @@ class HarborTaskSourceProbeTest(unittest.TestCase):
         result = self.probe(remoteRoot=str(sibling))
         self.assertNotEqual(result.returncode, 0)
         self.assertNotEqual(result.stdout, "ACE_TASK_SOURCE_BOUND")
+
+
+class HarborTaskBindingTest(unittest.TestCase):
+    def test_private_binding_rejects_non_string_values_and_invalid_commit(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "task-binding.json"
+            uid = "12345678-1234-1234-1234-123456789abc"
+            binding: dict[str, object] = {
+                "hostRoot": "/workspace", "remoteRoot": "/workspace/trpc",
+                "sourceCommit": "a" * 40, "sourceTree": "b" * 40, "taskPodUid": uid,
+            }
+            path.write_text(json.dumps(binding))
+            path.chmod(0o600)
+            self.assertEqual(read_task_binding(path, "/workspace/trpc", uid), binding)
+            path.write_text(json.dumps(binding) + " " * 16384)
+            with self.assertRaises(RuntimeError):
+                read_task_binding(path, "/workspace/trpc", uid)
+            for change in ({"sourceCommit": 10**39}, {"sourceTree": 10**39},
+                           {"sourceCommit": "a" * 41}, {"taskPodUid": None},
+                           {"remoteRoot": "/other"}):
+                path.write_text(json.dumps({**binding, **change}))
+                with self.subTest(change=change), self.assertRaises(RuntimeError):
+                    read_task_binding(path, "/workspace/trpc", uid)
+
+    def test_binding_file_refuses_symlink_and_insecure_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "binding.json"
+            target = Path(directory) / "target.json"
+            uid = "12345678-1234-1234-1234-123456789abc"
+            target.write_text(json.dumps({
+                "hostRoot": "/workspace", "remoteRoot": "/workspace/trpc",
+                "sourceCommit": "a" * 40, "sourceTree": "b" * 40, "taskPodUid": uid,
+            }))
+            target.chmod(0o600)
+            path.symlink_to(target)
+            with self.assertRaises(RuntimeError):
+                read_task_binding(path, "/workspace/trpc", uid)
+            path.unlink()
+            target.chmod(0o644)
+            with self.assertRaises(RuntimeError):
+                read_task_binding(target, "/workspace/trpc", uid)
 
 
 if __name__ == "__main__":
