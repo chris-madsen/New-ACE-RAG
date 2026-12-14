@@ -7,7 +7,7 @@ the main LLM middleware does not cover auxiliary/compression calls.
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import closing
 import contextvars
 import functools
@@ -19,6 +19,7 @@ import inspect
 import json
 import os
 from pathlib import Path
+from types import ModuleType
 import re
 import shlex
 import sqlite3
@@ -119,7 +120,7 @@ HEADERS = {"x-bf-ace-workspace", "x-bf-ace-workspace-proof", "x-bf-session-id",
            "x-ace-workspace-id", "x-workspace-id", "x-bf-workspace-id"}
 Backend = Literal["local", "docker", "k3s-task-shell", "ace_harbor_task"]
 _SCOPE: contextvars.ContextVar[tuple[str, object, str, str, bool, object, Backend] | None] = contextvars.ContextVar("ace_hermes_workspace_scope", default=None)
-_FRESHNESS_SCOPE = contextvars.ContextVar("ace_native_graph_freshness", default=None)
+_FRESHNESS_SCOPE: contextvars.ContextVar[object] = contextvars.ContextVar("ace_native_graph_freshness", default=None)
 _NATIVE_CODEX_BASE = "https://chatgpt.com/backend-api/codex"
 
 
@@ -234,9 +235,7 @@ def workspace_routing_key_for_binding(config: object) -> bytes:
 
 def session_workspace_cwd(task_id: object, child: bool) -> str:
     """Resolve the calling session's workspace without using the shared gateway cwd."""
-    from tools.terminal_tool import get_session_cwd
-
-    cwd = cast(object, get_session_cwd(task_id))
+    cwd = _native_method(import_module("tools.terminal_tool"), "get_session_cwd")(task_id)
     if cwd is not None and not isinstance(cwd, str):
         raise RuntimeError("ACE_HERMES_SESSION_CWD_UNAVAILABLE")
     if cwd:
@@ -245,8 +244,7 @@ def session_workspace_cwd(task_id: object, child: bool) -> str:
     # Use the pinned upstream's per-session context for the first turn, before
     # terminal tools have had a chance to record their task-local cwd.
     try:
-        from hermes_cli.plugin_session import session_cwd
-        cwd = cast(object, session_cwd())
+        cwd = _native_method(import_module("hermes_cli.plugin_session"), "session_cwd")()
     except Exception as exc:
         raise RuntimeError("ACE_HERMES_SESSION_CWD_UNAVAILABLE") from exc
     if isinstance(cwd, str) and cwd.strip():
@@ -749,57 +747,85 @@ def selector_for_backend(root: str | Path, task: object, child: bool, child_id: 
     return selector_for(root, cwd, child, child_id)
 
 
-def load_native_bootstrap():
+def load_native_bootstrap() -> ModuleType:
     spec = importlib.util.spec_from_file_location(
         "ace_native_bootstrap", Path(__file__).with_name("native_bootstrap.py"))
+    if spec is None or spec.loader is None:
+        raise RuntimeError("ACE_HERMES_NATIVE_BOOTSTRAP_UNAVAILABLE")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
-def install_execution_binding(root, endpoint, key, *, native_binary=None, managed=None, harbor=False):
-    from agent import conversation_loop, turn_api_call, auxiliary_client
-    from agent.delegation_context import is_delegated_child_context
-    from gateway import session_kanban
-    from hermes_cli import kanban_db
-    from hermes_cli.auth_codex import _codex_pool_route_base_url
-    from hermes_cli.config import load_config_readonly
-    from hermes_cli.profiles import resolve_profile_env
-    from hermes_constants import get_hermes_home
+def _native_path(value: object, error: str) -> Path:
+    if not isinstance(value, (str, Path)) or not value:
+        raise RuntimeError(error)
+    return Path(value)
+
+
+def install_execution_binding(root: str | Path, endpoint: object, key: bytes, *,
+                              native_binary: object = None, managed: object = None,
+                              harbor: bool = False) -> None:
+    conversation_loop = import_module("agent.conversation_loop")
+    turn_api_call = import_module("agent.turn_api_call")
+    auxiliary_client = import_module("agent.auxiliary_client")
+    is_delegated_child_context = _native_method(import_module("agent.delegation_context"), "is_delegated_child_context")
+    session_kanban = import_module("gateway.session_kanban")
+    kanban_db = import_module("hermes_cli.kanban_db")
+    resolve_native_base = _native_method(import_module("hermes_cli.auth_codex"), "_codex_pool_route_base_url")
+    load_config_readonly = _native_method(import_module("hermes_cli.config"), "load_config_readonly")
+    resolve_profile_env = _native_method(import_module("hermes_cli.profiles"), "resolve_profile_env")
+    get_hermes_home = _native_method(import_module("hermes_constants"), "get_hermes_home")
 
     root = Path(root).resolve(strict=True)
     endpoint = validate_endpoint(endpoint, harbor=harbor)
-    native = load_native_bootstrap() if native_binary else None
+    if len(key) != 32:
+        raise RuntimeError("ACE_HERMES_ROUTING_KEY_INVALID")
+    native = load_native_bootstrap() if native_binary is not None else None
     if native is not None:
-        native_binary = native.verify_binary(native_binary)
+        binary = _native_path(native_binary, "ACE_HERMES_NATIVE_BOOTSTRAP_UNAVAILABLE")
+        native_binary = _native_path(_native_method(native, "verify_binary")(binary),
+                                     "ACE_HERMES_NATIVE_BOOTSTRAP_UNAVAILABLE")
+    managed_binding = None
     if managed is not None:
-        if (native is None or not isinstance(managed, dict)
-                or set(managed) != {"workspace", "branch"}):
+        if native is None:
             raise RuntimeError("ACE_HERMES_KANBAN_DEDICATED_PROFILE_REQUIRED")
-        managed = dict(managed)
-        managed_checkout_selector(root, managed["workspace"], managed["branch"])
+        managed_binding = _mapping(managed, "ACE_HERMES_KANBAN_DEDICATED_PROFILE_REQUIRED")
+        if set(managed_binding) != {"workspace", "branch"}:
+            raise RuntimeError("ACE_HERMES_KANBAN_DEDICATED_PROFILE_REQUIRED")
+        managed_checkout_selector(root, managed_binding["workspace"], managed_binding["branch"])
     binding_id = (str(root), endpoint, hashlib.sha256(key).digest(),
-                  str(native_binary) if native_binary else None,
-                  None if managed is None else (managed["workspace"], managed["branch"]))
-    existing = getattr(conversation_loop.run_conversation, "_ace_workspace_binding", None)
+                  str(native_binary) if native_binary is not None else None,
+                  None if managed_binding is None else (managed_binding["workspace"], managed_binding["branch"]))
+    native_turn = _native_method(conversation_loop, "run_conversation")
+    existing = _native_attr(native_turn, "_ace_workspace_binding")
     if existing is not None:
         if existing == binding_id:
             return
         raise RuntimeError("ACE_HERMES_BINDING_ALREADY_INSTALLED")
-    if conversation_loop.perform_api_call is not turn_api_call.perform_api_call:
+    native_call = _native_method(turn_api_call, "perform_api_call")
+    if _native_method(conversation_loop, "perform_api_call") is not native_call:
         raise RuntimeError("ACE_HERMES_EXECUTION_SEAM_CHANGED")
+
+    def native_config() -> dict[str, object]:
+        return _mapping(load_config_readonly(), "ACE_HERMES_NATIVE_CONFIG_INVALID")
+
+    def managed_environment(checkout: Path) -> object:
+        if native is None:
+            raise RuntimeError("ACE_HERMES_KANBAN_DEDICATED_PROFILE_REQUIRED")
+        return _native_method(native, "managed_profile_environment")(native_binary, checkout)
 
     def live_selector(context: object) -> str:
         require_managed_board(context)
         return live_managed_selector(root, context,
-                                     claim_is_live=session_kanban._bound_claim_is_live,
-                                     get_task=kanban_db.get_task)
+                                     claim_is_live=_native_method(session_kanban, "_bound_claim_is_live"),
+                                     get_task=_native_method(kanban_db, "get_task"))
 
     def verify_managed_turn(session: str, selector: str, child: bool, backend: Backend) -> None:
         frame_binding = _KANBAN_SCOPE.get()
         if frame_binding is None:
             # Ambient worker markers can deny, but never authorize a turn.
-            if managed is not None or os.environ.get("HERMES_KANBAN_TASK"):
+            if managed_binding is not None or os.environ.get("HERMES_KANBAN_TASK"):
                 raise RuntimeError("ACE_HERMES_KANBAN_FRAME_REQUIRED")
             return
         expected_session, context = frame_binding
@@ -809,12 +835,12 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
         if card.get("planning"):
             if backend != "docker":
                 raise RuntimeError("ACE_HERMES_PLANNING_DOCKER_REQUIRED")
-            check_private_planning_mounts(root, cast(object, load_config_readonly().get("terminal") or {}))
+            check_private_planning_mounts(root, native_config().get("terminal") or {})
         if live_selector(context) != selector:
             raise RuntimeError("ACE_HERMES_KANBAN_CHECKOUT_MISMATCH")
-        native.managed_profile_environment(native_binary, Path(context["workspace"]))
+        managed_environment(Path(context["workspace"]))
 
-    native_managed_turn = session_kanban._run_task_turns
+    native_managed_turn = _native_method(session_kanban, "_run_task_turns")
 
     @functools.wraps(native_managed_turn)
     def managed_turn(agent: object, frame: object, history: object, context: object) -> object:
@@ -835,18 +861,18 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
                 raise RuntimeError("ACE_HERMES_KANBAN_FRAME_INVALID")
         except (KeyError, ValueError, TypeError) as exc:
             raise RuntimeError("ACE_HERMES_KANBAN_FRAME_INVALID") from exc
-        if (managed is None or managed["workspace"] != binding["workspace"]
-                or managed["branch"] != binding["branch"]):
+        if (managed_binding is None or managed_binding["workspace"] != binding["workspace"]
+                or managed_binding["branch"] != binding["branch"]):
             raise RuntimeError("ACE_HERMES_KANBAN_DEDICATED_PROFILE_REQUIRED")
         try:
-            active_home = get_hermes_home().resolve(strict=True)
+            active_home = _native_path(get_hermes_home(), error).resolve(strict=True)
             if (Path(_required_text(native_frame, "home", error)).resolve(strict=True) != active_home
-                    or Path(resolve_profile_env(binding["profile"])).resolve(strict=True) != active_home):
+                    or _native_path(resolve_profile_env(binding["profile"]), error).resolve(strict=True) != active_home):
                 raise RuntimeError("ACE_HERMES_KANBAN_PROFILE_MISMATCH")
         except (KeyError, OSError, ValueError) as exc:
             raise RuntimeError("ACE_HERMES_KANBAN_PROFILE_UNAVAILABLE") from exc
         live_selector(binding)
-        native.managed_profile_environment(native_binary, Path(binding["workspace"]))
+        managed_environment(Path(binding["workspace"]))
         token = _KANBAN_SCOPE.set((session, binding))
         try:
             return native_managed_turn(agent, frame, history, context)
@@ -877,13 +903,13 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
         verify_managed_turn(session, selector, child, backend)
         return selector, session
 
-    def request_for(request, actual_endpoint):
+    def request_for(request: object, actual_endpoint: object) -> dict[str, object]:
         if str(actual_endpoint).rstrip("/") != endpoint:
             raise RuntimeError("ACE_HERMES_DIRECT_PROVIDER_ROUTE_DENIED")
         selector, session = current_scope()
         return bind_headers(request, key, selector, session)
 
-    def bound_checkout(kwargs):
+    def bound_checkout(kwargs: Mapping[str, object]) -> Path | None:
         scope = _SCOPE.get()
         if scope is None:
             return None
@@ -896,7 +922,7 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
         verify_managed_turn(session, selector, child, backend)
         return root if selector == "root" else root / selector.removeprefix("hermes-worktree:")
 
-    def current_freshness(kwargs):
+    def current_freshness(kwargs: Mapping[str, object]) -> object:
         scope = _SCOPE.get()
         state = _FRESHNESS_SCOPE.get()
         if scope is None or state is None:
@@ -909,17 +935,21 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
             return None
         return state
 
-    native_turn = conversation_loop.run_conversation
     signature = inspect.signature(native_turn)
+    original_registry_dispatch: object = None
 
     @functools.wraps(native_turn)
-    def turn(*args, **kwargs):
+    def turn(*args: object, **kwargs: object) -> object:
         bound = signature.bind(*args, **kwargs)
         agent = cast(object, bound.arguments["agent"])
         task = cast(object, bound.arguments.get("task_id"))
-        session = str(getattr(agent, "session_id", "") or "")
-        child = bool(getattr(agent, "is_subagent", False) or is_delegated_child_context())
-        if not isinstance(task, str) or not task or not session:
+        session = _native_attr(agent, "session_id")
+        delegated = is_delegated_child_context()
+        child_flag = _native_attr(agent, "is_subagent")
+        if type(delegated) is not bool or (child_flag is not None and type(child_flag) is not bool):
+            raise RuntimeError("ACE_HERMES_CHILD_CONTEXT_INVALID")
+        child = child_flag is True or delegated
+        if not isinstance(task, str) or not task or not isinstance(session, str) or not session:
             raise RuntimeError("ACE_HERMES_TASK_BINDING_REQUIRED")
         backend = active_terminal_backend(child, root)
         child_id = _native_attr(agent, "_subagent_id") if child else None
@@ -931,27 +961,35 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
             bind_docker_session_workspace(root, task)
         token = _SCOPE.set((task, agent, session, selector, child, child_id, backend))
         freshness_token = _FRESHNESS_SCOPE.set(None)
-        freshness = None
+        freshness: object = None
         try:
             if native is not None:
-                def refresh_bound():
+                refresh_workspace = _native_method(native, "refresh_workspace")
+
+                def refresh_bound() -> object:
                     current_scope()
                     live_session = scope_session(agent, session)
                     checkout = bound_checkout({"task_id": task, "session_id": live_session})
+                    if checkout is None:
+                        raise RuntimeError("ACE_HERMES_WORKSPACE_SCOPE_REQUIRED")
                     if _KANBAN_SCOPE.get() is not None:
-                        environment = native.managed_profile_environment(native_binary, checkout)
-                        return native.refresh_workspace(native_binary, checkout, checkout, environment=environment)
-                    return native.refresh_workspace(native_binary, root, checkout,
+                        environment = managed_environment(checkout)
+                        return refresh_workspace(native_binary, checkout, checkout, environment=environment)
+                    return refresh_workspace(native_binary, root, checkout,
                         connected_dispatch=original_registry_dispatch, task_id=task,
                         session_id=live_session)
 
                 # The task-owned registry (already pinned for workspace
                 # routing) survives individual turns. Observe before refresh
                 # so completion during that operation cannot clear dirty.
-                from tools.process_registry import process_registry
+                process_registry = _native_attr(import_module("tools.process_registry"), "process_registry")
+                has_active_processes = _native_method(process_registry, "has_active_processes")
 
-                def background_active():
-                    return process_registry.has_active_processes(task)
+                def background_active() -> bool:
+                    observed = has_active_processes(task)
+                    if type(observed) is not bool:
+                        raise RuntimeError("ACE_HERMES_NATIVE_PROCESS_STATE_INVALID")
+                    return observed
 
                 try:
                     pending_before_refresh = background_active()
@@ -959,31 +997,32 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
                     pending_before_refresh = True
                 project = refresh_bound()
                 checkout = bound_checkout({"task_id": task, "session_id": scope_session(agent, session)})
-                freshness = native.NativeTurnFreshness(
+                if checkout is None:
+                    raise RuntimeError("ACE_HERMES_WORKSPACE_SCOPE_REQUIRED")
+                freshness = _native_method(native, "NativeTurnFreshness")(
                     project, refresh_bound, checkout=checkout, background_active=background_active,
                     initially_dirty=pending_before_refresh, refresh_clean_reads=True)
                 _FRESHNESS_SCOPE.set(freshness)
             return native_turn(*args, **kwargs)
         finally:
-            if freshness is not None:
-                freshness.closed.set()
-            _FRESHNESS_SCOPE.reset(freshness_token)
-            _SCOPE.reset(token)
-
-    turn._ace_workspace_binding = binding_id
-    native_call = turn_api_call.perform_api_call
+            try:
+                if freshness is not None:
+                    _native_method(_native_attr(freshness, "closed"), "set")()
+            finally:
+                _FRESHNESS_SCOPE.reset(freshness_token)
+                _SCOPE.reset(token)
 
     @functools.wraps(native_call)
-    def call(agent, *, api_kwargs, **kwargs):
-        if agent.api_mode != "codex_responses":
+    def call(agent: object, *, api_kwargs: object, **kwargs: object) -> object:
+        if _native_attr(agent, "api_mode") != "codex_responses":
             raise RuntimeError("ACE_HERMES_NATIVE_RESPONSES_REQUIRED")
-        return native_call(agent, api_kwargs=request_for(api_kwargs, agent.base_url), **kwargs)
+        return native_call(agent, api_kwargs=request_for(api_kwargs, _native_attr(agent, "base_url")), **kwargs)
 
-    native_aux_resolve = auxiliary_client._resolve_codex_credential_and_base
+    native_aux_resolve = _native_method(auxiliary_client, "_resolve_codex_credential_and_base")
 
     @functools.wraps(native_aux_resolve)
     def resolve_auxiliary() -> tuple[str | None, str]:
-        observed = cast(object, native_aux_resolve())
+        observed = native_aux_resolve()
         if not isinstance(observed, tuple):
             raise RuntimeError("ACE_HERMES_AUX_PROFILE_ROUTE_MISMATCH")
         pair = cast(tuple[object, ...], observed)
@@ -995,65 +1034,77 @@ def install_execution_binding(root, endpoint, key, *, native_binary=None, manage
         if not credential:
             return credential, base
         return credential, configured_auxiliary_endpoint(
-            base, endpoint, load_config_readonly().get("model"),
-            _codex_pool_route_base_url)
+            base, endpoint, native_config().get("model"),
+            resolve_native_base)
 
-    def auxiliary_request(client, kwargs):
-        if not isinstance(client, (auxiliary_client.CodexAuxiliaryClient,
-                                   auxiliary_client.AsyncCodexAuxiliaryClient)):
+    sync_client_type = _native_attr(auxiliary_client, "CodexAuxiliaryClient")
+    async_client_type = _native_attr(auxiliary_client, "AsyncCodexAuxiliaryClient")
+    if not isinstance(sync_client_type, type) or not isinstance(async_client_type, type):
+        raise RuntimeError("ACE_HERMES_EXECUTION_SEAM_CHANGED")
+
+    def auxiliary_request(client: object, kwargs: object) -> dict[str, object]:
+        if not isinstance(client, (sync_client_type, async_client_type)):
             raise RuntimeError("ACE_HERMES_AUX_NATIVE_RESPONSES_REQUIRED")
-        if str(client._real_client.base_url).rstrip("/") != endpoint:
+        if str(_native_attr(_native_attr(client, "_real_client"), "base_url")).rstrip("/") != endpoint:
             raise RuntimeError("ACE_HERMES_AUX_ROUTE_DENIED")
         kanban = _KANBAN_SCOPE.get()
         if _SCOPE.get() is None and kanban is not None:
             session, context = kanban
-            if not context["goal_mode"] or str(client.base_url).rstrip("/") != endpoint:
+            if not context["goal_mode"] or str(_native_attr(client, "base_url")).rstrip("/") != endpoint:
                 raise RuntimeError("ACE_HERMES_GOAL_AUX_SCOPE_REQUIRED")
             selector = live_selector(context)
-            native.managed_profile_environment(native_binary, Path(context["workspace"]))
+            managed_environment(Path(context["workspace"]))
             return bind_headers(kwargs, key, selector, session)
-        return request_for(kwargs, client.base_url)
+        return request_for(kwargs, _native_attr(client, "base_url"))
 
-    def sync_wrapper(native):
+    def sync_wrapper(native: Callable[..., object]) -> Callable[..., object]:
         @functools.wraps(native)
-        def wrapped(client, kwargs, *args, **options):
+        def wrapped(client: object, kwargs: object, *args: object, **options: object) -> object:
             return native(client, auxiliary_request(client, kwargs), *args, **options)
         return wrapped
 
-    def async_wrapper(native):
+    def async_wrapper(native: Callable[..., object]) -> Callable[..., Awaitable[object]]:
         @functools.wraps(native)
-        async def wrapped(client, kwargs, *args, **options):
-            return await native(client, auxiliary_request(client, kwargs), *args, **options)
+        async def wrapped(client: object, kwargs: object, *args: object, **options: object) -> object:
+            pending = native(client, auxiliary_request(client, kwargs), *args, **options)
+            if not isinstance(pending, Awaitable):
+                raise RuntimeError("ACE_HERMES_EXECUTION_SEAM_CHANGED")
+            return await cast(Awaitable[object], pending)
         return wrapped
 
     # These are the native relay attempt funnels, including retries, fallback
     # rungs and auxiliary compression. The original implementation is retained.
-    replacements = {
-        "_relay_sync_completion": sync_wrapper(auxiliary_client._relay_sync_completion),
-        "_relay_async_completion": async_wrapper(auxiliary_client._relay_async_completion),
-        "_relay_sync_stream": sync_wrapper(auxiliary_client._relay_sync_stream),
+    replacements: dict[str, Callable[..., object]] = {
+        "_relay_sync_completion": sync_wrapper(_native_method(auxiliary_client, "_relay_sync_completion")),
+        "_relay_async_completion": async_wrapper(_native_method(auxiliary_client, "_relay_async_completion")),
+        "_relay_sync_stream": sync_wrapper(_native_method(auxiliary_client, "_relay_sync_stream")),
+        "_resolve_codex_credential_and_base": resolve_auxiliary,
     }
     install_docker_worktree_binding(root)
     if native is not None:
-        native.bind_task_hook_cwd(bound_checkout)
-        original_registry_dispatch = native.bind_native_freshness_dispatch(current_freshness)
-    conversation_loop.run_conversation = turn
-    conversation_loop.perform_api_call = call
-    turn_api_call.perform_api_call = call
-    session_kanban._run_task_turns = managed_turn
-    auxiliary_client._resolve_codex_credential_and_base = resolve_auxiliary
+        _native_method(native, "bind_task_hook_cwd")(bound_checkout)
+        original_registry_dispatch = _native_method(native, "bind_native_freshness_dispatch")(current_freshness)
+    _install_native_wrapper(conversation_loop, "run_conversation", turn, "_ace_workspace_binding", binding_id)
+    for owner, name, replacement in (
+        (conversation_loop, "perform_api_call", call),
+        (turn_api_call, "perform_api_call", call),
+        (session_kanban, "_run_task_turns", managed_turn),
+    ):
+        setattr(owner, name, replacement)
     for name, replacement in replacements.items():
         setattr(auxiliary_client, name, replacement)
 
 
-def register(ctx):
+def register(ctx: object) -> None:
     # Native Hermes plugin entrypoint. Failures cannot select the parent
     # implicitly: Bifröst worktree mode rejects all unsigned generation.
-    import agent.conversation_loop
-    source = Path(agent.conversation_loop.__file__).resolve().parents[1]
-    config = json.loads((Path(__file__).parent / "binding.json").read_text())
-    verify_source(source, require_guard=config.get("managed") is not None,
-                  harbor=config.get("routingKeyFile") is not None)
-    install_execution_binding(config["root"], config["endpoint"], workspace_routing_key_for_binding(config),
+    module = import_module("agent.conversation_loop")
+    source = _native_path(module.__file__, "ACE_HERMES_EXECUTION_SEAM_CHANGED").resolve().parents[1]
+    config = _mapping(cast(object, json.loads((Path(__file__).parent / "binding.json").read_text())),
+                      "ACE_HERMES_WORKSPACE_BINDING_INVALID")
+    harbor = config.get("routingKeyFile") is not None
+    verify_source(source, require_guard=config.get("managed") is not None, harbor=harbor)
+    root = _required_text(config, "root", "ACE_HERMES_WORKSPACE_BINDING_INVALID")
+    install_execution_binding(root, config["endpoint"], workspace_routing_key_for_binding(config),
                               native_binary=config.get("nativeCbmBinary"), managed=config.get("managed"),
-                              harbor=config.get("routingKeyFile") is not None)
+                              harbor=harbor)
