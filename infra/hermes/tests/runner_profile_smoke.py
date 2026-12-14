@@ -3,7 +3,6 @@ import asyncio
 from collections.abc import Awaitable, Mapping
 from importlib import import_module
 import hashlib
-import hmac
 import os
 import json
 from pathlib import Path
@@ -32,13 +31,12 @@ runner_module = import_module("scripts.harbor_hermes_codex_oauth")
 runner_class = cast(object, getattr(runner_module, "HermesCodexOAuth", None))
 assert isinstance(runner_class, type)
 runner_type = cast(type[object], runner_class)
-endpoint = "http://bifrost.ace-local.svc.cluster.local:8080/chatgpt_passthrough/backend-api/codex"
+endpoint = "https://chatgpt.com/backend-api/codex"
 root = "/workspace/trpc"
 
 
 def profile(codegraph_enabled: bool) -> dict[str, object]:
-    raw = native_call(runner_type, "_provider_config", "model: fixture", "medium", False,
-                      endpoint, root, codegraph_enabled=codegraph_enabled)
+    raw = native_call(runner_type, "_provider_config", "model: fixture", "medium", root, codegraph_enabled=codegraph_enabled)
     assert isinstance(raw, str)
     return mapping(native_call(import_module("yaml"), "safe_load", raw))
 
@@ -47,8 +45,27 @@ native, graph = profile(False), profile(True)
 assert native.pop("mcp_servers") == {}
 servers = mapping(graph.pop("mcp_servers"))
 assert set(servers) == {"codegraph"}
+native_agent = mapping(native["agent"])
+graph_agent = mapping(graph["agent"])
+native_hint = native_agent.pop("environment_hint")
+graph_hint = graph_agent.pop("environment_hint")
+assert isinstance(native_hint, str) and isinstance(graph_hint, str)
+assert graph_hint.startswith(native_hint + " ")
+assert "native read_file with narrow line ranges" in graph_hint
+assert "instead of another broad explore" in graph_hint
+assert "Trace actual callers and enclosing control flow" in graph_hint
 assert graph == native
 assert mapping(native["model"])["base_url"] == endpoint
+enabled_plugins = mapping(native["plugins"])["enabled"]
+disabled_plugins = mapping(native["plugins"])["disabled"]
+assert isinstance(enabled_plugins, list) and isinstance(disabled_plugins, list)
+assert "ace-workspace-routing" not in enabled_plugins
+assert "ace-workspace-routing" in disabled_plugins
+with patch.dict(os.environ, {"ACE_AGENT_GATEWAY_BASE_URL": "http://legacy.invalid",
+                             "HERMES_CODEX_BASE_URL": "http://wrong.invalid"}, clear=True):
+    env = mapping(native_call(object.__new__(runner_type), "_runtime_environment"))
+    assert env["HERMES_CODEX_BASE_URL"] == endpoint
+    assert "ACE_AGENT_GATEWAY_BASE_URL" not in env
 assert mapping(mapping(native["tools"])["tool_search"])["enabled"] == "off"
 assert native_call(runner_type, "_retrieval_tool_args", False) == ["--toolsets", "terminal,file"]
 assert native_call(runner_type, "_retrieval_tool_args", True) == ["--toolsets", "terminal,file,codegraph"]
@@ -311,16 +328,6 @@ async def check_native_task_execution() -> None:
 
 def check_workspace_binding() -> None:
     runner = object.__new__(runner_type)
-    key = b"f" * 32
-
-    class FixtureClient:
-        def read_workspace_routing_key(self, token: str) -> bytes:
-            assert token == "fixture"
-            return key
-
-    oauth = SimpleNamespace(client=FixtureClient(), token="fixture")
-    settings = {"ACE_AGENT_GATEWAY_WORKSPACE_ID": "fixture",
-                "ACE_AGENT_GATEWAY_WORKSPACE_ROOT": "/fixture/source"}
     commit, tree = "a" * 40, "b" * 40
     with tempfile.TemporaryDirectory() as directory:
         base = Path(directory)
@@ -333,29 +340,32 @@ def check_workspace_binding() -> None:
         task: dict[str, object] = {"uid": "fixture-uid"}
 
         def stage() -> None:
-            native_call(runner, "_stage_workspace_routing", endpoint, oauth, task, root,
+            native_call(runner, "_stage_task_binding", task, root,
                         profile_home=profile_home, run_manifest_path=manifest)
 
-        with patch.object(runner, "_extra_env", settings, create=True):
-            actual.write_text(json.dumps({"taskSourceRevision": "a" * 41, "taskSourceTree": tree}))
-            try:
-                stage()
-            except RuntimeError as error:
-                assert str(error) == "Pinned Harbor task source identity is malformed"
-            else:
-                raise AssertionError("Invalid source revision accepted")
-            assert not profile_home.exists()
-            actual.write_text(json.dumps({"taskSourceRevision": commit, "taskSourceTree": tree}))
+        actual.write_text(json.dumps({"egressScope": "public-reference", "taskSourceRevision": "a" * 41, "taskSourceTree": tree}))
+        try:
             stage()
-            key_path = profile_home / "gateway-workspace-key"
-            expected = hmac.new(key, b"ace-hermes-workspace-key-v1\nfixture\n/fixture/source", hashlib.sha256).hexdigest()
-            assert key_path.read_text() == expected and stat.S_IMODE(key_path.stat().st_mode) == 0o600
-            binding = mapping(cast(object, json.loads((profile_home / "plugins/ace_harbor_task/task-binding.json").read_text())))
-            assert binding["sourceCommit"] == commit and binding["sourceTree"] == tree
-            assert binding["taskPodUid"] == task["uid"] and binding["remoteRoot"] == root
-            native_call(runner, "_cleanup_workspace_routing", profile_home)
-            assert not key_path.exists()
-    print("PASS: original workspace signer, projected manifest and exact task binding")
+        except RuntimeError as error:
+            assert str(error) == "Pinned Harbor task source identity is malformed"
+        else:
+            raise AssertionError("Invalid source revision accepted")
+        assert not profile_home.exists()
+        actual.write_text(json.dumps({"taskSourceRevision": commit, "taskSourceTree": tree}))
+        try:
+            stage()
+        except RuntimeError as error:
+            assert "approved public-reference manifest" in str(error)
+        else:
+            raise AssertionError("Undeclared egress scope accepted")
+        assert not profile_home.exists()
+        actual.write_text(json.dumps({"egressScope": "public-reference", "taskSourceRevision": commit, "taskSourceTree": tree}))
+        stage()
+        binding = mapping(cast(object, json.loads((profile_home / "plugins/ace_harbor_task/task-binding.json").read_text())))
+        assert binding["sourceCommit"] == commit and binding["sourceTree"] == tree
+        assert binding["taskPodUid"] == task["uid"] and binding["remoteRoot"] == root
+        assert not (profile_home / "gateway-workspace-key").exists()
+    print("PASS: standalone projected manifest and exact task binding")
 
 
 asyncio.run(check_native_task_execution())

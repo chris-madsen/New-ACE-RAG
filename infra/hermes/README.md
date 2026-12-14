@@ -32,19 +32,26 @@ refresh transport requires /opt/ace/scripts/harbor_openbao_oauth.py and
 /opt/harbor/bin/python; the runner build must stage the reused scripts at those
 paths. The repository location is infra/scripts, not a new runtime protocol.
 
-The existing workspace-routing and task terminal plugins are imported unchanged.
-For the Harbor signing path, nativeCbmBinary and managed CBM settings must remain
-unset; the optional CBM bootstrap was intentionally not copied. The same
-approved native Responses route and workspace binding are required. No alternate
-API-key or direct-provider route is introduced. Existing protected Kanban/SDLC
-guards remain a separate integration phase.
+## Standalone native route
 
-The runner values are a rendering candidate with an unpublished zero digest.
-No live Runner, OpenBao login, credential read, refresh, model call, deployment,
-or change to existing platform resources has occurred. Qualification remains:
-adapt the complete agent adapter and builder, publish/build an actual OCI
-candidate, bind CodeGraph's native stdio server to the actual task pod, then
-run the matched benchmark. Do not apply the zero-digest template.
+The December 14 owner decision removes the mandatory inherited Bifröst route
+from new Runner images. The native subscription endpoint is fixed to
+`https://chatgpt.com/backend-api/codex`; the native profile-scoped override
+applies to main, auxiliary, rotation and quota routes without rewriting the
+shared OAuth record. The original task-terminal plugin, UID-bound Kubernetes
+exec, source manifest and existing refresh Lease remain. The old
+workspace-routing signer is not packaged or loaded by the new Runner. The
+source and old immutable rollback manifests are historical compatibility
+material, not a current deployment requirement.
+
+The matched profiles retain the native Responses transport and the default
+Responses compaction setting. The app-server compaction setting returns to its
+upstream default; a separate app-server transport is not enabled. Isolated
+child worktrees are not yet qualified with the remote terminal's single
+task-pod binding. Do not silently run a child against the parent's checkout.
+The inherited legacy workspace and ContextEngine options are not part of the
+new Runner interface. Public Gin live qualification uses the owner-approved
+direct route with an explicit trusted manifest `egressScope: public-reference`; private-source final-send authorization is a separate gate.
 
 ## Qualification
 

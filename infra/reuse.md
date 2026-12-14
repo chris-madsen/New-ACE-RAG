@@ -160,3 +160,17 @@ GHCR inventory 49162662445 verified both releases and their manifest graphs,
 12 manifests, zero deletion candidates. The scheduled prune is restricted to
 verified untagged orphans. Existing App repository installation and key remain
 an external administrative prerequisite for automatic release-ledger PRs.
+
+
+## Standalone Runner cleanup (2026-12-14)
+
+The original Harbor adapter inadvertently made the legacy Bifröst endpoint,
+workspace signer, routing key and retired ContextEngine options mandatory.
+The standalone adapter removes those active dependencies. Retain the shared
+OAuth grant and refresh Lease, isolated Kubernetes terminal, original CodeGraph,
+native Hermes, Nix, release tooling and generic worktree support. Remove the
+Bifröst image pin from new platform receipts and omit its signing plugin from
+new OCI payloads. Existing immutable legacy qualification/rollback manifests
+and their evidence remain untouched. Direct native routing is fixed to the
+provider's subscription endpoint; a public-source reference benchmark does
+not qualify private-data final-send controls.

@@ -69,12 +69,8 @@ exactly, rounded to two decimal places), including cached input once.
 | Main model rounds | 5 | 3 |
 | Tool calls | 13 | 2 |
 
-Both artifact integrity checks passed; both final answers failed the same
-source-control-flow criterion: returning without an inner `Context.Next()`
-does not stop the enclosing loop. A subsequent matched neutral control-flow
-prompt produced correct answers but used 34,483 vs 69,213 tokens (100.72%
-candidate overhead). See the [control-flow review](../research/evidence/new-ace-gin-control-flow-2026-12-14.json).
-The approximately 40% result is an observed diagnostic expenditure difference,
-not savings per accepted task. No production economics, stable promotion or
-formal benchmark acceptance is established. The experimental release retains
-this checkpoint; its newly published images must be qualified separately.
+This is an observed diagnostic expenditure difference, not yet savings per
+accepted task. Semantic qualification and raw matched-run receipts are retained
+in the [control-flow evidence](../research/evidence/new-ace-gin-control-flow-2026-12-14.json).
+The experimental checkpoint is not a stable deployment or production
+economics qualification.

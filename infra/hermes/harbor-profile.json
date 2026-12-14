@@ -9,7 +9,7 @@
   },
   "compression": {
     "codex_responses_native": false,
-    "codex_app_server_auto": "off"
+    "codex_app_server_auto": "native"
   },
   "tool_budget": {
     "mcp_result_size_chars": 100000
