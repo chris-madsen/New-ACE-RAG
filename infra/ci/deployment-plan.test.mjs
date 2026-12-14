@@ -25,3 +25,15 @@ test('all tracked repository files have an explicit image impact classification'
 test('native Runner adapter inputs select only the Runner image', () => {
   assert.deepEqual(selectImageTargets(['infra/scripts/harbor_hermes_codex_oauth.py']), ['harbor-runner']);
 });
+
+test('changed paths must be canonical repository-relative names', () => {
+  for (const path of ['../infra/oci-images/Dockerfile.codegraph', 'infra/oci-images/../README.md', '/infra/oci-images/Dockerfile.codegraph', 'infra\\oci-images\\Dockerfile.codegraph']) {
+    assert.throws(() => selectImageTargets([path]), /canonical repository-relative/);
+  }
+});
+
+test('rejected deployment sources are validated before image selection', () => {
+  const marker = readFileSync('infra/release/candidate-digests.yaml', 'utf8');
+  assert.throws(() => selectPendingImages('local-k3s', marker, () => [], { codegraph: 'not-a-commit' }), /invalid rejected deployment source/);
+  assert.throws(() => selectPendingImages('local-k3s', marker, () => [], { unknown: 'a'.repeat(40) }), /invalid rejected deployment source/);
+});
