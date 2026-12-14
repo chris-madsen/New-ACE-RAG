@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable, Mapping
 import hashlib
 import importlib.util
 import json
@@ -11,7 +12,7 @@ import shlex
 import stat
 import threading
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol, cast, runtime_checkable
 
 _transport_path = Path(__file__).with_name("transport.py")
 _transport_spec = importlib.util.spec_from_file_location("ace_harbor_task_transport", _transport_path)
@@ -34,28 +35,30 @@ _USAGE_KEYS = ("input_tokens", "output_tokens", "cache_read_tokens",
                "total_tokens", "request_count")
 
 
-def _compact(value):
+def _compact(value: object) -> bytes:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"),
                       allow_nan=False).encode("utf-8")
 
 
-def _digest(value):
+def _digest(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
 
 
-def _id(value):
+def _id(value: object) -> str | None:
     return _digest(value.encode("utf-8")) if isinstance(value, str) and value else None
 
 
-def _count(value):
+def _count(value: object) -> int | None:
     return value if type(value) is int and value >= 0 else None
 
 
-def _number(value):
-    return value if type(value) in (float, int) and 0 <= value < float("inf") else None
+def _number(value: object) -> int | float | None:
+    if (type(value) is int or type(value) is float) and 0 <= value < float("inf"):
+        return value
+    return None
 
 
-def _append_profile(path, record):
+def _append_profile(path: Path, record: Mapping[str, object]) -> None:
     data = _compact(record) + b"\n"
     if len(data) > 8192:
         return
@@ -70,34 +73,40 @@ def _append_profile(path, record):
         os.close(descriptor)
 
 
-def _input_kind(item):
+def _input_kind(item: object) -> str:
     if not isinstance(item, dict):
         return "other"
-    kind, role = item.get("type"), item.get("role")
+    message = cast(dict[object, object], item)
+    kind, role = message.get("type"), message.get("role")
     if kind in ("function_call_output", "custom_tool_call_output") or role == "tool":
         return "tool_output"
     if kind in ("function_call", "custom_tool_call"):
         return "tool_call"
     if kind == "reasoning":
         return "reasoning"
-    return role if role in ("system", "developer", "user", "assistant") else "other"
+    return role if isinstance(role, str) and role in ("system", "developer", "user", "assistant") else "other"
 
 
-def _register_round_profile(ctx):
+@runtime_checkable
+class HookContext(Protocol):
+    def register_hook(self, name: str, callback: Callable[..., None]) -> object: ...
+
+
+def register_round_profile(ctx: object) -> None:
     raw_path = os.environ.get(ROUND_PROFILE_ENV)
     if not raw_path:
         return
     path = Path(raw_path)
-    if not path.is_absolute():
+    if not path.is_absolute() or not isinstance(ctx, HookContext):
         return
     lock = threading.Lock()
-    prior = {}
+    prior: dict[str, Counter[tuple[str, str]]] = {}
 
-    def record(event, values):
+    def record(event: str, values: Mapping[str, object]) -> None:
         try:
             sid = _id(values.get("session_id"))
             request = _id(values.get("api_request_id"))
-            row = {
+            row: dict[str, object] = {
                 "schemaVersion": 1, "event": event, "sessionSha256": sid,
                 "requestSha256": request, "turnSha256": _id(values.get("turn_id")),
                 "round": _count(values.get("api_call_count")),
@@ -110,10 +119,12 @@ def _register_round_profile(ctx):
                 if event == "pre":
                     # Raw native hook input is independent of its truncated request preview.
                     items = values.get("request_messages")
-                    components, repeated, fingerprints = Counter(), Counter(), Counter()
-                    previous = prior.get(sid, Counter()).copy()
+                    components: Counter[str] = Counter()
+                    repeated: Counter[str] = Counter()
+                    fingerprints: Counter[tuple[str, str]] = Counter()
+                    previous: Counter[tuple[str, str]] = prior.get(sid, Counter()).copy() if sid is not None else Counter()
                     if isinstance(items, list):
-                        for item in items:
+                        for item in cast(list[object], items):
                             encoded = _compact(item)
                             kind = _input_kind(item)
                             key = (kind, _digest(encoded))
@@ -125,15 +136,18 @@ def _register_round_profile(ctx):
                         if sid and (sid in prior or len(prior) < 128):
                             prior[sid] = fingerprints
                     schemas = values.get("request_tool_profile")
-                    schema_profile = None
-                    if (isinstance(schemas, dict) and _count(schemas.get("bytes")) is not None
-                            and _count(schemas.get("count")) is not None
-                            and re.fullmatch(r"[a-f0-9]{64}", str(schemas.get("sha256")))):
-                        schema_profile = {k: schemas[k] for k in ("bytes", "count", "sha256")}
+                    schema_profile: dict[str, object] | None = None
+                    if isinstance(schemas, dict):
+                        schema = cast(dict[object, object], schemas)
+                        sha = schema.get("sha256")
+                        if (_count(schema.get("bytes")) is not None
+                                and _count(schema.get("count")) is not None
+                                and isinstance(sha, str) and re.fullmatch(r"[a-f0-9]{64}", sha)):
+                            schema_profile = {k: schema[k] for k in ("bytes", "count", "sha256")}
                     system = values.get("system_prompt")
                     input_encoded = _compact(items) if isinstance(items, list) else None
 
-                    def marker(text):
+                    def marker(text: str) -> bool:
                         # A marker is evidence of native injection syntax, not a proof
                         # that every byte of the installed skill reached the provider.
                         return ((isinstance(system, str) and text in system)
@@ -153,7 +167,7 @@ def _register_round_profile(ctx):
                     })
                 elif event in ("post", "auxiliary"):
                     usage = values.get("usage")
-                    row["usage"] = ({k: _count(usage.get(k)) for k in _USAGE_KEYS}
+                    row["usage"] = ({k: _count(cast(dict[object, object], usage).get(k)) for k in _USAGE_KEYS}
                                     if isinstance(usage, dict) else None)
                     row["assistantToolCalls"] = _count(values.get("assistant_tool_call_count"))
                 elif event == "error":
@@ -171,15 +185,18 @@ def _register_round_profile(ctx):
             # Diagnostics must not change provider admission, execution or results.
             return
 
+    def observer(event: str) -> Callable[..., None]:
+        def observe(**values: object) -> None:
+            record(event, values)
+        return observe
+
     for hook, event in (("pre_api_request", "pre"), ("post_api_request", "post"),
                         ("api_request_error", "error"), ("post_auxiliary_call", "auxiliary"),
                         ("post_tool_call", "tool")):
-        def observe(_event=event, **values):
-            record(_event, values)
-        ctx.register_hook(hook, observe)
+        ctx.register_hook(hook, observer(event))
 
 
-def _workspace_probe_command(binding: dict[str, str]) -> str:
+def workspace_probe_command(binding: Mapping[str, str]) -> str:
     root = binding["remoteRoot"]
     git = "git --no-optional-locks -C " + shlex.quote(root)
     # Bind the actual checkout to the immutable task base, NOT to a clean
@@ -253,7 +270,7 @@ def register(ctx: Any) -> None:
         def verify_workspace_binding(self) -> bool:
             binding = self.workspace_binding
             root = binding["remoteRoot"]
-            command = _workspace_probe_command(binding)
+            command = workspace_probe_command(binding)
             request = {"version": 1, "command": command, "cwd": root,
                        "timeoutSec": 30, "stdinData": None}
             # Retry a read-only probe, never a confirmed source mismatch.
@@ -301,4 +318,4 @@ def register(ctx: Any) -> None:
             raise RuntimeError("Harbor task terminal environment is unavailable")
 
     ctx.register_hook("pre_llm_call", ensure_remote_environment)
-    _register_round_profile(ctx)
+    register_round_profile(cast(object, ctx))
