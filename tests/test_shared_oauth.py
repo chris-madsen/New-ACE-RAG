@@ -20,8 +20,11 @@ class SharedOAuthTest(unittest.TestCase):
     def test_existing_record_and_lock_are_not_cloned(self) -> None:
         binding = mapping(cast(object, json.loads((ROOT / "infra/hermes/shared-oauth.json").read_text())))
         env = mapping(binding["env"])
-        self.assertEqual(env["ACE_HARBOR_OPENBAO_KV_PATH"], inspect.signature(OpenBaoClient).parameters["kv_path"].default)
-        self.assertEqual(mapping(binding["lease"])["name"], inspect.signature(KubernetesLeaseLock).parameters["name"].default)
+        kv_path = cast(object, inspect.signature(OpenBaoClient).parameters["kv_path"].default)
+        lease_name = cast(object, inspect.signature(KubernetesLeaseLock).parameters["name"].default)
+        assert isinstance(kv_path, str) and isinstance(lease_name, str)
+        self.assertEqual(env["ACE_HARBOR_OPENBAO_KV_PATH"], kv_path)
+        self.assertEqual(mapping(binding["lease"])["name"], lease_name)
         self.assertEqual(mapping(binding["lease"])["namespace"], env["ACE_HARBOR_TRUSTED_NAMESPACE"])
         self.assertEqual(binding["serviceAccount"], {"namespace": "ace-harbor-trusted", "name": "ace-harbor-controller"})
         self.assertEqual(mapping(binding["runtime"])["authFile"], "/run/ace/hermes/auth.json")
