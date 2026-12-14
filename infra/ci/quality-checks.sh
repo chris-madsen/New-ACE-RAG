@@ -12,7 +12,17 @@ else
     gate_args=()
 fi
 if ! .venv/bin/python infra/ci/type-safety/gate.py "${gate_args[@]}"; then
-    .venv/bin/python infra/ci/type-safety/gate.py --prune
+    if ! .venv/bin/python infra/ci/type-safety/gate.py --prune; then
+        .venv/bin/basedpyright --project pyproject.toml --pythonpath "$PWD/.venv/bin/python" --outputjson > /tmp/ace-candidate-pyright.json || true
+        .venv/bin/python - <<'PY'
+import json
+from pathlib import Path
+for item in json.loads(Path("/tmp/ace-candidate-pyright.json").read_text())["generalDiagnostics"]:
+    if item["file"].endswith("/integrations/hermes/harbor_task_terminal/__init__.py"):
+        print("ACE_DIAG", item["range"]["start"]["line"] + 1, item["rule"], item["message"])
+PY
+        exit 1
+    fi
     .venv/bin/python - <<'PY'
 import json
 from pathlib import Path
