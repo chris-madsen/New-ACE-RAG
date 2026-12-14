@@ -69,7 +69,7 @@ def _method(value: object, name: str) -> Callable[..., object]:
     return method
 
 
-def _validate_pod(api: object, namespace: str, pod_name: str, expected_uid: str) -> None:
+def validate_pod(api: object, namespace: str, pod_name: str, expected_uid: str) -> None:
     pod = _method(api, "read_namespaced_pod")(name=pod_name, namespace=namespace)
     metadata = _attribute(pod, "metadata")
     spec = _attribute(pod, "spec")
@@ -245,7 +245,7 @@ def run(mode: str, *, tool: str | None = None, environment: dict[str, str] | Non
         _method(import_module("kubernetes.config"), "load_incluster_config")()
         api = _method(import_module("kubernetes.client"), "CoreV1Api")()
         stream_fn = _method(import_module("kubernetes.stream"), "stream")
-    _validate_pod(api, namespace, pod_name, pod_uid)
+    validate_pod(api, namespace, pod_name, pod_uid)
     ws = stream_fn(
         _method(api, "connect_get_namespaced_pod_exec"),
         pod_name,
