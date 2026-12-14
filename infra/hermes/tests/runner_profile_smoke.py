@@ -2,11 +2,15 @@
 import asyncio
 from collections.abc import Awaitable, Mapping
 from importlib import import_module
+import hashlib
+import hmac
+import os
 import json
 from pathlib import Path
 import stat
 import tempfile
 from typing import cast
+from types import SimpleNamespace
 from unittest.mock import patch
 
 
@@ -24,7 +28,8 @@ def native_call(owner: object, name: str, *args: object, **kwargs: object) -> ob
     return method(*args, **kwargs)
 
 
-runner_class = cast(object, getattr(import_module("scripts.harbor_hermes_codex_oauth"), "HermesCodexOAuth", None))
+runner_module = import_module("scripts.harbor_hermes_codex_oauth")
+runner_class = cast(object, getattr(runner_module, "HermesCodexOAuth", None))
 assert isinstance(runner_class, type)
 runner_type = cast(type[object], runner_class)
 endpoint = "http://bifrost.ace-local.svc.cluster.local:8080/chatgpt_passthrough/backend-api/codex"
@@ -92,6 +97,266 @@ async def check_index_setup() -> None:
             else:
                 raise AssertionError("Wrong-workspace index was accepted")
             assert not receipt_path.exists()
+            status["projectPath"] = root
+            status["fileCount"] = True
+            try:
+                await prepare()
+            except RuntimeError as error:
+                assert str(error) == "CodeGraph task index contains invalid counters"
+            else:
+                raise AssertionError("Boolean index count was accepted")
+            assert not receipt_path.exists()
+            del status["fileCount"]
+            await prepare()
+            assert mapping(cast(object, json.loads(receipt_path.read_text())))["fileCount"] is None
 
 
 asyncio.run(check_index_setup())
+
+def check_runtime_integrity() -> None:
+    revision = "9527545eb284651cfa73297a1893a90a905c0d7c"
+    tree = "7ed95bd203e9610e4d58ae1654364fb09ff0196e"
+    with tempfile.TemporaryDirectory() as directory:
+        base = Path(directory).resolve()
+        ace = base / "ace"
+        hermes = base / "source"
+        (ace / "hermes").mkdir(parents=True)
+        hermes.mkdir()
+        source = hermes / "native.py"
+        source.write_bytes(b"fixture")
+        pin_path = ace / "hermes/native-runtime.json"
+        manifest_path = ace / "runtime-manifest.json"
+        payload = ace / "adapter.py"
+        payload.write_bytes(b"trusted adapter")
+        pin: dict[str, object] = {
+            "hermesRevision": revision,
+            "hermesTree": tree,
+            "sourceSha256": {"native.py": hashlib.sha256(source.read_bytes()).hexdigest()},
+        }
+
+        def manifest(**overrides: object) -> None:
+            pin_path.write_text(json.dumps(pin))
+            files = {str(path.relative_to(ace)): hashlib.sha256(path.read_bytes()).hexdigest()
+                     for path in ace.rglob("*") if path.is_file() and path != manifest_path}
+            manifest_path.write_text(json.dumps({"schemaVersion": 3, "hermesRevision": revision,
+                                                 "files": files, **overrides}))
+
+        def verify() -> None:
+            native_call(runner_module, "_verify_runtime_payload", ace, hermes)
+
+        def rejected() -> None:
+            try:
+                verify()
+            except RuntimeError as error:
+                assert str(error) == "Harbor Runner runtime manifest does not match its pinned payload"
+            else:
+                raise AssertionError("Invalid runtime receipt was accepted")
+
+        manifest()
+        verify()
+        payload.write_bytes(b"tampered adapter")
+        rejected()
+        payload.write_bytes(b"trusted adapter")
+        manifest(schemaVersion=3.0)
+        rejected()
+        manifest(files={"adapter.py": True})
+        rejected()
+        manifest()
+        extra = ace / "unlisted.py"
+        extra.write_text("extra")
+        rejected()
+        extra.unlink()
+        original_hashes = pin["sourceSha256"]
+        pin["sourceSha256"] = {}
+        manifest()
+        rejected()
+        pin["sourceSha256"] = {"../outside.py": "0" * 64}
+        manifest()
+        rejected()
+        pin["sourceSha256"] = original_hashes
+        source.unlink()
+        outside = base / "outside.py"
+        outside.write_bytes(b"fixture")
+        source.symlink_to(outside)
+        manifest()
+        rejected()
+        source.unlink()
+        source.write_bytes(b"fixture")
+        verify()
+        manifest_path.unlink()
+        outside.write_text("{}")
+        manifest_path.symlink_to(outside)
+        rejected()
+
+    info: dict[str, object] = {"dirty": False, "commit": revision, "base_version": "1.2.3", "distance": 0}
+    assert native_call(runner_module, "_runtime_version_matches", info, "1.2.3") is True
+    assert native_call(runner_module, "_runtime_version_matches", info, "v0.22.4") is True
+    assert native_call(runner_module, "_runtime_version_matches", info, revision) is True
+    info["distance"] = False
+    assert native_call(runner_module, "_runtime_version_matches", info, "1.2.3") is False
+    info["dirty"] = 0
+    assert native_call(runner_module, "_runtime_version_matches", info, revision) is False
+    print("PASS: real Runner integrity and version receipt boundaries")
+
+
+check_runtime_integrity()
+
+async def native_async(owner: object, name: str, *args: object) -> object:
+    pending = native_call(owner, name, *args)
+    assert isinstance(pending, Awaitable)
+    return await cast(Awaitable[object], pending)
+
+
+async def check_native_task_execution() -> None:
+    env_class = cast(object, getattr(import_module("harbor.environments.kubernetes"), "KubernetesEnvironment", None))
+    assert isinstance(env_class, type)
+    environment_type = cast(type[object], env_class)
+    environment = object.__new__(environment_type)
+    runner = object.__new__(runner_type)
+    sdk = import_module("kubernetes.client")
+    configuration = native_call(sdk, "Configuration")
+    task_client = native_call(sdk, "ApiClient", configuration=configuration)
+    command_client = native_call(sdk, "ApiClient", configuration=configuration)
+    task_api = native_call(sdk, "CoreV1Api", api_client=task_client)
+    command_api = native_call(sdk, "CoreV1Api", api_client=command_client)
+    metadata = SimpleNamespace(uid="fixture-uid", namespace="fixture-ns")
+    pod = SimpleNamespace(metadata=metadata, spec=SimpleNamespace(
+        service_account_name="new-ace-harbor-task", automount_service_account_token=False,
+        containers=[SimpleNamespace(image="fixture@sha256:" + "a" * 64, image_pull_policy="Never",
+                                    security_context=SimpleNamespace(run_as_user=0))], volumes=None))
+    acquired: list[object] = []
+    released: list[object] = []
+    calls: list[str] = []
+    uploaded: list[bytes] = []
+    result = native_call(import_module("harbor.environments.base"), "ExecResult",
+                         stdout="ok", return_code=0)
+
+    def read_pod(*, name: str, namespace: str) -> object:
+        assert name == "fixture-pod" and namespace == "fixture-ns"
+        return pod
+
+    async def acquire(owner: object) -> object:
+        assert owner is environment
+        acquired.append(owner)
+        return command_api
+
+    async def release(owner: object) -> None:
+        assert owner is not environment and cast(object, getattr(owner, "_core_api", None)) is command_api
+        released.append(owner)
+
+    async def execute(owner: object, *, command: str, cwd: str, timeout_sec: int) -> object:
+        assert owner is not environment and cast(object, getattr(owner, "_core_api", None)) is command_api
+        assert cwd == root and timeout_sec == 2
+        calls.append(command)
+        return result
+
+    async def upload(owner: object, source_path: Path, target_path: str) -> None:
+        assert owner is not environment and cast(object, getattr(owner, "_core_api", None)) is command_api
+        assert target_path.endswith("/input") and stat.S_IMODE(source_path.stat().st_mode) == 0o600
+        uploaded.append(source_path.read_bytes())
+
+    try:
+        with (patch.object(environment, "_compose_mode", False, create=True),
+              patch.object(environment, "_core_api", task_api, create=True),
+              patch.object(environment, "namespace", "fixture-ns", create=True),
+              patch.object(environment, "pod_name", "fixture-pod", create=True),
+              patch.object(environment_type, "_acquire_client", acquire),
+              patch.object(environment_type, "_release_client", release),
+              patch.object(environment_type, "exec", execute),
+              patch.object(environment_type, "upload_file", upload),
+              patch.object(task_api, "read_namespaced_pod", read_pod),
+              patch.object(command_api, "read_namespaced_pod", read_pod)):
+            identity = mapping(await native_async(runner, "_task_identity", environment))
+            assert identity["api"] is task_api and identity["uid"] == "fixture-uid"
+            observed = await native_async(runner, "_execute_task_command", environment, identity,
+                                          "cat", root, 1.2, b"tiny")
+            assert observed == {"return_code": 0, "stdout": "ok", "stderr": ""}
+            assert len(acquired) == len(released) == 1
+            assert len(calls) == 1 and "base64 -d" in calls[0]
+            large = b"x" * 32769
+            await native_async(runner, "_execute_task_command", environment, identity,
+                               "cat", root, 1.2, large)
+            assert uploaded == [large]
+            assert len(calls) == 4 and calls[1].startswith("mkdir -m 700") and calls[-1].startswith("rm -f --")
+            assert len(acquired) == len(released) == 2
+            metadata.uid = "replaced"
+            try:
+                await native_async(runner, "_execute_task_command", environment, identity, "cat", root, 1.2, None)
+            except RuntimeError as error:
+                assert str(error) == "Harbor task pod was replaced during trusted execution"
+            else:
+                raise AssertionError("Replacement pod accepted")
+            assert len(calls) == 4 and len(acquired) == len(released) == 3
+            assert cast(object, getattr(environment, "_core_api", None)) is task_api
+            with patch.dict(os.environ, {"ACE_HARBOR_OPENBAO_ADDR": "http://127.0.0.1:8200",
+                                         "ACE_HARBOR_OPENBAO_ROLE": "fixture",
+                                         "ACE_HARBOR_TRUSTED_NAMESPACE": "fixture-ns"}, clear=True):
+                session = native_call(runner, "_openbao_session", "fixture-uid", task_api)
+                lease = cast(object, getattr(session, "lease", None))
+                lease_api = cast(object, getattr(lease, "api", None))
+                lease_client = cast(object, getattr(lease_api, "api_client", None))
+                assert lease_client is not None and lease_client is not task_client
+                native_call(lease_client, "close")
+    finally:
+        native_call(task_client, "close")
+        native_call(command_client, "close")
+    try:
+        native_call(runner_module, "_task_exec_result", SimpleNamespace(return_code=True, stdout="ok"))
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("Boolean execution status accepted")
+    print("PASS: real Harbor Kubernetes lifecycle, isolated clients, bounded stdin and UID fence")
+
+
+def check_workspace_binding() -> None:
+    runner = object.__new__(runner_type)
+    key = b"f" * 32
+
+    class FixtureClient:
+        def read_workspace_routing_key(self, token: str) -> bytes:
+            assert token == "fixture"
+            return key
+
+    oauth = SimpleNamespace(client=FixtureClient(), token="fixture")
+    settings = {"ACE_AGENT_GATEWAY_WORKSPACE_ID": "fixture",
+                "ACE_AGENT_GATEWAY_WORKSPACE_ROOT": "/fixture/source"}
+    commit, tree = "a" * 40, "b" * 40
+    with tempfile.TemporaryDirectory() as directory:
+        base = Path(directory)
+        inputs = base / "input"
+        (inputs / "..data").mkdir(parents=True)
+        actual = inputs / "..data/run-manifest.json"
+        manifest = inputs / "run-manifest.json"
+        manifest.symlink_to("..data/run-manifest.json")
+        profile_home = base / "profile"
+        task: dict[str, object] = {"uid": "fixture-uid"}
+
+        def stage() -> None:
+            native_call(runner, "_stage_workspace_routing", endpoint, oauth, task, root,
+                        profile_home=profile_home, run_manifest_path=manifest)
+
+        with patch.object(runner, "_extra_env", settings, create=True):
+            actual.write_text(json.dumps({"taskSourceRevision": "a" * 41, "taskSourceTree": tree}))
+            try:
+                stage()
+            except RuntimeError as error:
+                assert str(error) == "Pinned Harbor task source identity is malformed"
+            else:
+                raise AssertionError("Invalid source revision accepted")
+            assert not profile_home.exists()
+            actual.write_text(json.dumps({"taskSourceRevision": commit, "taskSourceTree": tree}))
+            stage()
+            key_path = profile_home / "gateway-workspace-key"
+            expected = hmac.new(key, b"ace-hermes-workspace-key-v1\nfixture\n/fixture/source", hashlib.sha256).hexdigest()
+            assert key_path.read_text() == expected and stat.S_IMODE(key_path.stat().st_mode) == 0o600
+            binding = mapping(cast(object, json.loads((profile_home / "plugins/ace_harbor_task/task-binding.json").read_text())))
+            assert binding["sourceCommit"] == commit and binding["sourceTree"] == tree
+            assert binding["taskPodUid"] == task["uid"] and binding["remoteRoot"] == root
+            native_call(runner, "_cleanup_workspace_routing", profile_home)
+            assert not key_path.exists()
+    print("PASS: original workspace signer, projected manifest and exact task binding")
+
+
+asyncio.run(check_native_task_execution())
+check_workspace_binding()

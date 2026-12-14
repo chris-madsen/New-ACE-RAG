@@ -14,6 +14,7 @@ import asyncio
 import base64
 import copy
 import importlib.util
+from importlib import import_module
 import json
 import hashlib
 import os
@@ -26,15 +27,15 @@ import tempfile
 import time
 import textwrap
 import uuid
-from collections.abc import Mapping
+from collections.abc import Awaitable, Mapping
 from pathlib import Path
-from typing import Any, Literal, cast, override
+from typing import Any, Literal, Protocol, TypedDict, cast, override, runtime_checkable
 from urllib.parse import urlsplit
 
 import yaml
 from pydantic import Field
 
-from harbor.agents.installed.base import NonZeroAgentExitCodeError, with_prompt_template
+from harbor.agents.installed.base import with_prompt_template
 from harbor.agents.installed.hermes import Hermes, HermesOptions
 from harbor.environments.base import BaseEnvironment
 from harbor.models.agent.context import AgentContext
@@ -66,6 +67,158 @@ def _config_names(value: object, label: str) -> list[str]:
             raise ValueError(f"{label} must be a list of strings")
         result.append(item)
     return result
+
+
+def _read_runtime_object(path: Path) -> dict[str, object]:
+    return _config_object(cast(object, json.loads(path.read_text(encoding="utf-8"))),
+                          "Runner runtime receipt")
+
+
+def _runtime_hashes(value: object) -> dict[str, str]:
+    result: dict[str, str] = {}
+    for name, digest in _config_object(value, "Runner file hashes").items():
+        path = Path(name)
+        if (not name or name == "." or path.is_absolute() or ".." in path.parts
+                or path.as_posix() != name or not isinstance(digest, str)
+                or re.fullmatch(r"[a-f0-9]{64}", digest) is None):
+            raise ValueError("Invalid Runner file hash")
+        result[name] = digest
+    if not result:
+        raise ValueError("Empty Runner file hash receipt")
+    return result
+
+
+def _matches_runtime_hashes(root: Path, hashes: Mapping[str, str]) -> bool:
+    for name, digest in hashes.items():
+        path = root / name
+        if (not path.is_file() or path.resolve(strict=True) != path
+                or hashlib.sha256(path.read_bytes()).hexdigest() != digest):
+            return False
+    return True
+
+
+def _verify_runtime_payload(ace_root: Path, hermes_root: Path) -> None:
+    manifest_path = ace_root / "runtime-manifest.json"
+    try:
+        manifest = _read_runtime_object(manifest_path)
+        pin = _read_runtime_object(ace_root / "hermes/native-runtime.json")
+        valid = (type(manifest["schemaVersion"]) is int and manifest["schemaVersion"] == 3
+                 and pin["hermesRevision"] == "9527545eb284651cfa73297a1893a90a905c0d7c"
+                 and pin["hermesTree"] == "7ed95bd203e9610e4d58ae1654364fb09ff0196e"
+                 and manifest["hermesRevision"] == pin["hermesRevision"]
+                 and not manifest_path.is_symlink())
+        files = _runtime_hashes(manifest["files"])
+        actual = {str(f.relative_to(ace_root)) for f in ace_root.rglob("*")
+                  if f.is_file() and f != manifest_path and "__pycache__" not in f.parts}
+        valid = (valid and set(files) == actual
+                 and _matches_runtime_hashes(ace_root, files)
+                 and _matches_runtime_hashes(hermes_root, _runtime_hashes(pin["sourceSha256"])))
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+        valid = False
+    if not valid:
+        raise RuntimeError("Harbor Runner runtime manifest does not match its pinned payload")
+
+
+def _runtime_version_matches(raw: object, version: str) -> bool:
+    try:
+        info = _config_object(raw, "Hermes version receipt")
+    except ValueError:
+        return False
+    if info.get("dirty") is not False:
+        return False
+    requested = version.removeprefix("v")
+    commit = info.get("commit")
+    if not isinstance(commit, str) or not re.fullmatch(r"[a-f0-9]{40}", commit):
+        return False
+    if re.fullmatch(r"[a-f0-9]{40}", requested):
+        return commit == requested
+    if requested == "0.22.3":
+        return commit == "5b147ab036d6d19131bff8d20701b5001eab844a"
+    if requested == "0.22.4":
+        return commit == "9527545eb284651cfa73297a1893a90a905c0d7c"
+    distance = info.get("distance")
+    return info.get("base_version") == requested and type(distance) is int and distance == 0
+
+
+@runtime_checkable
+class NativePodApi(Protocol):
+    def read_namespaced_pod(self, *, name: str, namespace: str) -> object: ...
+
+
+@runtime_checkable
+class NativeTaskEnvironment(Protocol):
+    # These are the existing pinned Harbor Kubernetes ownership seams.
+    _compose_mode: bool
+    _core_api: object
+
+    @property
+    def _api(self) -> object: ...
+    async def _ensure_client(self) -> object: ...
+    async def _acquire_client(self) -> object: ...
+    async def _release_client(self) -> None: ...
+    async def exec(self, *, command: str, cwd: str, timeout_sec: int) -> object: ...
+    async def upload_file(self, source_path: Path, target_path: str) -> object: ...
+
+
+@runtime_checkable
+class NativeKubernetesClients(Protocol):
+    def ApiClient(self, *, configuration: object) -> object: ...
+    def CoordinationV1Api(self, *, api_client: object) -> object: ...
+
+
+class TaskIdentity(TypedDict):
+    api: object
+    namespace: str
+    pod: str
+    uid: str
+
+
+class TaskExecResult(TypedDict):
+    stdout: str
+    stderr: str
+    return_code: int
+
+
+def _native_task_environment(environment: object) -> NativeTaskEnvironment:
+    if not isinstance(environment, NativeTaskEnvironment):
+        raise RuntimeError("Trusted Hermes requires Harbor's Kubernetes task environment")
+    return environment
+
+
+def _native_task_attribute(environment: NativeTaskEnvironment, name: str) -> object:
+    # Private pinned Harbor members are an intentional integration boundary.
+    return cast(object, getattr(environment, name, None))
+
+
+async def _native_task_lifecycle(environment: NativeTaskEnvironment, name: str) -> object:
+    method = _native_task_attribute(environment, name)
+    if not callable(method):
+        raise RuntimeError("Pinned Harbor Kubernetes lifecycle operation is unavailable")
+    pending = method()
+    if not isinstance(pending, Awaitable):
+        raise RuntimeError("Pinned Harbor Kubernetes lifecycle operation is not asynchronous")
+    return await cast(Awaitable[object], pending)
+
+
+def _pod_api(value: object) -> NativePodApi:
+    if not isinstance(value, NativePodApi):
+        raise RuntimeError("Harbor task Kubernetes API is unavailable")
+    return value
+
+
+def _pod_uid(pod: object) -> object:
+    metadata = cast(object, getattr(pod, "metadata", None))
+    return cast(object, getattr(metadata, "uid", None))
+
+
+def _task_exec_result(result: object) -> TaskExecResult:
+    code = cast(object, getattr(result, "return_code", None))
+    stdout = cast(object, getattr(result, "stdout", None))
+    stderr = cast(object, getattr(result, "stderr", None))
+    if (type(code) is not int or (stdout is not None and not isinstance(stdout, str))
+            or (stderr is not None and not isinstance(stderr, str))):
+        raise RuntimeError("Harbor task returned an invalid execution result")
+    return {"stdout": stdout or "", "stderr": stderr or "", "return_code": code}
 
 
 class HermesCodexOAuthOptions(HermesOptions):
@@ -178,30 +331,7 @@ class HermesCodexOAuth(Hermes):
 
     @classmethod
     def verify_runner_image(cls) -> None:
-        ace_root = Path(__file__).resolve().parents[1]
-        manifest_path = ace_root / "runtime-manifest.json"
-        try:
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-            pin = json.loads((ace_root / "hermes/native-runtime.json").read_text())
-            valid = (manifest["schemaVersion"] == 3
-                     and pin["hermesRevision"] == "9527545eb284651cfa73297a1893a90a905c0d7c"
-                     and pin["hermesTree"] == "7ed95bd203e9610e4d58ae1654364fb09ff0196e"
-                     and manifest["hermesRevision"] == pin["hermesRevision"])
-            files = manifest["files"]
-            actual = {str(f.relative_to(ace_root)) for f in ace_root.rglob("*")
-                      if f.is_file() and f != manifest_path and "__pycache__" not in f.parts}
-            valid = valid and set(files) == actual and all(
-                not (ace_root / name).is_symlink()
-                and hashlib.sha256((ace_root / name).read_bytes()).hexdigest() == digest
-                for name, digest in files.items())
-            valid = valid and all(
-                not (Path("/src/hermes") / name).is_symlink()
-                and hashlib.sha256((Path("/src/hermes") / name).read_bytes()).hexdigest() == digest
-                for name, digest in pin["sourceSha256"].items())
-        except (OSError, ValueError, TypeError, KeyError):
-            valid = False
-        if not valid:
-            raise RuntimeError("Harbor Runner runtime manifest does not match its pinned payload")
+        _verify_runtime_payload(Path(__file__).resolve().parents[1], Path("/src/hermes"))
 
     async def _requested_runtime_is_installed(self, environment: BaseEnvironment) -> bool:
         if self._requested_version is None:
@@ -219,22 +349,10 @@ class HermesCodexOAuth(Hermes):
                 ["/opt/hermes/bin/python", "-I", "-c", program],
                 capture_output=True, text=True, timeout=30, check=True, env=env,
             )
-            info = json.loads(result.stdout)
+            info = cast(object, json.loads(result.stdout))
         except (OSError, subprocess.SubprocessError, ValueError):
             return False
-        if not isinstance(info, dict) or info.get("dirty") is not False:
-            return False
-        requested = self._requested_version.removeprefix("v")
-        commit = info.get("commit")
-        if not isinstance(commit, str) or not re.fullmatch(r"[a-f0-9]{40}", commit):
-            return False
-        if re.fullmatch(r"[a-f0-9]{40}", requested):
-            return commit == requested
-        if requested == "0.22.3":
-            return commit == "5b147ab036d6d19131bff8d20701b5001eab844a"
-        if requested == "0.22.4":
-            return commit == "9527545eb284651cfa73297a1893a90a905c0d7c"
-        return info.get("base_version") == requested and info.get("distance") == 0
+        return _runtime_version_matches(info, self._requested_version)
 
     async def install(self, environment: BaseEnvironment) -> None:
         self.verify_runner_image()
@@ -243,12 +361,14 @@ class HermesCodexOAuth(Hermes):
 
     @classmethod
     @override
-    def preflight(cls, kwargs: dict[str, Any] | None = None, env: Mapping[str, str] | None = None) -> None:
+    def preflight(cls, kwargs: dict[str, object] | None = None, env: Mapping[str, str] | None = None) -> None:
         super().preflight(kwargs, env)
         options = kwargs or {}
         configured_env = env or {}
         bifrost_endpoint = configured_env.get("ACE_AGENT_GATEWAY_BASE_URL") or os.environ.get("ACE_AGENT_GATEWAY_BASE_URL")
         endpoint_sha256 = options.get("bifrost_endpoint_sha256")
+        if endpoint_sha256 is not None and not isinstance(endpoint_sha256, str):
+            raise ValueError("Hermes Bifrost endpoint SHA-256 identity must be a string")
         cls._validate_bifrost_endpoint(
             bifrost_endpoint, endpoint_sha256,
             configured_env.get("ACE_AGENT_GATEWAY_ALLOWED_HOSTS")
@@ -536,15 +656,16 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             os.chmod(routing_target / name, 0o600)
         config_path = home / "config.yaml"
         if resume:
-            if config_path.is_symlink() or not config_path.is_file() or yaml.safe_load(config_path.read_text()) != yaml.safe_load(config_yaml):
+            if (config_path.is_symlink() or not config_path.is_file()
+                    or cast(object, yaml.safe_load(config_path.read_text())) != cast(object, yaml.safe_load(config_yaml))):
                 raise RuntimeError("Trusted Hermes resume profile is unavailable")
         else:
             temporary = home / (".config-" + uuid.uuid4().hex + ".tmp")
             temporary.write_text(config_yaml, encoding="utf-8")
             temporary.chmod(0o600)
             os.replace(temporary, config_path)
-        source = getattr(self, "skills_dir", None)
-        if source and Path(source).is_dir() and not Path(source).is_symlink():
+        source = cast(object, getattr(self, "skills_dir", None))
+        if isinstance(source, (str, Path)) and source and Path(source).is_dir() and not Path(source).is_symlink():
             target = home / "skills"
             target.mkdir(mode=0o700, exist_ok=True)
             for child in Path(source).iterdir():
@@ -559,20 +680,21 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
 
 
     def _stage_workspace_routing(
-        self, endpoint: str, oauth: OpenBaoOAuthStoreSession, task: Mapping[str, Any],
+        self, endpoint: str, oauth: OpenBaoOAuthStoreSession, task: Mapping[str, object],
         workspace_root: str, *, profile_home: Path = Path("/run/ace/hermes"),
         run_manifest_path: Path = Path("/input/run-manifest.json"),
     ) -> None:
+        settings = _config_object(cast(object, getattr(self, "_extra_env", {})), "Harbor environment")
         workspace_id = (
-            self._extra_env.get("ACE_AGENT_GATEWAY_WORKSPACE_ID")
+            settings.get("ACE_AGENT_GATEWAY_WORKSPACE_ID")
             or os.environ.get("ACE_AGENT_GATEWAY_WORKSPACE_ID", "")
         )
         identity_root = (
-            self._extra_env.get("ACE_AGENT_GATEWAY_WORKSPACE_ROOT")
+            settings.get("ACE_AGENT_GATEWAY_WORKSPACE_ROOT")
             or os.environ.get("ACE_AGENT_GATEWAY_WORKSPACE_ROOT", "")
         )
-        if (not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", workspace_id)
-                or not identity_root.startswith("/")
+        if (not isinstance(workspace_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", workspace_id)
+                or not isinstance(identity_root, str) or not identity_root.startswith("/")
                 or str(Path(identity_root)) != identity_root
                 or ".." in Path(identity_root).parts):
             raise RuntimeError("Pinned Bifrost workspace identity is unavailable")
@@ -583,16 +705,21 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             manifest_stat = manifest_path.stat(follow_symlinks=False)
             if not stat.S_ISREG(manifest_stat.st_mode):
                 raise ValueError("manifest is not a regular file")
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            raw_manifest = cast(object, json.loads(manifest_path.read_text(encoding="utf-8")))
         except (OSError, ValueError, UnicodeError):
             raise RuntimeError("Pinned Harbor task source identity is unavailable") from None
-        if not isinstance(manifest, dict):
-            raise RuntimeError("Pinned Harbor task source identity is malformed")
+        try:
+            manifest = _config_object(raw_manifest, "Harbor task source identity")
+        except ValueError:
+            raise RuntimeError("Pinned Harbor task source identity is malformed") from None
         source_commit = manifest.get("taskSourceRevision")
         source_tree = manifest.get("taskSourceTree")
-        if (not isinstance(source_commit, str) or not re.fullmatch(r"[a-f0-9]{40,64}", source_commit)
+        if (not isinstance(source_commit, str) or not re.fullmatch(r"(?:[a-f0-9]{40}|[a-f0-9]{64})", source_commit)
                 or not isinstance(source_tree, str) or not re.fullmatch(r"[a-f0-9]{40}", source_tree)):
             raise RuntimeError("Pinned Harbor task source identity is malformed")
+        task_uid = task.get("uid")
+        if not isinstance(task_uid, str) or not task_uid:
+            raise RuntimeError("Pinned Harbor task pod UID is unavailable")
         ace_root = Path(__file__).resolve().parents[1]
         routing_source = ace_root / "integrations/hermes/ace-workspace-routing/__init__.py"
         spec = importlib.util.spec_from_file_location("ace_workspace_routing_for_harbor", routing_source)
@@ -601,7 +728,12 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         routing = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(routing)
         source_key = oauth.client.read_workspace_routing_key(oauth.token)
-        derived_key = routing.workspace_routing_key_for_identity(source_key, workspace_id, identity_root)
+        derive = cast(object, getattr(routing, "workspace_routing_key_for_identity", None))
+        if not callable(derive):
+            raise RuntimeError("Pinned Bifrost workspace signer is unavailable")
+        derived_key = derive(source_key, workspace_id, identity_root)
+        if not isinstance(derived_key, bytes) or len(derived_key) != 32:
+            raise RuntimeError("Pinned Bifrost workspace signer returned an invalid key")
         route_key_path = profile_home / "gateway-workspace-key"
         self._write_private_artifact(route_key_path, derived_key.hex().encode("ascii"))
         route_binding = profile_home / "plugins/ace-workspace-routing/binding.json"
@@ -616,7 +748,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             "remoteRoot": workspace_root,
             "sourceCommit": source_commit,
             "sourceTree": source_tree,
-            "taskPodUid": task["uid"],
+            "taskPodUid": task_uid,
         }, sort_keys=True, separators=(",", ":")).encode("utf-8"))
 
     def _cleanup_workspace_routing(self, profile_home: Path = Path("/run/ace/hermes")) -> None:
@@ -628,22 +760,26 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         if stat.S_ISREG(info.st_mode) and not key_path.is_symlink():
             key_path.unlink()
 
-    async def _task_identity(self, environment: BaseEnvironment) -> dict[str, Any]:
-        namespace, pod_name = getattr(environment, "namespace", None), getattr(environment, "pod_name", None)
+    async def _task_identity(self, environment: object) -> TaskIdentity:
+        native = _native_task_environment(environment)
+        namespace = cast(object, getattr(native, "namespace", None))
+        pod_name = cast(object, getattr(native, "pod_name", None))
         if not isinstance(namespace, str) or not isinstance(pod_name, str):
             raise RuntimeError("Trusted Hermes requires Harbor's Kubernetes task environment")
-        await environment._ensure_client()
-        api = environment._api
+        await _native_task_lifecycle(native, "_ensure_client")
+        api = _pod_api(_native_task_attribute(native, "_api"))
         pod = await asyncio.to_thread(api.read_namespaced_pod, name=pod_name, namespace=namespace)
-        uid = getattr(getattr(pod, "metadata", None), "uid", None)
+        uid = _pod_uid(pod)
         if not isinstance(uid, str) or not uid:
             raise RuntimeError("Harbor task pod UID is unavailable")
         from scripts.harbor_kubernetes_exec_proxy import _validate_pod
-        _validate_pod(cast(object, api), namespace, pod_name, uid)
+        _validate_pod(api, namespace, pod_name, uid)
         return {"api": api, "namespace": namespace, "pod": pod_name, "uid": uid}
 
-    def _openbao_session(self, task_uid: str, task_api: Any) -> OpenBaoOAuthStoreSession:
-        from kubernetes import client as kube_client
+    def _openbao_session(self, task_uid: str, task_api: object) -> OpenBaoOAuthStoreSession:
+        kube_client = import_module("kubernetes.client")
+        if not isinstance(kube_client, NativeKubernetesClients):
+            raise RuntimeError("Pinned Kubernetes Lease client factory is unavailable")
         env = os.environ
         client = OpenBaoClient(
             env.get("ACE_HARBOR_OPENBAO_ADDR", ""),
@@ -652,8 +788,8 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
                     "/var/run/secrets/kubernetes.io/serviceaccount/token"),
             kv_path=env.get("ACE_HARBOR_OPENBAO_KV_PATH", "ace/local/harbor-hermes-oauth"),
         )
-        task_api_client = getattr(task_api, "api_client", None)
-        configuration = getattr(task_api_client, "configuration", None)
+        task_api_client = cast(object, getattr(task_api, "api_client", None))
+        configuration = cast(object, getattr(task_api_client, "configuration", None))
         if configuration is None:
             raise RuntimeError("Harbor task Kubernetes credentials are unavailable for the OAuth Lease")
         # Harbor owns an isolated, authenticated ApiClient for its Kubernetes
@@ -665,42 +801,49 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         namespace = env.get("ACE_HARBOR_TRUSTED_NAMESPACE", "")
         runner_uid = env.get("POD_UID", "")
         lock = KubernetesLeaseLock(
-            cast(object, lease_api), namespace,
+            lease_api, namespace,
             identity=(runner_uid + ":" + task_uid) if runner_uid else None,
         )
         return OpenBaoOAuthStoreSession(client, lock, Path("/run/ace/hermes/auth.json"))
 
     async def _execute_task_command(
-        self, environment: BaseEnvironment, identity: Mapping[str, Any],
+        self, environment: object, identity: Mapping[str, object],
         command: str, cwd: str, timeout: float, stdin_data: bytes | None,
-    ) -> dict[str, Any]:
+    ) -> TaskExecResult:
         # Kubernetes stream() temporarily replaces ApiClient.request. Harbor
         # isolates clients per environment, not per concurrent exec. Use a
         # command-local view of the same single-container task, without taking
         # ownership of its pod lifecycle or sharing its mutable API client.
-        if environment._compose_mode:
+        native = _native_task_environment(environment)
+        if _native_task_attribute(native, "_compose_mode") is not False:
             raise RuntimeError("Trusted Hermes requires a single-container Harbor task")
-        command_environment = copy.copy(environment)
-        command_environment._core_api = await environment._acquire_client()
+        command_environment = copy.copy(native)
+        client_slot = "_core_api"
+        client = await _native_task_lifecycle(native, "_acquire_client")
+        setattr(command_environment, client_slot, client)
         try:
             return await self._execute_bound_task_command(
                 command_environment, identity, command, cwd, timeout, stdin_data,
             )
         finally:
-            await command_environment._release_client()
+            await _native_task_lifecycle(command_environment, "_release_client")
 
     async def _execute_bound_task_command(
-        self, environment: BaseEnvironment, identity: Mapping[str, Any],
+        self, environment: NativeTaskEnvironment, identity: Mapping[str, object],
         command: str, cwd: str, timeout: float, stdin_data: bytes | None,
-    ) -> dict[str, Any]:
+    ) -> TaskExecResult:
         from scripts.harbor_kubernetes_exec_proxy import _validate_pod
-        api = environment._api
+        api = _pod_api(_native_task_attribute(environment, "_api"))
         namespace, pod_name, expected_uid = (
-            identity["namespace"], identity["pod"], identity["uid"])
+            identity.get("namespace"), identity.get("pod"), identity.get("uid"))
+        if (not isinstance(namespace, str) or not namespace
+                or not isinstance(pod_name, str) or not pod_name
+                or not isinstance(expected_uid, str) or not expected_uid):
+            raise RuntimeError("Harbor task Kubernetes identity is malformed")
         pod = await asyncio.to_thread(api.read_namespaced_pod, name=pod_name, namespace=namespace)
-        if getattr(getattr(pod, "metadata", None), "uid", None) != expected_uid:
+        if _pod_uid(pod) != expected_uid:
             raise RuntimeError("Harbor task pod was replaced during trusted execution")
-        _validate_pod(cast(object, api), namespace, pod_name, expected_uid)
+        _validate_pod(api, namespace, pod_name, expected_uid)
         timeout_sec = max(1, int(timeout + 0.999))
         if stdin_data is not None and len(stdin_data) > 32768:
             # Harbor exec has no stdin parameter. Its native tar upload avoids
@@ -708,7 +851,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             remote_dir = "/tmp/ace-hermes-stdin-" + uuid.uuid4().hex
             remote_file = remote_dir + "/input"
             created = await environment.exec(command="mkdir -m 700 -- " + remote_dir, cwd=cwd, timeout_sec=timeout_sec)
-            if created.return_code != 0:
+            if _task_exec_result(created)["return_code"] != 0:
                 raise RuntimeError("Harbor stdin staging failed")
             try:
                 with tempfile.TemporaryDirectory() as directory:
@@ -730,7 +873,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
                 encoded = base64.b64encode(stdin_data).decode("ascii")
                 command = "printf %s " + shlex.quote(encoded) + " | base64 -d | /bin/sh -c " + shlex.quote(command)
             result = await environment.exec(command=command, cwd=cwd, timeout_sec=timeout_sec)
-        return {"stdout": result.stdout or "", "stderr": result.stderr or "", "return_code": result.return_code}
+        return _task_exec_result(result)
 
     @staticmethod
     async def _drain_bounded(stream: asyncio.StreamReader, limit: int = 8 * 1024 * 1024) -> bytes:
@@ -962,8 +1105,8 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             raise ValueError("Invalid task workspace root")
         return workspace_root
 
-    async def _prepare_codegraph_index(self, environment: BaseEnvironment,
-                                       task: Mapping[str, Any], workspace_root: str) -> None:
+    async def _prepare_codegraph_index(self, environment: object,
+                                       task: Mapping[str, object], workspace_root: str) -> None:
         from scripts.harbor_kubernetes_exec_proxy import prepare_index_command
 
         started = time.monotonic()
@@ -973,17 +1116,30 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         if result["return_code"] != 0:
             raise RuntimeError("CodeGraph task index preparation failed")
         try:
-            status = json.loads(result["stdout"])
+            status = _config_object(cast(object, json.loads(result["stdout"])), "CodeGraph task index status")
         except (ValueError, TypeError):
             raise RuntimeError("CodeGraph task index status unavailable") from None
-        if not isinstance(status, dict) or status.get("initialized") is not True or status.get("projectPath") != workspace_root:
+        if status.get("initialized") is not True or status.get("projectPath") != workspace_root:
             raise RuntimeError("CodeGraph task index is not bound to the task workspace")
+        task_uid = task.get("uid")
+        if not isinstance(task_uid, str) or not task_uid:
+            raise RuntimeError("CodeGraph task pod UID is unavailable")
+        counts: dict[str, int | None] = {}
+        for name in ("fileCount", "nodeCount", "edgeCount"):
+            value = status.get(name)
+            if value is not None and (type(value) is not int or value < 0):
+                raise RuntimeError("CodeGraph task index contains invalid counters")
+            counts[name] = value
+        version = status.get("version")
+        index = _config_object(status.get("index", {}), "CodeGraph index metadata")
+        state = index.get("state")
+        if ((version is not None and not isinstance(version, str))
+                or (state is not None and not isinstance(state, str))):
+            raise RuntimeError("CodeGraph task index contains invalid metadata")
         receipt = {
-            "schemaVersion": 1, "taskPodUid": task["uid"],
-            "workspaceRoot": workspace_root, "version": status.get("version"),
-            "fileCount": status.get("fileCount"), "nodeCount": status.get("nodeCount"),
-            "edgeCount": status.get("edgeCount"), "seconds": time.monotonic() - started,
-            "indexState": status.get("index", {}).get("state"),
+            "schemaVersion": 1, "taskPodUid": task_uid,
+            "workspaceRoot": workspace_root, "version": version,
+            **counts, "seconds": time.monotonic() - started, "indexState": state,
         }
         self._write_private_artifact(Path(self.logs_dir) / "codegraph-index.json",
                                      json.dumps(receipt).encode("utf-8"))
@@ -1054,7 +1210,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             config_yaml = encoded
         self._prepare_trusted_profile(config_yaml, resume=self._resume)
 
-        async def execute(command: str, cwd: str, timeout: float, stdin_data: bytes | None):
+        async def execute(command: str, cwd: str, timeout: float, stdin_data: bytes | None) -> TaskExecResult:
             return await self._execute_task_command(environment, task, command, cwd, timeout, stdin_data)
 
         broker = HarborTaskExecBroker(
