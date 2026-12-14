@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Mapping
 import hashlib
-import importlib.util
+from importlib import import_module
 import json
 import os
 import re
@@ -12,15 +12,12 @@ import shlex
 import stat
 import threading
 from pathlib import Path
-from typing import Any, Protocol, cast, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, cast, final, runtime_checkable
 
-_transport_path = Path(__file__).with_name("transport.py")
-_transport_spec = importlib.util.spec_from_file_location("ace_harbor_task_transport", _transport_path)
-if _transport_spec is None or _transport_spec.loader is None:
-    raise RuntimeError("Harbor task transport module is unavailable")
-_transport_module = importlib.util.module_from_spec(_transport_spec)
-_transport_spec.loader.exec_module(_transport_module)
-request_once = _transport_module.request_once
+from .transport import request_once
+
+if TYPE_CHECKING:
+    from .upstream_dispatch.dispatch_env import DispatchEnvironment
 
 SOCKET_ENV = "ACE_HARBOR_TASK_SOCKET"
 WORKSPACE_ENV = "ACE_HARBOR_TASK_WORKSPACE_ROOT"
@@ -217,17 +214,68 @@ def workspace_probe_command(binding: Mapping[str, str]) -> str:
     )
 
 
-def register(ctx: Any) -> None:
+def read_task_binding(path: Path, workspace_root: str, task_uid: str | None) -> dict[str, str]:
+    """Read only the private, regular binding file and validate its exact string fields."""
+    error = "ACE_HARBOR_TASK_BINDING_INVALID"
+    try:
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(descriptor, "rb") as stream:
+            info = os.fstat(stream.fileno())
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                    or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
+                raise RuntimeError(error)
+            raw = stream.read(16385)
+            if len(raw) > 16384:
+                raise RuntimeError(error)
+            value = cast(object, json.loads(raw))
+    except (OSError, ValueError, UnicodeError):
+        raise RuntimeError(error) from None
+    if not isinstance(value, dict):
+        raise RuntimeError(error)
+    mapping = cast(dict[object, object], value)
+    expected = {"hostRoot", "remoteRoot", "sourceCommit", "sourceTree", "taskPodUid"}
+    if set(mapping) != expected:
+        raise RuntimeError(error)
+    binding: dict[str, str] = {}
+    for key in expected:
+        item = mapping[key]
+        if not isinstance(item, str):
+            raise RuntimeError(error)
+        binding[key] = item
+    if (binding["hostRoot"] != "/workspace" or binding["remoteRoot"] != workspace_root
+            or not re.fullmatch(r"[a-f0-9-]{36}", binding["taskPodUid"])
+            or binding["taskPodUid"] != task_uid
+            or not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", binding["sourceCommit"])
+            or not re.fullmatch(r"[a-f0-9]{40}", binding["sourceTree"])):
+        raise RuntimeError(error)
+    return binding
+
+
+@runtime_checkable
+class TerminalContext(HookContext, Protocol):
+    def register_terminal_environment_provider(self, provider: object) -> object: ...
+
+
+def register(ctx: object) -> None:
+    if not isinstance(ctx, TerminalContext):
+        raise RuntimeError("Harbor terminal registration context is unavailable")
     from .upstream_dispatch.provider import DispatchProvider
     import sys
 
+    @final
     class HarborTaskTerminalProvider(DispatchProvider):
         # Original Dispatch implementation with the existing task-binding identity.
-        name = "ace_harbor_task"
-        display_name = "Harbor task (upstream Dispatch)"
-        supports_streams = False
+        @property
+        def name(self) -> str:
+            return "ace_harbor_task"
 
-        def settings(self) -> dict[str, Any]:
+        @property
+        def display_name(self) -> str:
+            return "Harbor task (upstream Dispatch)"
+
+        supports_streams: bool = False
+
+        def settings(self) -> dict[str, object]:
             return {
                 "program": [sys.executable, str(Path(__file__).with_name("transport.py"))],
                 "sync_files": False,
@@ -249,24 +297,8 @@ def register(ctx: Any) -> None:
 
         @property
         def workspace_binding(self) -> dict[str, str]:
-            path = Path(__file__).with_name("task-binding.json")
-            try:
-                info = path.stat(follow_symlinks=False)
-                value = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError, UnicodeError):
-                raise RuntimeError("ACE_HARBOR_TASK_BINDING_INVALID") from None
-            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
-                    or stat.S_IMODE(info.st_mode) != 0o600
-                    or not isinstance(value, dict)
-                    or set(value) != {"hostRoot", "remoteRoot", "sourceCommit", "sourceTree", "taskPodUid"}
-                    or value.get("hostRoot") != "/workspace"
-                    or value.get("remoteRoot") != self.default_cwd
-                    or not re.fullmatch(r"[a-f0-9-]{36}", str(value.get("taskPodUid", "")))
-                    or value.get("taskPodUid") != os.environ.get("ACE_HARBOR_TASK_POD_UID")
-                    or not re.fullmatch(r"[a-f0-9]{40,64}", str(value.get("sourceCommit", "")))
-                    or not re.fullmatch(r"[a-f0-9]{40}", str(value.get("sourceTree", "")))):
-                raise RuntimeError("ACE_HARBOR_TASK_BINDING_INVALID")
-            return value
+            return read_task_binding(Path(__file__).with_name("task-binding.json"),
+                                     self.default_cwd, os.environ.get("ACE_HARBOR_TASK_POD_UID"))
 
         def verify_workspace_binding(self) -> bool:
             binding = self.workspace_binding
@@ -276,7 +308,7 @@ def register(ctx: Any) -> None:
                        "timeoutSec": 30, "stdinData": None}
             # Retry a read-only probe, never a confirmed source mismatch.
             # Admission still requires a fresh, complete successful check.
-            for attempt in range(2):
+            for _ in range(2):
                 try:
                     result = request_once(Path(os.environ[SOCKET_ENV]), request,
                                           timeout_seconds=40, workspace_root=root)
@@ -298,25 +330,29 @@ def register(ctx: Any) -> None:
 
         def is_available(self) -> bool:
             try:
-                self.workspace_binding
+                _ = self.workspace_binding
                 return stat.S_ISSOCK(Path(os.environ[SOCKET_ENV]).stat().st_mode)
             except (KeyError, OSError, RuntimeError):
                 return False
 
-        def create_environment(self, **kwargs):
+        def create_environment(self, *, cwd: str, timeout: int, task_id: str = "default",
+                               image: str | None = None, container_config: dict[str, object] | None = None,
+                               **kwargs: object) -> DispatchEnvironment:
             if not self.is_available():
                 raise RuntimeError("ACE_HARBOR_TASK_BINDING_INVALID")
             # Harbor owns the pod lifecycle. Dispatch owns the native shell.
-            return super().create_environment(**kwargs)
+            return super().create_environment(cwd=cwd, timeout=timeout, task_id=task_id,
+                                              image=image, container_config=container_config, **kwargs)
 
     ctx.register_terminal_environment_provider(HarborTaskTerminalProvider())
 
-    def ensure_remote_environment(*, task_id: str, **_kwargs: Any) -> None:
+    def ensure_remote_environment(*, task_id: str, **_kwargs: object) -> None:
         # MCP may be the first call. Let Hermes's own spillover code see the
         # active sandbox instead of treating an uninitialized backend as local.
-        from tools.terminal_tool_lifecycle import ensure_task_env
-        if ensure_task_env(task_id) is None:
+        native = import_module("tools.terminal_tool_lifecycle")
+        ensure_task_env = cast(object, getattr(native, "ensure_task_env", None))
+        if not callable(ensure_task_env) or ensure_task_env(task_id) is None:
             raise RuntimeError("Harbor task terminal environment is unavailable")
 
     ctx.register_hook("pre_llm_call", ensure_remote_environment)
-    register_round_profile(cast(object, ctx))
+    register_round_profile(ctx)
