@@ -276,6 +276,8 @@ def stage_gateway_auth(raw: bytes, endpoint: str) -> bytes:
         raise ValueError("Hermes credential pool is malformed")
     entries = [_require_object(row) for row in cast(list[object], raw_entries)] if isinstance(raw_entries, list) else []
     if tokens is not None and _valid_pair(tokens):
+        if _child(provider_state, "auth_mode") != "chatgpt":
+            raise ValueError("Hermes legacy OAuth mode is invalid")
         access_token, refresh_token = _pair(tokens)
         match = next((entry for entry in entries if entry.get("access_token") == access_token), None)
         if match is None:
@@ -286,8 +288,9 @@ def stage_gateway_auth(raw: bytes, endpoint: str) -> bytes:
             }
             entries.insert(0, match)
         else:
+            if match.get("auth_type") != "oauth":
+                raise ValueError("Hermes matching pool entry has invalid auth type")
             match["refresh_token"] = refresh_token
-            match["auth_type"] = "oauth"
     if not entries:
         raise ValueError("Hermes subscription OAuth credential pool is unavailable")
     for entry in entries:
