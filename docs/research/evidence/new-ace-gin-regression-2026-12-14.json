@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-14",
+  "status": "COMPLETE_DIAGNOSTIC_NOT_QUALIFIED",
+  "aceSourceCommit": "1fc2ce6e89f1259bffa47c734f4d70cf00fe0bd1",
+  "hermesRevision": "9527545eb284651cfa73297a1893a90a905c0d7c",
+  "runnerImage": "ghcr.io/chris-madsen/new-ace-harbor-runner@sha256:a3e774f12219f70230a7ba2fa653f53496074a47a94528c116b8446fbcd7a104",
+  "taskImage": "ghcr.io/chris-madsen/new-ace-gin-task@sha256:add55af93a5055616d03662dda578e2f407d4024fb611387397a9310a5a69e62",
+  "taskSourceRevision": "be25bc22a6b1ac7a4567a049627923f00004909d",
+  "taskSourceTree": "9494a494e10c99354d59b1e91e10dca3648f5e63",
+  "model": "openai-codex/gpt-6-luna",
+  "reasoningEffort": "medium",
+  "codegraphVersion": "1.6.7",
+  "runnerKind": "clean pinned BuildKit build",
+  "variants": [
+    {
+      "variant": "source-grounded-regression",
+      "promptSha256": "03deb85e9bb7f6966b047dc6d092a4e71e30b0485546986f3528ac6d8c3734d9",
+      "taskArchiveSha256": "0b86489d7b0b18c1247aa9faac209fade3eb0aac6f8ca5410326109feab5e6f9",
+      "arms": [
+        {
+          "mainUsage": {
+            "input_tokens": 15556,
+            "output_tokens": 918,
+            "cache_read_tokens": 32927,
+            "cache_write_tokens": 0,
+            "reasoning_tokens": 0,
+            "api_call_count": 5
+          },
+          "totalTokens": 49401,
+          "rounds": 5,
+          "tools": {
+            "search_files": 5,
+            "read_file": 8
+          },
+          "toolResultBytes": 33897,
+          "inputBytes": 93104,
+          "model": "gpt-6-luna",
+          "integrityReward": 1,
+          "semanticAudit": "incorrect claim: absence of Context.Next prevents later handlers; source loop continues unless aborted",
+          "receiptSha256": {
+            "hermes-session.jsonl": "c341c7b19159709db377403bb81c8153f10a5f689a8bc34eaf541e875f7aec45",
+            "hermes-main-usage.json": "ded2a445824902c5d7ff8eea195f44ceadbb6c6f37256881282017be002847f5",
+            "hermes-auxiliary-usage.json": "19b4246c46f209744509b5389810e0ab21236f0a6ac0e46a1eadeb00d6473aa1",
+            "hermes-round-profile.jsonl": "04f8e03047f6a7c82dbe7357537992dda115007a2a0630f7c9d66ea9438d0236",
+            "result.json": "8ac53cf80f543760acb2d4cea55d7f6bf029347e10157b1619ae3e26a22eda6b"
+          },
+          "reviewedAnswerSha256": "d7405a4b3107b959a8ef538746d513e69f57ea9b5d33b7f23e69389af9bd1b0a",
+          "semanticVerdict": "FAIL",
+          "arm": "native",
+          "runId": "nace-gin-native-regression-1214",
+          "jobConfigSha256": "87d156978faee626ebf2db3ae6460ee31a7e047f3f81e41045bcdf46facafa69"
+        },
+        {
+          "mainUsage": {
+            "input_tokens": 15015,
+            "output_tokens": 551,
+            "cache_read_tokens": 14473,
+            "cache_write_tokens": 0,
+            "reasoning_tokens": 0,
+            "api_call_count": 3
+          },
+          "totalTokens": 30039,
+          "rounds": 3,
+          "tools": {
+            "mcp__codegraph__codegraph_explore": 2
+          },
+          "toolResultBytes": 33005,
+          "inputBytes": 54759,
+          "model": "gpt-6-luna",
+          "integrityReward": 1,
+          "semanticAudit": "incorrect claim: absence of Context.Next prevents later handlers; source loop continues unless aborted",
+          "receiptSha256": {
+            "hermes-session.jsonl": "a4baeb0fc479dc511621960351cffb349458692ad39ab72d260b49874a16e29a",
+            "hermes-main-usage.json": "75319bcbf8cc0410aa7d2eab2c5050c748b572fa4788f1e8b1e06c06888a289a",
+            "hermes-auxiliary-usage.json": "6135bfb22aaa2f8e7834a64e46d889df150d4992c024d1005dd30819108a6f65",
+            "hermes-round-profile.jsonl": "5cbe7bb87d2391de29c19883c6812046b234e84fcca643caf398a6e67928c899",
+            "result.json": "7108965299a98e32ea0476333a2139292440c66f13fcf1e7e63b1bb138d3a1fe"
+          },
+          "reviewedAnswerSha256": "8abca4ab7ba57a472210b591695fe481d5295b2651dfb0e218485516d9c64e5e",
+          "semanticVerdict": "FAIL",
+          "arm": "codegraph",
+          "runId": "nace-gin-codegraph-regression-1214",
+          "jobConfigSha256": "30cca0c8a7e11611b39f753b1e8105000fee5c3a4506150de75e64058c6f2fcd"
+        }
+      ],
+      "savingsPercent": 39.1935,
+      "acceptedTaskSavingsPercent": null,
+      "semanticAcceptance": false
+    },
+    {
+      "variant": "neutral-control-flow-check",
+      "promptSha256": "7bc5d82e5efe114a366fef9fc9eaa12d147fb08924da3cd61b2aa29b29d377e6",
+      "taskArchiveSha256": "f4e041cbbd7c5aaf595152ff081a1d7f2f5dfb1b88d40ecc05cb8e935d2249ba",
+      "arms": [
+        {
+          "arm": "native",
+          "runId": "nace-gin-native-flow-1214",
+          "jobConfigSha256": "f9e7eb3387d4c8e2c271237f90689f3db6fe6a0d55c9fcb26018ea1d11b213df",
+          "totalTokens": 34483,
+          "mainModelRounds": 4,
+          "toolCalls": {
+            "search_files": 2,
+            "read_file": 7
+          },
+          "artifactIntegrity": 1,
+          "semanticVerdict": "PASS",
+          "reviewedAnswerSha256": "b40f4be89fcfb223edac4504179ab8f940d66bac12491ba10cdc7bab1ff1977f",
+          "receiptSha256": {
+            "trajectory.json": "2820bec26f7e457086af465e49d725725afc557da1a8472455be87019af78a31",
+            "hermes-session.jsonl": "057d0cb44f1deee24cb3e4358f333cde22f81f1d02b7022edc87f6a96a379cd0",
+            "hermes-main-usage.json": "b4bd84a9abd80abb54f8a6822d174f725e8e044a961729901c0623afd5ffad30",
+            "hermes-auxiliary-usage.json": "867af5ea6f463444a87567e0fc5e33ffb4a83df4d76ab2d95a39bcc26799f65a",
+            "hermes-round-profile.jsonl": "8fe93aab5d8d3e7b629241682e935113a0087ef3023cfe2b5ad441a09a8522da"
+          },
+          "trialResultSha256": "dd29777ae45249bfd710125a25b822e6ac1152cfa31f60aeec81fbb81d5f584b"
+        },
+        {
+          "arm": "codegraph",
+          "runId": "nace-gin-codegraph-flow-1214",
+          "jobConfigSha256": "69f615ecd73026309ab6521094a0b46f56d5af665bb89d9381936e86cfd76f1b",
+          "totalTokens": 69213,
+          "mainModelRounds": 5,
+          "toolCalls": {
+            "mcp__codegraph__codegraph_explore": 4
+          },
+          "artifactIntegrity": 1,
+          "semanticVerdict": "PASS",
+          "reviewedAnswerSha256": "b21fabd24bf1babb5b6fe9bd5d517b27c7fd9d2a04326397c91dba75c06fee0e",
+          "receiptSha256": {
+            "trajectory.json": "a8b3dfbb5f2d830cab547d5204d6b34946dbbd87fcd70b7232ad082503229edf",
+            "hermes-session.jsonl": "2dcce8e8f2ecc621b61c6420097ec38d43f11e80690b63ed83b455fe7804124b",
+            "hermes-main-usage.json": "0e80ea1a41314e325f9057466335051e623b06ba697383c218a81b2c3bb1475f",
+            "hermes-auxiliary-usage.json": "a74b0a4bb411587c5a35c46a8ab38b5892b0816e8be2b9b743f0833c102576a6",
+            "hermes-round-profile.jsonl": "93aa4bd08044d2b7e8681925e96f56da96cee71b544360fc771130591d5fa8dd"
+          },
+          "trialResultSha256": "ef1d1cd257d0057f5e8477c449a92e423181988c2592180f897ce3fae505be7b"
+        }
+      ],
+      "savingsPercent": -100.7163,
+      "semanticAcceptance": true,
+      "reviewKind": "manual source audit",
+      "evidencePath": "docs/research/evidence/new-ace-gin-control-flow-2026-12-14.json",
+      "evidenceSha256": "8050b65cd2b2f49e9d5d86d29cd56cf31d2026a9b44e100f1c4fcdaa8ad865f4"
+    }
+  ],
+  "promotionAllowed": false,
+  "limits": [
+    "Observed token consumption, not qualified savings: both original answers failed the same source control-flow criterion.",
+    "The follow-up correct-answer pair exhibits token overhead; the prompt differs equally in both arms.",
+    "One run per arm per prompt; no production or all-task savings claim.",
+    "Persisted usage, Harbor result and per-round receipts reconciled; physical sends/retries not independently reconciled.",
+    "The release builds new immutable images from the publication commit, not the measured image digest."
+  ]
+}

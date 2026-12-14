@@ -50,3 +50,31 @@ After infrastructure consolidation, the original Hermes native MCP server was ex
 Two paired runs completed through actual Harbor, shared OAuth, native Hermes and the original CodeGraph stdio transport. The [sanitized evidence record](../research/evidence/new-ace-gin-pilot-2026-12-13.json) pins images, source, prompts, model, round counts and receipt hashes. Original prompt: Native 4,691 vs CodeGraph 14,616 tokens (+211.6% overhead); Native did not inspect source. Separate source-grounded prompt: 49,234 vs 33,873 (31.2% fewer tokens), 5 vs 3 rounds and 9 vs 5 tools. Both Native answers misstated the effect of returning without `Context.Next()`; the actual loop continues unless aborted. CodeGraph answers avoid this error. Integrity checks passed, but no independent quality score or physical-send reconciliation. No MVP acceptance or production savings claim from one pair per variant.
 
 Native `maxFiles` reduction was tested with the observed original model query; three files increased output, two omitted the `Next` implementation. Do not adopt that limit. Source-grounded treatment called Explore three times plus native search/read; 45 of 693 displayed source rows repeated verbatim from earlier Explore calls. Investigate duplicate retrieval and native context management on additional cases before introducing changes. The clean BuildKit Runner also completed all embedded tests and was imported locally; the measured runs used a separately identified diagnostic image with exact New ACE payload and verified pinned legacy native dependency layers.
+
+
+## Post-refactor Gin regression (2026-12-14)
+
+The clean pinned BuildKit Runner at New ACE revision
+`1fc2ce6e89f1259bffa47c734f4d70cf00fe0bd1` completed the matched source-grounded
+Gin diagnostic on both arms. The [release evidence](../research/evidence/new-ace-gin-regression-2026-12-14.json)
+records approximately **40% lower observed total token consumption** (39.19%
+exactly, rounded to two decimal places), including cached input once.
+
+| Metric | Native Hermes | New ACE + CodeGraph |
+| --- | ---: | ---: |
+| Total tokens | 49,401 | 30,039 |
+| Uncached input tokens | 15,556 | 15,015 |
+| Cached input tokens | 32,927 | 14,473 |
+| Output tokens | 918 | 551 |
+| Main model rounds | 5 | 3 |
+| Tool calls | 13 | 2 |
+
+Both artifact integrity checks passed; both final answers failed the same
+source-control-flow criterion: returning without an inner `Context.Next()`
+does not stop the enclosing loop. A subsequent matched neutral control-flow
+prompt produced correct answers but used 34,483 vs 69,213 tokens (100.72%
+candidate overhead). See the [control-flow review](../research/evidence/new-ace-gin-control-flow-2026-12-14.json).
+The approximately 40% result is an observed diagnostic expenditure difference,
+not savings per accepted task. No production economics, stable promotion or
+formal benchmark acceptance is established. The experimental release retains
+this checkpoint; its newly published images must be qualified separately.

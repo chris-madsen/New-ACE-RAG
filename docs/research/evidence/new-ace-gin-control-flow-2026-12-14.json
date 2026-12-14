@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-14",
+  "status": "COMPLETE_DIAGNOSTIC_QUALITY_PASS_ECONOMICS_REGRESSION",
+  "sourceRevision": "be25bc22a6b1ac7a4567a049627923f00004909d",
+  "sourceTree": "9494a494e10c99354d59b1e91e10dca3648f5e63",
+  "review": {
+    "kind": "manual independent source review, outside tested agent sessions",
+    "criteria": {
+      "registration": "Group handlers precede route handlers (routergroup.go:110-114,281-287).",
+      "dispatch": "Method/path match assigns handlers and invokes Next (gin.go:813-830).",
+      "continuation": "Returning without an inner Next does not stop enclosing Next loop (context.go:197-205, middleware_test.go:17-43).",
+      "nesting": "Inner Next runs pending handlers before post-processing.",
+      "abort": "Abort prevents pending handlers, not current handler (context.go:212-218, middleware_test.go:159-183)."
+    },
+    "upstreamTests": "Inspected exact pinned source; Go test blocked by unavailable offline module dependencies."
+  },
+  "previousDiagnostic": {
+    "nativeTokens": 49401,
+    "candidateTokens": 30039,
+    "nativeSemanticVerdict": "FAIL",
+    "candidateSemanticVerdict": "FAIL",
+    "acceptedSavingsPercent": null
+  },
+  "arms": [
+    {
+      "arm": "native",
+      "runId": "nace-gin-native-flow-1214",
+      "jobConfigSha256": "f9e7eb3387d4c8e2c271237f90689f3db6fe6a0d55c9fcb26018ea1d11b213df",
+      "totalTokens": 34483,
+      "mainModelRounds": 4,
+      "toolCalls": {
+        "search_files": 2,
+        "read_file": 7
+      },
+      "artifactIntegrity": 1,
+      "semanticVerdict": "PASS",
+      "reviewedAnswerSha256": "b40f4be89fcfb223edac4504179ab8f940d66bac12491ba10cdc7bab1ff1977f",
+      "receiptSha256": {
+        "trajectory.json": "2820bec26f7e457086af465e49d725725afc557da1a8472455be87019af78a31",
+        "hermes-session.jsonl": "057d0cb44f1deee24cb3e4358f333cde22f81f1d02b7022edc87f6a96a379cd0",
+        "hermes-main-usage.json": "b4bd84a9abd80abb54f8a6822d174f725e8e044a961729901c0623afd5ffad30",
+        "hermes-auxiliary-usage.json": "867af5ea6f463444a87567e0fc5e33ffb4a83df4d76ab2d95a39bcc26799f65a",
+        "hermes-round-profile.jsonl": "8fe93aab5d8d3e7b629241682e935113a0087ef3023cfe2b5ad441a09a8522da"
+      },
+      "trialResultSha256": "dd29777ae45249bfd710125a25b822e6ac1152cfa31f60aeec81fbb81d5f584b"
+    },
+    {
+      "arm": "codegraph",
+      "runId": "nace-gin-codegraph-flow-1214",
+      "jobConfigSha256": "69f615ecd73026309ab6521094a0b46f56d5af665bb89d9381936e86cfd76f1b",
+      "totalTokens": 69213,
+      "mainModelRounds": 5,
+      "toolCalls": {
+        "mcp__codegraph__codegraph_explore": 4
+      },
+      "artifactIntegrity": 1,
+      "semanticVerdict": "PASS",
+      "reviewedAnswerSha256": "b21fabd24bf1babb5b6fe9bd5d517b27c7fd9d2a04326397c91dba75c06fee0e",
+      "receiptSha256": {
+        "trajectory.json": "a8b3dfbb5f2d830cab547d5204d6b34946dbbd87fcd70b7232ad082503229edf",
+        "hermes-session.jsonl": "2dcce8e8f2ecc621b61c6420097ec38d43f11e80690b63ed83b455fe7804124b",
+        "hermes-main-usage.json": "0e80ea1a41314e325f9057466335051e623b06ba697383c218a81b2c3bb1475f",
+        "hermes-auxiliary-usage.json": "a74b0a4bb411587c5a35c46a8ab38b5892b0816e8be2b9b743f0833c102576a6",
+        "hermes-round-profile.jsonl": "93aa4bd08044d2b7e8681925e96f56da96cee71b544360fc771130591d5fa8dd"
+      },
+      "trialResultSha256": "ef1d1cd257d0057f5e8477c449a92e423181988c2592180f897ce3fae505be7b"
+    }
+  ],
+  "aceSourceCommit": "1fc2ce6e89f1259bffa47c734f4d70cf00fe0bd1",
+  "hermesRevision": "9527545eb284651cfa73297a1893a90a905c0d7c",
+  "runnerImage": "ghcr.io/chris-madsen/new-ace-harbor-runner@sha256:a3e774f12219f70230a7ba2fa653f53496074a47a94528c116b8446fbcd7a104",
+  "taskImage": "ghcr.io/chris-madsen/new-ace-gin-task@sha256:add55af93a5055616d03662dda578e2f407d4024fb611387397a9310a5a69e62",
+  "model": "openai-codex/gpt-6-luna",
+  "reasoningEffort": "medium",
+  "promptSha256": "7bc5d82e5efe114a366fef9fc9eaa12d147fb08924da3cd61b2aa29b29d377e6",
+  "taskArchiveSha256": "f4e041cbbd7c5aaf595152ff081a1d7f2f5dfb1b88d40ecc05cb8e935d2249ba",
+  "diagnosticPrompt": "How does gin route requests through its middleware chain?\n\nBase your answer on the actual repository source in the task workspace. Inspect the necessary implementation and cite source files and line numbers. Do not rely on memory alone.\n\nBefore finalizing, check any claim that a call or condition is required for subsequent execution by tracing the actual caller and control flow when it is omitted. Distinguish returning from one function from terminating an enclosing loop or chain. Cite the implementation that supports the conclusion.",
+  "reportedTokenSavingsPercent": -100.7163,
+  "promotionAllowed": false,
+  "limits": [
+    "One run per arm; changed diagnostic prompt, not canonical benchmark or production runtime fix.",
+    "Manual semantic verdict; artifact integrity is not semantic acceptance.",
+    "No independent physical provider retry accounting.",
+    "No savings claim for the previous failed answers.",
+    "Four broad CodeGraph calls; 23, 178 and 110 distinct nonempty result lines previously seen in preceding results for calls 2, 3 and 4."
+  ]
+}
