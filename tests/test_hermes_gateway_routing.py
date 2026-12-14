@@ -4,6 +4,7 @@ import hmac
 import importlib.util
 import os
 import subprocess
+import shlex
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,6 +12,10 @@ from typing import Protocol, cast, runtime_checkable
 
 @runtime_checkable
 class Routing(Protocol):
+    def docker_worktree_settings(self, root: str | Path, terminal: object) -> dict[str, object]: ...
+    def check_docker_worktrees(self, root: str | Path, terminal: object) -> None: ...
+    def check_private_planning_mounts(self, root: str | Path, terminal: object) -> None: ...
+    def native_background_command(self, command: object, cwd: object) -> str: ...
     def validate_endpoint(self, endpoint: object, *, harbor: bool = False) -> str: ...
     def workspace_routing_key_for_binding(self, config: object) -> bytes: ...
     def workspace_routing_key(self, key: object, workspace_id: object, root: str | Path) -> bytes: ...
@@ -160,3 +165,33 @@ class WorktreeRouting(unittest.TestCase):
                 routing.selector_for(root, root, True, "child")
             with self.assertRaisesRegex(RuntimeError, "CHILD_WORKTREE_MISMATCH"):
                 routing.selector_for(root, child, True, "other")
+
+
+    def test_docker_workspace_flags_reject_integer_equivalents(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            settings = routing.docker_worktree_settings(root, {})
+            routing.check_docker_worktrees(root, settings)
+            for name in ("docker_run_as_host_user", "docker_mount_cwd_to_workspace",
+                         "container_persistent", "docker_persist_across_processes"):
+                with self.subTest(name=name), self.assertRaisesRegex(RuntimeError, "DOCKER_WORKTREE_CONFIG_REQUIRED"):
+                    routing.check_docker_worktrees(root, {**settings, name: int(bool(settings[name]))})
+
+    def test_docker_mounts_preserve_only_valid_unrelated_mounts(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            settings = routing.docker_worktree_settings(root, {"docker_volumes": ["/data:/extra:ro"]})
+            routing.check_docker_worktrees(root, settings)
+            with self.assertRaisesRegex(RuntimeError, "PLANNING_SHARED_MOUNT_DENIED"):
+                routing.check_private_planning_mounts(root, settings)
+            for volumes in (False, "/data:/extra:ro", ["/data:/workspace/"]):
+                with self.subTest(volumes=volumes), self.assertRaisesRegex(RuntimeError, "DOCKER_.*(INVALID|CONFLICT)"):
+                    routing.docker_worktree_settings(root, {"docker_volumes": volumes})
+
+    def test_background_command_keeps_shell_quoting_and_rejects_bad_types(self) -> None:
+        cwd = "/workspace/a b;echo bad"
+        self.assertEqual(routing.native_background_command("pwd", cwd),
+                         "cd -- " + shlex.quote(cwd) + " || exit $?;\npwd")
+        for value in (None, False, 7):
+            with self.assertRaisesRegex(RuntimeError, "BACKGROUND_COMMAND_INVALID"):
+                routing.native_background_command(value, cwd)
