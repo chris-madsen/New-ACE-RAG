@@ -50,10 +50,7 @@ graph_agent = mapping(graph["agent"])
 native_hint = native_agent.pop("environment_hint")
 graph_hint = graph_agent.pop("environment_hint")
 assert isinstance(native_hint, str) and isinstance(graph_hint, str)
-assert graph_hint.startswith(native_hint + " ")
-assert "native read_file with narrow line ranges" in graph_hint
-assert "instead of another broad explore" in graph_hint
-assert "Trace actual callers and enclosing control flow" in graph_hint
+assert graph_hint == native_hint
 assert graph == native
 assert mapping(native["model"])["base_url"] == endpoint
 enabled_plugins = mapping(native["plugins"])["enabled"]
