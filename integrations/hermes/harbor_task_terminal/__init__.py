@@ -336,7 +336,7 @@ def register(ctx: object) -> None:
                 return False
 
         def create_environment(self, *, cwd: str, timeout: int, task_id: str = "default",
-                               image: str | None = None, container_config: dict[str, object] | None = None,
+                               image: str | None = None, container_config: Mapping[str, object] | None = None,
                                **kwargs: object) -> DispatchEnvironment:
             if not self.is_available():
                 raise RuntimeError("ACE_HARBOR_TASK_BINDING_INVALID")

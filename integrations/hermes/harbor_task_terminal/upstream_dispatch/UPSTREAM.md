@@ -1,1 +1,3 @@
-Unmodified Dispatch source from NousResearch/hermes-labs-plugins, commit 99a50507c44916e5e963d72901dfeca0c510a92f, dispatch/. MIT license; Hermes >=0.22.4. The parent plugin adds only the trusted Harbor task binding and dispatch program.
+Dispatch source from NousResearch/hermes-labs-plugins, commit 99a50507c44916e5e963d72901dfeca0c510a92f, dispatch/. MIT license; Hermes >=0.22.4.
+
+Locally maintained strict-type adaptation of the three Python modules. Original source blobs are retained in New ACE commit 44ceafd7c670aaafb0b22a8ca6a16fafa8dcf866. The changes annotate the existing provider and binary stream boundaries, validate registration and native launcher shape, and keep the original subprocess, file sync and lifecycle implementation. The parent plugin retains the trusted Harbor task binding and dispatch program; sync remains disabled for Harbor. LICENSE and plugin.yaml are unchanged.

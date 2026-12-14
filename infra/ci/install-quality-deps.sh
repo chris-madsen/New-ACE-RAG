@@ -28,4 +28,22 @@ PY
 uv sync --locked --python "$(command -v python)" --no-python-downloads
 # Dependency source, not a second application tree or an installed runtime.
 ln -sfnT "$ACE_HARBOR_TYPE_SOURCE" .venv/harbor-type-source
+# Reuse the verified Runner checkout, without installing Hermes dependencies.
+hermes_source="$PWD/.venv/hermes-runtime-source"
+if [[ ! -e "$hermes_source" ]]; then
+    bash infra/scripts/fetch-hermes-runtime-source.sh "$hermes_source"
+else
+    python infra/hermes/verify-native-runtime.py "$hermes_source"
+fi
+# The exact upstream ABC omits two annotations. Patch only the disposable
+# analysis view, never the source checkout or deployed runtime.
+hermes_types="$PWD/.venv/hermes-type-source"
+types_stage="$(mktemp -d "$PWD/.venv/hermes-type-stage.XXXXXX")"
+trap 'rm -rf -- "$types_stage"' EXIT
+git -C "$hermes_source" archive HEAD | tar -xf - -C "$types_stage"
+(cd "$types_stage" && git apply --check "$OLDPWD/infra/ci/type-safety/hermes-interface-annotations.patch" &&
+    git apply "$OLDPWD/infra/ci/type-safety/hermes-interface-annotations.patch")
+rm -rf -- "$hermes_types"
+mv -- "$types_stage" "$hermes_types"
+trap - EXIT
 npm ci --ignore-scripts --strict-peer-deps
