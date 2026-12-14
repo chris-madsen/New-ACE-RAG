@@ -1,10 +1,13 @@
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 import hashlib
 import hmac
 import importlib.util
 import os
 import subprocess
 import shlex
+import sqlite3
+from contextlib import closing
+from types import SimpleNamespace
 from pathlib import Path
 import tempfile
 import unittest
@@ -16,6 +19,10 @@ class Routing(Protocol):
     def check_docker_worktrees(self, root: str | Path, terminal: object) -> None: ...
     def check_private_planning_mounts(self, root: str | Path, terminal: object) -> None: ...
     def native_background_command(self, command: object, cwd: object) -> str: ...
+    def managed_context(self, value: object) -> Mapping[str, object]: ...
+    def live_managed_selector(self, root: str | Path, context: object, *,
+                              claim_is_live: Callable[[Mapping[str, object]], object],
+                              get_task: Callable[[sqlite3.Connection, str], object]) -> str: ...
     def validate_endpoint(self, endpoint: object, *, harbor: bool = False) -> str: ...
     def workspace_routing_key_for_binding(self, config: object) -> bytes: ...
     def workspace_routing_key(self, key: object, workspace_id: object, root: str | Path) -> bytes: ...
@@ -195,3 +202,56 @@ class WorktreeRouting(unittest.TestCase):
         for value in (None, False, 7):
             with self.assertRaisesRegex(RuntimeError, "BACKGROUND_COMMAND_INVALID"):
                 routing.native_background_command(value, cwd)
+
+
+    def test_managed_context_freezes_typed_identity_only(self) -> None:
+        context: dict[str, object] = {
+            "db": "/fixture/board.db", "board": "board", "task_id": "task",
+            "run_id": 1, "claim_lock": "claim", "profile": "worker",
+            "workspace": "/fixture/worktree", "branch": "worker-branch",
+        }
+        result = routing.managed_context({**context, "prompt": "not retained"})
+        self.assertEqual(result, {**context, "goal_mode": False})
+        for bad in ({"run_id": True}, {"run_id": "1"}, {"goal_mode": 1}, {"claim_lock": ""}):
+            with self.subTest(bad=bad), self.assertRaisesRegex(RuntimeError, "KANBAN_FRAME_INVALID"):
+                routing.managed_context({**context, **bad})
+
+    def test_managed_claim_requires_exact_live_card_and_second_check(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            subprocess.run(["git", "-C", str(root), "-c", "user.name=Fixture",
+                            "-c", "user.email=fixture@example.invalid",
+                            "commit", "--allow-empty", "-qm", "fixture"], check=True)
+            workspace = root / ".worktrees" / "subagent-card"
+            subprocess.run(["git", "-C", str(root), "worktree", "add", "-q",
+                            "-b", "worker-branch", str(workspace), "HEAD"], check=True)
+            db = root / "board.db"
+            with closing(sqlite3.connect(db)) as conn:
+                conn.execute("CREATE TABLE fixture (id TEXT)")
+            context: dict[str, object] = {
+                "db": str(db), "board": "board", "task_id": "task", "run_id": 1,
+                "claim_lock": "claim", "profile": "worker", "workspace": str(workspace),
+                "branch": "worker-branch", "goal_mode": False,
+            }
+            card = SimpleNamespace(status="running", current_run_id=1, claim_lock="claim",
+                                   assignee="worker", workspace_kind="worktree",
+                                   workspace_path=str(workspace), branch_name="worker-branch", goal_mode=False)
+            def get_task(conn: sqlite3.Connection, task_id: str) -> object:
+                self.assertEqual(task_id, "task")
+                with self.assertRaises(sqlite3.OperationalError):
+                    conn.execute("INSERT INTO fixture VALUES ('forbidden')")
+                return card
+            def live(binding: Mapping[str, object]) -> bool:
+                return binding["claim_lock"] == "claim"
+            self.assertEqual(routing.live_managed_selector(root, context, claim_is_live=live, get_task=get_task),
+                             "hermes-worktree:.worktrees/subagent-card")
+            card.current_run_id = True
+            with self.assertRaisesRegex(RuntimeError, "KANBAN_CARD_BINDING_CHANGED"):
+                routing.live_managed_selector(root, context, claim_is_live=live, get_task=get_task)
+            card.current_run_id = 1
+            with self.assertRaisesRegex(RuntimeError, "KANBAN_CLAIM_STALE"):
+                routing.live_managed_selector(root, context, claim_is_live=lambda _: 1, get_task=get_task)
+            claims = iter((True, False))
+            with self.assertRaisesRegex(RuntimeError, "KANBAN_CLAIM_STALE"):
+                routing.live_managed_selector(root, context, claim_is_live=lambda _: next(claims), get_task=get_task)
