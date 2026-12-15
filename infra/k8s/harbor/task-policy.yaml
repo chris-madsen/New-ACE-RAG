@@ -1,4 +1,6 @@
 # Apply only to a new dedicated Harbor task namespace.
+# Render-only candidate: live use requires approved compatible shared-platform admission.
+# Keep CPU/RAM requests, storage ceilings, and all isolation controls.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
