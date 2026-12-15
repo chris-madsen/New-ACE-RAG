@@ -393,9 +393,9 @@ def check_native_usage_context() -> None:
                   "cache_write_tokens", "reasoning_tokens", "api_call_count")
 
         def fixture(input_tokens: int, output_tokens: int, cached: int, written: int,
-                    *, sid: str = "root") -> dict[str, object]:
+                    *, sid: str = "root", ended: bool = True) -> dict[str, object]:
             counts = dict(zip(fields, (input_tokens, output_tokens, cached, written, 0, 1), strict=True))
-            raw = (json.dumps({"id": sid, **counts, "messages": [
+            raw = (json.dumps({"id": sid, "ended_at": 1.0 if ended else None, **counts, "messages": [
                 {"role": "user", "content": "fixture"},
                 {"role": "assistant", "content": "answer", "usage": {"prompt_tokens": 999, "completion_tokens": 888}},
             ]}) + "\n").encode()
@@ -455,6 +455,9 @@ def check_native_usage_context() -> None:
         set_state("_native_usage_scope", fixture(0, 0, 0, 0))
         populate((0, 0, 0))
         assert trajectory_totals() == (0, 0, 0)
+        set_state("_native_usage_scope", fixture(10, 4, 3, 2, ended=False))
+        populate((None, None, None))
+        assert trajectory_totals() == (None, None, None)
         session_path.unlink()
         populate((None, None, None))
     print("PASS: verified usage totals, resume deltas, unknown versus actual zero on real Harbor")
