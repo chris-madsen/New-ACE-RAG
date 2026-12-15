@@ -21,10 +21,5 @@
   },
   "delegation": {
     "worktree_isolation": false
-  },
-  "codegraph": {
-    "version": "1.6.7",
-    "releaseSha256": "55910bef8053997c5ffd0224e87d6543a498f0ad7ac320458fb33df662217a16",
-    "instructionsSha256": "af1238198f50dd8ddc8c0a5cccd99e9b82f037d0b2c9280580d812582f996bf1"
   }
 }

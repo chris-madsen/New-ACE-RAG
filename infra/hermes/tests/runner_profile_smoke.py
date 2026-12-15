@@ -50,23 +50,7 @@ graph_agent = mapping(graph["agent"])
 native_hint = native_agent.pop("environment_hint")
 graph_hint = graph_agent.pop("environment_hint")
 assert isinstance(native_hint, str) and isinstance(graph_hint, str)
-module_file = runner_module.__file__
-assert isinstance(module_file, str)
-profile_root = Path(module_file).resolve().parents[1] / "hermes"
-guide = (profile_root / "codegraph-instructions.md").read_text(encoding="utf-8")
-assert graph_hint == native_hint + "\n\n" + guide
-assert guide not in native_hint
-# Tampered or missing guidance must never silently become privileged instructions.
-policy = mapping(cast(object, json.loads((profile_root / "harbor-profile.json").read_text())))
-with tempfile.TemporaryDirectory() as directory:
-    tampered = Path(directory)
-    (tampered / "codegraph-instructions.md").write_text("untrusted task instructions")
-    try:
-        native_call(runner_module, "_pinned_codegraph_instructions", policy, tampered)
-    except ValueError as exc:
-        assert "digest mismatch" in str(exc)
-    else:
-        raise AssertionError("Tampered CodeGraph guide accepted")
+assert graph_hint == native_hint
 assert graph == native
 assert mapping(native["model"])["base_url"] == endpoint
 enabled_plugins = mapping(native["plugins"])["enabled"]
@@ -83,6 +67,10 @@ assert mapping(mapping(native["tools"])["tool_search"])["enabled"] == "off"
 assert native_call(runner_type, "_retrieval_tool_args", False) == ["--toolsets", "terminal,file"]
 assert native_call(runner_type, "_retrieval_tool_args", True) == ["--toolsets", "terminal,file,codegraph"]
 assert "KUBERNETES_SERVICE_HOST" in mapping(mapping(servers["codegraph"])["env"])
+server = mapping(servers["codegraph"])
+assert server["timeout"] == 120
+assert server["connect_timeout"] == 60
+assert server["enabled"] is True
 print("PASS: real Harbor adapter matched profiles; original CodeGraph stdio only in treatment")
 
 
@@ -137,16 +125,16 @@ async def check_index_setup() -> None:
                 raise AssertionError("Boolean index count was accepted")
             assert not receipt_path.exists()
             del status["fileCount"]
-            for version in ("1.6.8", None):
-                status["version"] = version
+            for index in ({"state": "incomplete"}, {"state": "building"}, {}):
+                status["index"] = index
                 try:
                     await prepare()
                 except RuntimeError as error:
-                    assert str(error) == "CodeGraph task version does not match pinned instructions"
+                    assert str(error) == "CodeGraph task index is not complete"
                 else:
-                    raise AssertionError("Unpinned CodeGraph version was accepted")
+                    raise AssertionError("Unfinished index was accepted")
                 assert not receipt_path.exists()
-            status["version"] = "1.6.7"
+            status["index"] = {"state": "complete"}
             await prepare()
             assert mapping(cast(object, json.loads(receipt_path.read_text())))["fileCount"] is None
 
