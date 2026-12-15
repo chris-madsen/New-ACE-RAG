@@ -239,7 +239,9 @@ class HarborRoundProfileTests(unittest.TestCase):
                     "retry_count": 0, "started_at": 1.0,
                     "system_prompt": 'with the "codebase-memory" skill preloaded private-prompt',
                     "request_tool_profile": schema, "approx_input_tokens": 500}
-            ctx.hooks["pre_api_request"](**base, request_messages=first, request={"secret": "private-header"})
+            ctx.hooks["pre_api_request"](**base, request_messages=first, request={"body": {
+                "model": "private-model", "reasoning": {"effort": "high"}, "store": False,
+                "parallel_tool_calls": True, "temperature": 0.5, "seed": 7, "secret": "private-header"}})
             self.assertEqual(first, [{"type": "message", "role": "user", "content": "private-user"}])
             usage = {"input_tokens": 100, "cache_read_tokens": 400, "cache_write_tokens": 0,
                      "output_tokens": 30, "reasoning_tokens": 0, "prompt_tokens": 500,
@@ -258,6 +260,11 @@ class HarborRoundProfileTests(unittest.TestCase):
             self.assertEqual([r["event"] for r in rows], ["pre", "post", "tool", "pre", "error", "auxiliary"])
             self.assertEqual(rows[0]["toolSchema"], schema)
             self.assertEqual(rows[0]["inputBytes"], len(compact_fixture(first)))
+            self.assertEqual(rows[0]["inputSha256"], hashlib.sha256(compact_fixture(first)).hexdigest())
+            self.assertEqual(rows[0]["requestControls"], {"modelSha256": hashlib.sha256(b"private-model").hexdigest(),
+                "reasoningEffort": "high", "store": False, "parallel_tool_calls": True, "temperature": 0.5, "seed": 7})
+            self.assertNotEqual(rows[0]["inputSha256"], rows[3]["inputSha256"])
+            self.assertIsNone(rows[3]["requestControls"])
             self.assertEqual(rows[0]["repeatedItemBytesByKind"], {})
             self.assertTrue(rows[0]["cbmSkillPreloadMarker"])
             self.assertEqual(rows[0]["requestSha256"], rows[1]["requestSha256"])
