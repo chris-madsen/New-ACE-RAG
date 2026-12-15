@@ -922,15 +922,6 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             "Use this directory or its descendants for repository searches and terminal workdir; "
             "do not start repository searches at filesystem root (/)."
         )
-        if codegraph_enabled:
-            # Explore is a broad source survey, not a line-range reader.
-            environment_hint += (
-                " For repository investigation, use CodeGraph explore for initial symbol discovery. "
-                "Treat the returned source as already read. Once relevant files and symbols are known, "
-                "use native read_file with narrow line ranges or search_files for missing evidence "
-                "instead of another broad explore. Trace actual callers and enclosing control flow "
-                "before claiming a call is necessary. Stop retrieving when the question is supported."
-            )
         agent["environment_hint"] = environment_hint
         config["agent"] = agent
         # Identical direct native tool policy in both arms. Only add the original MCP.
