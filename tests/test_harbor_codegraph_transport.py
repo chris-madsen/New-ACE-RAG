@@ -41,7 +41,7 @@ class TransportTest(unittest.TestCase):
         self.assertIn("test -d .codegraph", command)
         self.assertIn("sync --quiet .", command)
         self.assertIn("init --yes --local-only .", command)
-        self.assertIn("status --json .", command)
+        self.assertIn("status --strict --json .", command)
         self.assertNotIn("--global", command)
 
     def test_pod_validation_fails_closed_for_malformed_security_fields(self) -> None:

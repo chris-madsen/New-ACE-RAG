@@ -41,7 +41,7 @@ def prepare_index_command() -> str:
     return (
         f"if test -d .codegraph; then {binary} sync --quiet . >&2; "
         f"else {binary} init --yes --local-only . >&2; fi && "
-        f"{binary} status --json ."
+        f"{binary} status --strict --json ."
     )
 
 

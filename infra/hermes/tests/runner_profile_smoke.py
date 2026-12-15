@@ -67,6 +67,10 @@ assert mapping(mapping(native["tools"])["tool_search"])["enabled"] == "off"
 assert native_call(runner_type, "_retrieval_tool_args", False) == ["--toolsets", "terminal,file"]
 assert native_call(runner_type, "_retrieval_tool_args", True) == ["--toolsets", "terminal,file,codegraph"]
 assert "KUBERNETES_SERVICE_HOST" in mapping(mapping(servers["codegraph"])["env"])
+server = mapping(servers["codegraph"])
+assert server["timeout"] == 120
+assert server["connect_timeout"] == 60
+assert server["enabled"] is True
 print("PASS: real Harbor adapter matched profiles; original CodeGraph stdio only in treatment")
 
 
@@ -121,6 +125,16 @@ async def check_index_setup() -> None:
                 raise AssertionError("Boolean index count was accepted")
             assert not receipt_path.exists()
             del status["fileCount"]
+            for index in ({"state": "incomplete"}, {"state": "building"}, {}):
+                status["index"] = index
+                try:
+                    await prepare()
+                except RuntimeError as error:
+                    assert str(error) == "CodeGraph task index is not complete"
+                else:
+                    raise AssertionError("Unfinished index was accepted")
+                assert not receipt_path.exists()
+            status["index"] = {"state": "complete"}
             await prepare()
             assert mapping(cast(object, json.loads(receipt_path.read_text())))["fileCount"] is None
 

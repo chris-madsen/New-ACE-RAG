@@ -938,6 +938,9 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             servers["codegraph"] = {
                 "command": "/opt/harbor/bin/python",
                 "args": ["/opt/ace/scripts/harbor_kubernetes_exec_proxy.py", "mcp"],
+                "timeout": 120,
+                "connect_timeout": 60,
+                "enabled": True,
                 "env": {
                     name: "${" + name + "}" for name in (
                         "ACE_HARBOR_TASK_NAMESPACE", "ACE_HARBOR_TASK_POD",
@@ -1027,9 +1030,10 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         version = status.get("version")
         index = _config_object(status.get("index", {}), "CodeGraph index metadata")
         state = index.get("state")
-        if ((version is not None and not isinstance(version, str))
-                or (state is not None and not isinstance(state, str))):
+        if version is not None and not isinstance(version, str):
             raise RuntimeError("CodeGraph task index contains invalid metadata")
+        if state != "complete":
+            raise RuntimeError("CodeGraph task index is not complete")
         receipt = {
             "schemaVersion": 1, "taskPodUid": task_uid,
             "workspaceRoot": workspace_root, "version": version,
