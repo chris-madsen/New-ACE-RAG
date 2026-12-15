@@ -3,6 +3,8 @@
 # New ACE artifact is not yet published. Render in ace-harbor-trusted.
 # Base values for the pinned bjw-s-labs app-template 4.5.0.
 # A reviewed GitOps promotion replaces the image digest before a run is queued.
+# CPU/RAM requests only: live use requires compatible, separately reviewed
+# shared-platform admission for the exact Runner job/image (see infra/k8s/flux/README.md).
 controllers:
   runner:
     type: job
@@ -62,8 +64,6 @@ controllers:
             memory: 1Gi
             ephemeral-storage: 1Gi
           limits:
-            cpu: "1"
-            memory: 2Gi
             ephemeral-storage: 1Gi
 defaultPodOptions:
   imagePullSecrets:

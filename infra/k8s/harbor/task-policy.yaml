@@ -1,4 +1,6 @@
 # Apply only to a new dedicated Harbor task namespace.
+# Render-only candidate: live use requires approved compatible shared-platform admission.
+# Keep CPU/RAM requests, storage ceilings, and all isolation controls.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -46,16 +48,12 @@ spec:
   limits:
     - type: Container
       default:
-        cpu: "1"
-        memory: 2Gi
         ephemeral-storage: 2Gi
       defaultRequest:
         cpu: 200m
         memory: 1Gi
         ephemeral-storage: 1Gi
       max:
-        cpu: "1"
-        memory: 2Gi
         ephemeral-storage: 2Gi
 ---
 apiVersion: v1
@@ -65,9 +63,7 @@ metadata:
 spec:
   hard:
     requests.cpu: "2"
-    limits.cpu: "2"
     requests.memory: 3Gi
-    limits.memory: 4Gi
     requests.ephemeral-storage: 4Gi
     limits.ephemeral-storage: 4Gi
     persistentvolumeclaims: "0"
