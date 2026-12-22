@@ -52,6 +52,7 @@ def main() -> None:
             code = False
             count = 0
             files: set[str] = set()
+            cached_rows: dict[Path, list[str]] = {}
             for line in content.splitlines():
                 header = re.match(r"^\*\*`([^`]+)`\*\*", line)
                 if header and not code:
@@ -59,13 +60,18 @@ def main() -> None:
                     continue
                 if line.startswith("```"):
                     code = not code
+                    if not code:
+                        file = None
                     continue
                 match = re.match(r"^(\d+)\t(.*)$", line)
                 if code and file and match:
                     path = (workspace / file).resolve(strict=True)
                     if not path.is_relative_to(workspace):
                         raise RuntimeError("Returned path escapes workspace")
-                    rows = path.read_text().splitlines()
+                    rows = cached_rows.get(path)
+                    if rows is None:
+                        rows = [row.removesuffix("\r") for row in path.read_text(encoding="utf-8").split("\n")]
+                        cached_rows[path] = rows
                     index = int(match[1]) - 1
                     if index < 0 or index >= len(rows) or rows[index] != match[2]:
                         raise RuntimeError("Returned source line differs")
