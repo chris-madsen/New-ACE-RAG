@@ -6,6 +6,8 @@
 
 - [x] Establish typed domain and boundary patterns, locked Python quality tools, strict JS/TS gates, legacy-debt ratchet, property and negative checker/import probes in the deterministic verification workflow (ADR-009). Applies to every subsequent phase; does not mark any F01–F11 acceptance complete. CI and exact-head review remain required.
 
+> **Package layout note (ADR-009):** Existing code and `pyproject.toml` Import Linter contracts use `src/new_ace/domain/` and `src/new_ace/adapters/`, with native Hermes plugins under `integrations/hermes/`. Proposed `src/new_ace/{evidence,policy,workflow,hermes}/` paths below are historical phase-planning labels that map to those layers when each slice is implemented (see `docs/architecture/model.md`).
+
 ## Dependency DAG and LOC budget
 
 | ID / title | Blocked by | Acceptance IDs | Forecast source/test/other = total LOC | Observable deliverable |
