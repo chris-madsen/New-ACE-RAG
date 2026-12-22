@@ -377,11 +377,11 @@ const parseArgs = (argv) => {
 };
 
 const help = () => `Usage:
-  node scripts/git-worktree-lifecycle.mjs audit [--json]
-  node scripts/git-worktree-lifecycle.mjs preflight --task-id <id> [--base origin/main] [--json]
-  node scripts/git-worktree-lifecycle.mjs start --task-id <id> --path <directory> [--owner <name>] [--json]
-  node scripts/git-worktree-lifecycle.mjs status --task-id <id> [--owner <name>] [--json]
-  node scripts/git-worktree-lifecycle.mjs cleanup --task-id <id> [--json]
+  node infra/worktrees/git-worktree-lifecycle.mjs audit [--json]
+  node infra/worktrees/git-worktree-lifecycle.mjs preflight --task-id <id> [--base origin/main] [--json]
+  node infra/worktrees/git-worktree-lifecycle.mjs start --task-id <id> --path <directory> [--owner <name>] [--json]
+  node infra/worktrees/git-worktree-lifecycle.mjs status --task-id <id> [--owner <name>] [--json]
+  node infra/worktrees/git-worktree-lifecycle.mjs cleanup --task-id <id> [--json]
 
 The lifecycle state is stored under the repository's common Git directory at
 ${STATE_DIRECTORY}/. Pull-request data comes from gh or ACE_WORKTREE_LIFECYCLE_PR_JSON.
@@ -394,7 +394,7 @@ ${STATE_DIRECTORY}/. Pull-request data comes from gh or ACE_WORKTREE_LIFECYCLE_P
 const repositoryContext = (cwd = process.cwd()) => {
   const root = canonicalPath(requireGit(['rev-parse', '--show-toplevel'], cwd));
   const commonGitDirectoryRaw = requireGit(['rev-parse', '--git-common-dir'], cwd);
-  const commonGitDirectory = canonicalPath(isAbsolute(commonGitDirectoryRaw) ? commonGitDirectoryRaw : resolve(root, commonGitDirectoryRaw));
+  const commonGitDirectory = canonicalPath(isAbsolute(commonGitDirectoryRaw) ? commonGitDirectoryRaw : resolve(cwd, commonGitDirectoryRaw));
   return {
     cwd: canonicalPath(cwd),
     root,
@@ -579,8 +579,8 @@ const decodePullRequests = (value) => {
   return items;
 };
 
-/** @returns {PullRequestLookup} */
-const pullRequests = () => {
+/** @param {RepositoryContext} context @returns {PullRequestLookup} */
+const pullRequests = (context) => {
   const fixture = process.env.ACE_WORKTREE_LIFECYCLE_PR_JSON;
   if (fixture) {
     try {
@@ -595,7 +595,7 @@ const pullRequests = () => {
   const result = commandResult('gh', [
     'pr', 'list', '--state', 'all', '--limit', '1000',
     '--json', 'number,title,headRefName,baseRefName,state,mergedAt,headRefOid',
-  ], { allowFailure: true });
+  ], { allowFailure: true, cwd: context.root });
   if (result.status !== 0) {
     return { available: false, source: 'gh', error: (result.stderr ?? '').trim() || `exit ${result.status}`, items: [] };
   }
@@ -658,7 +658,7 @@ const audit = async (context) => {
   const [{ records, issues }, worktrees, prs] = await Promise.all([
     readRecords(context),
     Promise.resolve(listWorktrees(context)),
-    Promise.resolve(pullRequests()),
+    Promise.resolve(pullRequests(context)),
   ]);
   const items = worktrees.map((worktree) => {
     const record = recordForWorktree(records, worktree);
@@ -719,7 +719,7 @@ const preflight = async (context, options) => {
   const worktrees = listWorktrees(context);
   const current = currentWorktreeFor(worktrees, context);
   const { records } = await readRecords(context);
-  const prs = pullRequests();
+  const prs = pullRequests(context);
   const existing = worktrees.find((item) => item.branch === branch) ?? null;
   const record = records.find((item) => item.taskId === taskId || item.branch === branch) ?? null;
   const pr = pullRequestForBranch(prs, branch);
@@ -823,7 +823,8 @@ const start = async (context, options) => {
     return { ...result, record: updateRecordFromInspection(record, result.worktree, result.pr) };
   }
   if (!options.path) throw new LifecycleError('PATH_REQUIRED', '--path is required when creating a new worktree');
-  const worktreePath = canonicalPath(options.path.startsWith('~') ? join(homedir(), options.path.slice(2)) : options.path);
+  const expandedPath = options.path === '~' ? homedir() : options.path.startsWith('~/') || options.path.startsWith('~\\') ? join(homedir(), options.path.slice(2)) : options.path;
+  const worktreePath = canonicalPath(expandedPath);
   if (existsSync(worktreePath)) throw new LifecycleError('PATH_EXISTS', `target worktree path already exists: ${worktreePath}`);
   const backend = process.env.ACE_TASK_WORKTREE_BACKEND ?? 'git';
   if (!['git', 'riftri'].includes(backend)) throw new LifecycleError('INVALID_WORKTREE_BACKEND', 'expected git or riftri');
@@ -861,11 +862,11 @@ const start = async (context, options) => {
 const status = async (context, options) => {
   const taskId = requireTaskId(options);
   const { records } = await readRecords(context);
-  const record = records.find((item) => item.taskId === taskId);
+  const record = records.find((item) => taskSlug(item.taskId) === taskSlug(taskId));
   if (!record) throw new LifecycleError('RECORD_NOT_FOUND', `no lifecycle record exists for task ${taskId}; run audit before registering legacy worktrees`);
   const worktree = listWorktrees(context).find((item) => canonicalPath(item.path) === canonicalPath(record.worktreePath));
   if (!worktree) throw new LifecycleError('WORKTREE_NOT_FOUND', `registered worktree does not exist: ${record.worktreePath}`);
-  const prs = pullRequests();
+  const prs = pullRequests(context);
   const pr = pullRequestForBranch(prs, record.branch);
   const updated = updateRecordFromInspection({ ...record, owner: options.owner ?? record.owner, sessionId: options.sessionId ?? record.sessionId }, worktree, pr);
   await writeRecord(context, updated);
@@ -876,9 +877,9 @@ const status = async (context, options) => {
 const cleanup = async (context, options) => {
   const taskId = requireTaskId(options);
   const { records } = await readRecords(context);
-  const record = records.find((item) => item.taskId === taskId);
+  const record = records.find((item) => taskSlug(item.taskId) === taskSlug(taskId));
   if (!record) throw new LifecycleError('RECORD_NOT_FOUND', `no lifecycle record exists for task ${taskId}`);
-  const prs = pullRequests();
+  const prs = pullRequests(context);
   if (!prs.available) throw new LifecycleError('PR_LOOKUP_UNAVAILABLE', `cleanup requires PR lookup: ${prs.error}`);
 
   const worktrees = listWorktrees(context);
@@ -1040,7 +1041,7 @@ const textReport = (value) => {
     return lines.join('\n');
   }
   if ('action' in value) {
-    const worktreePath = 'worktreePath' in value ? value.worktreePath : value.current.path;
+    const worktreePath = 'worktree' in value && value.worktree ? value.worktree.path : 'worktreePath' in value ? value.worktreePath : value.current.path;
     const warnings = 'warnings' in value ? value.warnings : [];
     return [`Action: ${value.action}`, `Task: ${value.taskId}`, `Branch: ${value.branch}`, `Worktree: ${worktreePath}`, ...warnings].join('\n');
   }

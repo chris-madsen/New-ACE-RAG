@@ -40,7 +40,7 @@ jobs:
             fi
             printf '%s\n' "${path}" >> "${changed}"
           done < "${nul_paths}"
-          if grep -Eq '^\.github/workflows/ace-security\.yml$|^\.github/fixtures/security/|^scripts/install-security-tools\.sh$' "${changed}"; then
+          if grep -Eq '^\.github/workflows/ace-security\.yml$|^\.github/fixtures/security/|^infra/ci/install-security-tools\.sh$' "${changed}"; then
             echo "self_test=true" >> "${GITHUB_OUTPUT}"
           else
             echo "self_test=false" >> "${GITHUB_OUTPUT}"
@@ -224,7 +224,7 @@ jobs:
             echo "has_workflows=false" >> "${GITHUB_OUTPUT}"
           fi
 
-          if grep -Eq '^\.github/workflows/ace-security\.yml$|^\.github/fixtures/security/|^scripts/install-security-tools\.sh$' "${changed}"; then
+          if grep -Eq '^\.github/workflows/ace-security\.yml$|^\.github/fixtures/security/|^infra/ci/install-security-tools\.sh$' "${changed}"; then
             echo "self_test=true" >> "${GITHUB_OUTPUT}"
           else
             echo "self_test=false" >> "${GITHUB_OUTPUT}"

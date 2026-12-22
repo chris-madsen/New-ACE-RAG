@@ -57,11 +57,15 @@ ESLINT: TypeAdapter[list[ESLintReport]] = TypeAdapter(list[ESLintReport])
 TS_LINE = re.compile(r"^(.+)\(\d+,\d+\): error (TS\d+): (.*)$")
 
 
-def run(args: list[str], allowed: tuple[int, ...] = (0,)) -> str:
+def _run_process(args: list[str], allowed: tuple[int, ...] = (0,)) -> subprocess.CompletedProcess[str]:
     proc = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, check=False)
     if proc.returncode not in allowed:
         raise RuntimeError(f"{args[0]} failed ({proc.returncode}): {proc.stderr}\n{proc.stdout[:2000]}")
-    return proc.stdout
+    return proc
+
+
+def run(args: list[str], allowed: tuple[int, ...] = (0,)) -> str:
+    return _run_process(args, allowed).stdout
 
 
 def record(ledger: dict[str, Counter[str]], tool: str, file: str,
@@ -87,15 +91,21 @@ def collect() -> Ledger:
                 "."], (0, 1))
     for diag in RUFF.validate_json(ruff):
         record(ledger, "ruff", diag.filename, diag.code or "unknown", diag.message)
-    ts = run(["node", "node_modules/typescript-native/bin/tsc", "-p",
-              str(QUALITY / "tsconfig.json"), "--pretty", "false"], (0, 1, 2))
-    for line in ts.splitlines():
+    ts_proc = _run_process(["node", "node_modules/typescript-native/bin/tsc", "-p",
+                            str(QUALITY / "tsconfig.json"), "--pretty", "false"], (0, 1, 2))
+    if ts_proc.stderr.strip():
+        raise RuntimeError(f"TypeScript check wrote unexpected stderr: {ts_proc.stderr[:2000]}")
+    ts_matches = 0
+    for line in ts_proc.stdout.splitlines():
         match = TS_LINE.match(line)
         if match:
             file, rule, message = match.groups()
             record(ledger, "ts", file, rule, message)
+            ts_matches += 1
         elif line.strip() and not line.startswith((" ", "\t")):
             raise RuntimeError(f"Unattributed compiler diagnostic: {line}")
+    if ts_proc.returncode != 0 and ts_matches == 0:
+        raise RuntimeError(f"TypeScript check failed ({ts_proc.returncode}) without attributed diagnostics")
     eslint = run(["node", "node_modules/eslint/bin/eslint.js", "--config",
                   str(QUALITY / "eslint.config.mjs"), "--format", "json",
                   "--no-error-on-unmatched-pattern",
@@ -137,13 +147,43 @@ def validate_baseline(allowed: Ledger, base: str | None) -> None:
             raise RuntimeError("Legacy allowances may shrink, never increase")
     # New suppression comments are not a way around the type-safety gate.
     diff = run(["git", "diff", "--unified=0", base, "--", "*.py", "*.pyi", "*.ts", "*.js", "*.mjs", "*.cjs", "*.mts", "*.cts", "*.tsx", "*.jsx"])
-    suppression = re.compile(r"(?:#\s*(?:(?:basedpyright|pyright|ruff)\s*:|type\s*:\s*ignore\b|noqa\b)|@ts-(?:ignore|nocheck|expect-error)\b|(?:/\*|//)\s*eslint(?:\s|[-*])|eslint-disable)")
+    check_suppression_diff(diff)
+
+
+JS_TS_SUFFIXES = (".js", ".mjs", ".cjs", ".ts", ".mts", ".cts", ".jsx", ".tsx")
+
+
+def check_suppression_diff(diff: str) -> None:
+    suppression = re.compile(r"(?:#\s*(?:(?:basedpyright|pyright|ruff|flake8)\s*:|type\s*:\s*ignore\b|noqa\b)|@ts-(?:ignore|nocheck|expect-error)\b|(?:/\*|//)\s*eslint(?:\s|[-*])|eslint-disable)", re.IGNORECASE)
+    multiline_eslint = re.compile(r"^\s*\*?\s*eslint(?:\s|[-*])", re.IGNORECASE)
+    current_path: str | None = None
+    in_block_comment = False
     for line in diff.splitlines():
-        if line.startswith("+") and not line.startswith("+++") and suppression.search(line):
-            # The policy's own regex literal is not a suppression comment.
-            if line.lstrip("+ ").startswith("suppression = re.compile("):
+        if line.startswith("+++ "):
+            target = line[4:].strip()
+            current_path = target[2:] if target.startswith("b/") else None
+            in_block_comment = False
+            continue
+        if line.startswith("@@ "):
+            in_block_comment = False
+            continue
+        if not line.startswith("+") or line.startswith("+++"):
+            continue
+        added = line[1:]
+        if suppression.search(added):
+            # The policy's own regex literal in gate.py is not a suppression comment.
+            if current_path == "infra/ci/type-safety/gate.py" and added.lstrip().startswith("suppression = re.compile("):
                 continue
             raise RuntimeError("New unchecked suppression comment; repair the boundary instead")
+        if current_path is not None and current_path.endswith(JS_TS_SUFFIXES):
+            if in_block_comment and multiline_eslint.search(added):
+                raise RuntimeError("New unchecked suppression comment; repair the boundary instead")
+            open_index = added.rfind("/*")
+            close_index = added.rfind("*/")
+            if open_index != -1 and open_index > close_index:
+                in_block_comment = True
+            elif close_index != -1 and in_block_comment:
+                in_block_comment = False
 
 
 def write_baseline(ledger: Ledger) -> None:
