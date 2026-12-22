@@ -17,6 +17,6 @@ All infrastructure definitions and build/release tooling live here. Run Nix from
 
 See [reuse inventory](reuse.md). Do not duplicate the old host platform, import old credentials or activate legacy GitOps resources. Initial artifacts are local/render candidates, not a production deployment.
 
-Local validation observed: pinned Nix flake evaluated to a derivation offline, Helm 4.3.2 pulled the exact app-template digest and lint/render passed for the isolated builder, kubectl kustomize rendered task isolation (cross-namespace controller subject retained), and the warm deterministic CI script passed. The OCI build and full Nix environment realization are not yet run. GitHub-hosted CI execution and CD promotion remain unqualified.
+Observed validation: pinned Nix flake realization, warm deterministic CI and type-safety gates, OCI builds and GHCR publications (`0.1.1`, `0.2.1`, `0.3.2`), GHCR retention dry-run inventory, and local-k3s Flux deployment and rollback drills (`0.2.1` to `0.1.1`) are recorded in [reuse inventory](reuse.md) and `infra/deployment/releases/local-k3s/state.json`. Experimental release `0.3.2` is not promoted to stable; production CD qualification remains pending.
 
-Reused tools: [CoW worktrees](worktrees/README.md), [pnpm](pnpm/README.md). Manual OCI publication workflow uses the old BuildKit/Skopeo pipeline; GHCR execution and Flux promotion are NOT-RUN.
+Reused tools: [CoW worktrees](worktrees/README.md), [pnpm](pnpm/README.md).

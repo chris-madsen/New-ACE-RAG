@@ -55,12 +55,13 @@ Native `maxFiles` reduction was tested with the observed original model query; t
 ## Post-refactor Gin regression (2026-12-14)
 
 The clean pinned BuildKit Runner at New ACE revision
-`1fc2ce6e89f1259bffa47c734f4d70cf00fe0bd1` completed the matched source-grounded
-Gin diagnostic on both arms. The [release evidence](../research/evidence/new-ace-gin-regression-2026-12-14.json)
-records approximately **40% lower observed total token consumption** (39.19%
-exactly, rounded to two decimal places), including cached input once.
+`1fc2ce6e89f1259bffa47c734f4d70cf00fe0bd1` ran two matched Gin diagnostic pairs.
+In the first pair (`source-grounded-regression`, [release evidence](../research/evidence/new-ace-gin-regression-2026-12-14.json)),
+observed total token expenditure was 39.19% lower on the CodeGraph arm, but
+**both arms failed independent semantic review** (`semanticVerdict: "FAIL"`,
+`acceptedTaskSavingsPercent: null`; both misstated `Context.Next()` behavior):
 
-| Metric | Native Hermes | New ACE + CodeGraph |
+| Metric (`source-grounded-regression`, both FAIL) | Native Hermes | New ACE + CodeGraph |
 | --- | ---: | ---: |
 | Total tokens | 49,401 | 30,039 |
 | Uncached input tokens | 15,556 | 15,015 |
@@ -68,9 +69,22 @@ exactly, rounded to two decimal places), including cached input once.
 | Output tokens | 918 | 551 |
 | Main model rounds | 5 | 3 |
 | Tool calls | 13 | 2 |
+| Semantic verdict | FAIL | FAIL |
 
-This is an observed diagnostic expenditure difference, not yet savings per
-accepted task. Semantic qualification and raw matched-run receipts are retained
-in the [control-flow evidence](../research/evidence/new-ace-gin-control-flow-2026-12-14.json).
-The experimental checkpoint is not a stable deployment or production
-economics qualification.
+A follow-up pair with a neutral control-flow verification prompt
+(`neutral-control-flow-check`, [control-flow evidence](../research/evidence/new-ace-gin-control-flow-2026-12-14.json))
+passed independent semantic review on both arms (`PASS`), but recorded a
+**+100.72% token overhead** (`-100.72%` savings, `promotionAllowed: false`):
+
+| Metric (`neutral-control-flow-check`, both PASS) | Native Hermes | New ACE + CodeGraph |
+| --- | ---: | ---: |
+| Total tokens | 34,483 | 69,213 |
+| Main model rounds | 4 | 5 |
+| Tool calls | 9 (`search_files`: 2, `read_file`: 7) | 4 (`mcp__codegraph__codegraph_explore`: 4) |
+| Semantic verdict | PASS | PASS |
+
+Neither pair establishes savings per accepted task (`status:
+COMPLETE_DIAGNOSTIC_QUALITY_PASS_ECONOMICS_REGRESSION`). SHA-256 receipt hashes
+and semantic verdicts are recorded in the [control-flow evidence](../research/evidence/new-ace-gin-control-flow-2026-12-14.json);
+raw traces stay outside the public repository. The experimental checkpoint is
+not a stable deployment or production economics qualification.

@@ -32,7 +32,7 @@ Minimal selection is based on observed single-run results, not cherry-picking on
 | --- | ---: | ---: | ---: | --- |
 | Gin | 25629 | 18616 | 27.4% | 1:24 / 1:59 |
 | Excalidraw | 91493 | 40375 | 55.9% | 3:01 / 2:44 |
-| OkHttp | 14479 | 37928 | -162.0% | 2:30 / 2:44 |
+| OkHttp | 14479 | 37928 | -162.0% | 2:29 / 2:44 |
 | Total | 131601 | 96919 | 26.4% | Not additive wall time |
 
 Gin is light-load overhead control; Excalidraw exercises larger TS dependency discovery and repeated reads; OkHttp is a negative control where CodeGraph had overspend. Tokio baseline had zero source-tool calls and CodeGraph first attempt timed out; keep it in Full and distinguish retries. Previous results are diagnostic, not independent correctness proof or guaranteed run times. Source evidence: existing Harbor matrix status and retry artifacts from 2026-12-13, retained in the benchmark environment; do not publish raw sensitive traces. The short code-change fixture, exact revisions, timeout and repeat policy are selected and pinned during architecture/plan from already available fixtures, based on actual runtime and quality; no fabricated case selection. Full repeat counts and resource cap should be measured and chosen to fit nightly scheduling, with four matched repeats a proposed milestone starting point, not a confirmed budget.
