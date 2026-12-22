@@ -15,3 +15,7 @@ test('candidate plan is pure and refuses a failed version',()=>{
   assert.equal(planDeployment(state,'promote','0.1.1').proposedState.activeVersion,'0.1.1');
   assert.equal(state.activeVersion,'0.2.1');
 });
+
+test('promote rejects versions greater than highestAssignedVersion', () => {
+  assert.throws(() => planDeployment(state, 'promote', '0.9.9'), /activeVersion exceeds the highest assigned deployment version/u);
+});

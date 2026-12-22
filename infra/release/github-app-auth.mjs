@@ -74,7 +74,8 @@ const requestJson = async (fetchImpl, url, init) => {
 /** @param {InstallationOptions} options */
 export const createInstallationToken = async ({ appId, privateKey, owner, repository, fetchImpl = fetch, nowSeconds }) => {
   if (typeof owner !== 'string' || !/^[A-Za-z0-9-]+$/u.test(owner)
-    || typeof repository !== 'string' || !/^[A-Za-z0-9._-]+$/u.test(repository)) {
+    || typeof repository !== 'string' || !/^[A-Za-z0-9._-]+$/u.test(repository)
+    || repository === '.' || repository === '..') {
     throw new TypeError('a canonical GitHub owner and repository are required');
   }
   const jwt = createGitHubAppJwt({ appId, privateKey, nowSeconds });

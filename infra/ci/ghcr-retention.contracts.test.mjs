@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import test from 'node:test';
-import { assertUnchangedInventory, deletionOrder, planPackageRetention, protectedRegistryRoots } from './ghcr-retention.mjs';
+import { assertUnchangedInventory, decodeReleaseBundle, deletionOrder, planPackageRetention, protectedRegistryRoots } from './ghcr-retention.mjs';
 
 /** @param {number} id @param {number} day @param {string[]} [tags] @returns {{id: number, name: string, created_at: string, updated_at?: string, metadata: {container: {tags: string[]}}}} */
 const version = (id, day, tags = [`commit-${id}`]) => ({
@@ -139,4 +141,17 @@ test('live retention protects all tagged releases, unknown experiments, attestat
   assert.deepEqual(new Set(roots),new Set([exp,attestation,archived,release]));
   const plan=planPackageRetention({versions,activeDigests:roots,now:'2026-12-10T00:00:00Z',manifestGraph:graph});
   assert.deepEqual(deletionOrder(plan,graph).map(x=>x.digest),[orphan]);
+});
+
+test('decodeReleaseBundle accepts committed release manifests with null or object localControlArchive', () => {
+  const dir = 'infra/deployment/releases/local-k3s/versions';
+  const files = readdirSync(dir).filter((name) => name.endsWith('.json')).sort();
+  assert.ok(files.length > 0);
+  for (const file of files) {
+    /** @type {unknown} */
+    const parsed = JSON.parse(readFileSync(join(dir, file), 'utf8'));
+    const bundle = decodeReleaseBundle(parsed);
+    assert.ok(bundle.images.length > 0, file);
+  }
+  assert.throws(() => decodeReleaseBundle({ images: [], localControlArchive: 'bad' }), /local control archive must be an object/u);
 });
