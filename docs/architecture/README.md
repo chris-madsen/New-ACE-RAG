@@ -17,7 +17,7 @@ The structure adopts ISO/IEC/IEEE 42010:2022 concepts used by Hybrid-RAG, not a 
 
 Stakeholders: developer (low overhead and intuitive controls); Architect (reliable evidence and decisions); Programmer (correct scoped edits); reviewer (independent oracles); operator (reproducible, secure release/recovery); external orchestrator (native worker lifecycle); evaluator (matched complete cost and quality). Their concerns are addressed by the linked views and AC crosswalk. Conflicting interests (latency vs semantic coverage, compression vs fidelity, concurrency vs security) are explicit in ADRs. Correspondence: task/workspace/turn/attempt identities in runtime, security and quality views refer to the same scoped run; an operational card or a tool receipt never grants canonical acceptance or provider permission.
 
-All ADRs are proposed until owner review. No G02, deployment, actual benchmark, or independent planning synthesis is claimed.
+ADR-001–008 remain proposed until owner review; [ADR-009](../adr/ADR-009.md) is accepted for the type-safety quality policy only. No broader G02 approval, deployment, actual benchmark, or independent planning synthesis is claimed.
 
 ## Review reconciliation
 
