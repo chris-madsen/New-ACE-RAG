@@ -293,8 +293,50 @@ class HarborRoundProfileTests(unittest.TestCase):
 
     def test_disabled_profile_does_not_register_hooks(self) -> None:
         from integrations.hermes.harbor_task_terminal import ROUND_PROFILE_ENV, register_round_profile
+
+        @final
+        class Context:
+            def __init__(self) -> None:
+                self.hooks: dict[str, Callable[..., None]] = {}
+
+            def register_hook(self, name: str, callback: Callable[..., None]) -> None:
+                self.hooks[name] = callback
+
+        ctx = Context()
         with patch.dict(os.environ, {ROUND_PROFILE_ENV: ""}):
-            register_round_profile(None)
+            register_round_profile(ctx)
+        self.assertEqual(ctx.hooks, {})
+
+    def test_backend_value_error_returns_code_1_and_utf8_avoids_ascii_bloat(self) -> None:
+        async def failing_backend(command: str, cwd: str, timeout: float, stdin: bytes | None) -> dict[str, object]:
+            if command == "fail":
+                raise ValueError("internal backend bug")
+            return {"stdout": "\u043f" * 200000, "stderr": "", "return_code": 0}
+
+        async def run_check() -> tuple[dict[str, object], dict[str, object]]:
+            with tempfile.TemporaryDirectory(prefix="ace-term-") as directory:
+                sock = Path(directory) / "broker.sock"
+                broker = HarborTaskExecBroker(sock, failing_backend)
+                await broker.start()
+                try:
+                    failed = await asyncio.to_thread(
+                        request_once, sock,
+                        {"version": 1, "command": "fail", "cwd": "/workspace", "timeoutSec": 10, "stdinData": None}, 5.0,
+                    )
+                    utf8 = await asyncio.to_thread(
+                        request_once, sock,
+                        {"version": 1, "command": "utf8", "cwd": "/workspace", "timeoutSec": 10,
+                         "stdinData": "\u043f" * 200000}, 5.0,
+                    )
+                    return dict(failed), dict(utf8)
+                finally:
+                    await broker.close()
+
+        failed, utf8 = asyncio.run(run_check())
+        self.assertEqual(failed["returnCode"], 1)
+        self.assertEqual(failed["stderr"], "task execution failed")
+        self.assertEqual(utf8["returnCode"], 0)
+        self.assertEqual(utf8["stdout"], "\u043f" * 200000)
 
 
 if __name__ == "__main__":
