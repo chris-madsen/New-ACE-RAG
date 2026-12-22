@@ -669,8 +669,8 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         uid = _pod_uid(pod)
         if not isinstance(uid, str) or not uid:
             raise RuntimeError("Harbor task pod UID is unavailable")
-        from scripts.harbor_kubernetes_exec_proxy import validate_pod
-        validate_pod(api, namespace, pod_name, uid)
+        from scripts.harbor_kubernetes_exec_proxy import validate_pod_object
+        validate_pod_object(pod, namespace, uid)
         return {"api": api, "namespace": namespace, "pod": pod_name, "uid": uid}
 
     def _openbao_session(self, task_uid: str, task_api: object) -> OpenBaoOAuthStoreSession:
@@ -729,7 +729,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         self, environment: NativeTaskEnvironment, identity: Mapping[str, object],
         command: str, cwd: str, timeout: float, stdin_data: bytes | None,
     ) -> TaskExecResult:
-        from scripts.harbor_kubernetes_exec_proxy import validate_pod
+        from scripts.harbor_kubernetes_exec_proxy import validate_pod_object
         api = _pod_api(_native_task_attribute(environment, "_api"))
         namespace, pod_name, expected_uid = (
             identity.get("namespace"), identity.get("pod"), identity.get("uid"))
@@ -740,7 +740,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         pod = await asyncio.to_thread(api.read_namespaced_pod, name=pod_name, namespace=namespace)
         if _pod_uid(pod) != expected_uid:
             raise RuntimeError("Harbor task pod was replaced during trusted execution")
-        validate_pod(api, namespace, pod_name, expected_uid)
+        validate_pod_object(pod, namespace, expected_uid)
         timeout_sec = max(1, int(timeout + 0.999))
         if stdin_data is not None and len(stdin_data) > 32768:
             # Harbor exec has no stdin parameter. Its native tar upload avoids
@@ -1000,6 +1000,10 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         workspace_root = self._runner_options().ace_workspace_root
         if "\x00" in workspace_root or not workspace_root.startswith("/workspace/") or str(Path(workspace_root)) != workspace_root or ".." in Path(workspace_root).parts:
             raise ValueError("Invalid task workspace root")
+        anchor = Path(workspace_root)
+        if not anchor.exists() and not anchor.is_symlink():
+            anchor.mkdir(parents=True, mode=0o700, exist_ok=True)
+            os.chmod(anchor, 0o500)
         return workspace_root
 
     async def _prepare_codegraph_index(self, environment: object,
@@ -1253,6 +1257,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         await self._archive_auxiliary_usage(session_id)
 
     async def _archive_native_usage(self, session_path: Path) -> None:
+        self._native_usage_scope = None
         target = Path(self.logs_dir) / "hermes-main-usage.json"
         try:
             result = await asyncio.to_thread(
@@ -1272,39 +1277,36 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             target.unlink(missing_ok=True)
 
     async def _archive_auxiliary_usage(self, session_id: str) -> None:
-        program = """
-import hashlib, json, os, re, sys
-from pathlib import Path
-from hermes_state import SessionDB
-sid, target = sys.argv[1], Path(sys.argv[2])
-db = SessionDB(read_only=True)
-try:
-    if db.get_session(sid) is None:
-        raise RuntimeError("native session unavailable")
-    by_task = db.auxiliary_usage_by_task(sid)
-finally:
-    db.close()
-fields = ("api_calls", "input_tokens", "output_tokens", "cache_read_tokens",
-          "cache_write_tokens", "reasoning_tokens", "estimated_cost_usd")
-rows = [{"task": task, **{key: counters.get(key) for key in fields}}
-        for task, counters in sorted(by_task.items())]
-if any(not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", row["task"]) for row in rows):
-    raise RuntimeError("unexpected auxiliary task identity")
-target.write_text(json.dumps({
-    "schemaVersion": 1, "scope": "native-compression-lineage-cumulative",
-    "sessionIdSha256": hashlib.sha256(sid.encode()).hexdigest(), "byTask": rows,
-}, allow_nan=False) + "\\n", encoding="utf-8")
-target.chmod(0o600)
-"""
         path = Path(self.logs_dir) / "hermes-auxiliary-usage.json"
         try:
-            result = await asyncio.to_thread(
-                subprocess.run,
-                self._native_runtime_program(program, [session_id, str(path)]),
-                capture_output=True, text=True, timeout=30, check=False,
-                env=self._runtime_environment(),
-            )
-            if result.returncode:
+            if not isinstance(self._native_usage_scope, dict):
                 path.unlink(missing_ok=True)
+                return
+            scope_map = cast(dict[str, object], self._native_usage_scope)
+            by_task_obj = scope_map.get("auxiliaryByTask")
+            if not isinstance(by_task_obj, dict):
+                path.unlink(missing_ok=True)
+                return
+            by_task = cast(dict[object, object], by_task_obj)
+            fields = ("api_calls", "input_tokens", "output_tokens", "cache_read_tokens",
+                      "cache_write_tokens", "reasoning_tokens")
+            rows: list[dict[str, object]] = []
+            for task_name, counters_obj in sorted(by_task.items(), key=lambda item: str(item[0])):
+                if not isinstance(task_name, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,63}", task_name):
+                    raise ValueError("unexpected auxiliary task identity")
+                if not isinstance(counters_obj, dict):
+                    raise ValueError("unexpected auxiliary counters")
+                counters = cast(dict[object, object], counters_obj)
+                rows.append({"task": task_name, **{key: counters.get(key) for key in fields}})
+            tip_sha = scope_map.get("tipSessionIdSha256")
+            if not isinstance(tip_sha, str) or not re.fullmatch(r"[a-f0-9]{64}", tip_sha):
+                tip_sha = hashlib.sha256(session_id.encode("utf-8")).hexdigest()
+            payload = (json.dumps({
+                "schemaVersion": 1,
+                "scope": "native-persisted-session-tree",
+                "sessionIdSha256": tip_sha,
+                "byTask": rows,
+            }, allow_nan=False) + "\n").encode("utf-8")
+            self._write_private_artifact(path, payload)
         except Exception:
             path.unlink(missing_ok=True)

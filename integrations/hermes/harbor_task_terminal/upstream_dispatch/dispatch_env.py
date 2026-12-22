@@ -168,7 +168,13 @@ class DispatchEnvironment(BaseEnvironment):
         Profile-scoped names the active scope lacks are unset inside the sandbox."""
         values, unset_names = resolve_passthrough_env()
         cmd = self._exec_argv(bash_argv(prepend_unset(cmd_string, unset_names), login))
-        env = {**self._job_env("exec"), **values, "HERMES_SANDBOX_ENV": " ".join(sorted(values))}
+        timeout_sec = timeout if type(timeout) is int and timeout > 0 else 120
+        env = {
+            **self._job_env("exec"),
+            **values,
+            "HERMES_SANDBOX_ENV": " ".join(sorted(values)),
+            "HERMES_SANDBOX_TIMEOUT": str(timeout_sec),
+        }
         # Use the pinned native helper (including its async stdin writer).
         spawn = cast(object, getattr(import_module("tools.environments.base_output"), "_popen_bash", None))
         if not callable(spawn):

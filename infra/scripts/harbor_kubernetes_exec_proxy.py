@@ -70,8 +70,7 @@ def _method(value: object, name: str) -> Callable[..., object]:
     return method
 
 
-def validate_pod(api: object, namespace: str, pod_name: str, expected_uid: str) -> None:
-    pod = _method(api, "read_namespaced_pod")(name=pod_name, namespace=namespace)
+def validate_pod_object(pod: object, namespace: str, expected_uid: str) -> None:
     metadata = _attribute(pod, "metadata")
     spec = _attribute(pod, "spec")
     raw_containers = _attribute(spec, "containers")
@@ -84,14 +83,14 @@ def validate_pod(api: object, namespace: str, pod_name: str, expected_uid: str) 
         run_as_user = _attribute(pod_security, "run_as_user")
     image = _attribute(container, "image")
     volumes = _attribute(spec, "volumes")
-    # The task-side CBM paths are under /root; do not rely on the image USER.
+    # Match the non-root CodeGraph task image identity (UID 10001).
     checks = [
         ("namespace", _attribute(metadata, "namespace") == namespace),
         ("uid", _attribute(metadata, "uid") == expected_uid),
         ("service_account_name", _attribute(spec, "service_account_name") == "new-ace-harbor-task"),
         ("automount_service_account_token", _attribute(spec, "automount_service_account_token") is False),
         ("container_count", container is not None),
-        ("run_as_user", type(run_as_user) is int and run_as_user == 0),
+        ("run_as_user", type(run_as_user) is int and run_as_user == 10001),
         (
             "image_digest",
             container is not None
@@ -127,6 +126,11 @@ def validate_pod(api: object, namespace: str, pod_name: str, expected_uid: str) 
             "Harbor task pod identity does not match the workspace-only contract: "
             + ", ".join(mismatches)
         )
+
+
+def validate_pod(api: object, namespace: str, pod_name: str, expected_uid: str) -> None:
+    pod = _method(api, "read_namespaced_pod")(name=pod_name, namespace=namespace)
+    validate_pod_object(pod, namespace, expected_uid)
 
 
 @runtime_checkable
