@@ -3,8 +3,9 @@ from pathlib import Path
 import tempfile
 import unittest
 
+import os
 from infra.pnpm.pnpm_runtime import (
-    BEGIN, END, docker_settings, profile_guidance, state_dirs, verify_archive,
+    BEGIN, END, docker_settings, private_dir, profile_guidance, state_dirs, verify_archive,
 )
 
 
@@ -51,3 +52,14 @@ class PnpmRuntimeTests(unittest.TestCase):
                 verify_archive(archive)
             with self.assertRaisesRegex(RuntimeError, "outside"):
                 state_dirs(root / "state", root)
+
+    def test_private_dir_rejects_group_or_world_permissions_and_noncanonical_mounts_fail(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            loose = Path(directory) / "loose"
+            loose.mkdir(mode=0o755)
+            os.chmod(loose, 0o755)
+            with self.assertRaisesRegex(RuntimeError, "Invalid pnpm state directory"):
+                private_dir(loose)
+        for bad in (["/evil:/usr/local/bin//pnpm"], ["/evil:/usr/local/bin/./pnpm"], ["/evil:/store/."]):
+            with self.subTest(volumes=bad), self.assertRaisesRegex(RuntimeError, "Conflicting|Invalid"):
+                docker_settings({"docker_volumes": bad}, "/store", "/cache", "/distribution", "/launcher")

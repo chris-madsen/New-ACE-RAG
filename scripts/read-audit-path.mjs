@@ -32,8 +32,7 @@ const hasIntermediateSymlink = (path) => {
 
 /** @param {string} path */
 export const readAuditPathBytes = (path) => {
-  if (typeof path !== 'string' || path.length === 0 || path.includes('\0')) return null;
-  if (!path.startsWith('/') && hasIntermediateSymlink(path)) return null;
+  if (!isCanonicalRelativePath(path) || hasIntermediateSymlink(path)) return null;
   /** @type {number|undefined} */
   let descriptor;
   try {

@@ -72,18 +72,26 @@ def verify(source: Path) -> None:
     def git(*args: str) -> str:
         return subprocess.check_output(["git", "-C", str(source), *args], text=True).strip()
 
+    if Path(git("rev-parse", "--show-toplevel")).resolve(strict=True) != source:
+        raise ValueError("Hermes checkout path must be the repository root")
     if git("rev-parse", "HEAD") != identity.revision or git("rev-parse", "HEAD^{tree}") != identity.tree:
         raise ValueError("Wrong pinned Hermes checkout")
     if git("status", "--porcelain", "--untracked-files=all"):
         raise ValueError("Hermes source checkout is not clean")
     for path, digest in source_hashes.items():
-        if hashlib.sha256((source / path).read_bytes()).hexdigest() != digest:
+        target = source / path
+        if target.is_symlink() or not target.is_file():
+            raise ValueError(f"Native source must be a regular file: {path}")
+        if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
             raise ValueError(f"Native source mismatch: {path}")
     patch_dir = ROOT / "infra/patches/hermes"
     if {p.name for p in patch_dir.glob("*.patch")} != set(patch_hashes):
         raise ValueError("Unexpected patch receipt set")
     for name, digest in patch_hashes.items():
-        if hashlib.sha256((patch_dir / name).read_bytes()).hexdigest() != digest:
+        target = patch_dir / name
+        if target.is_symlink() or not target.is_file():
+            raise ValueError(f"Historical patch must be a regular file: {name}")
+        if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
             raise ValueError(f"Historical patch mismatch: {name}")
     print(f"Verified Hermes {identity.revision}: {len(source_hashes)} source hashes, {len(patch_hashes)} historical patches")
 

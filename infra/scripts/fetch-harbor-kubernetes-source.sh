@@ -2,7 +2,8 @@
 # Fetch the pinned Harbor contributor source for an in-cluster Runner image.
 set -euo pipefail
 umask 077
-readonly revision='33e3a17b639bdb9b34a07f6418a9fe3d68fe7887'
+readonly root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
+readonly revision="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["harborRevision"])' "$root/infra/oci-images/runner-image-inputs.json")"
 readonly repository='https://github.com/tenstorrent/harbor.git'
 if [[ "$#" != 1 ]] || [[ "$1" != /* || -e "$1" || -L "$1" ]]; then
   printf '%s\n' 'Usage: fetch-harbor-kubernetes-source.sh NEW_ABSOLUTE_DIRECTORY' >&2

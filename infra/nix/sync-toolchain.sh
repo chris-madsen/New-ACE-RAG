@@ -2,6 +2,7 @@
 # The flake selects versions. Hosted setup actions only consume generated receipts.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+if [[ $# -gt 1 ]]; then echo "usage: $0 [--check|--write]" >&2; exit 2; fi
 mode="${1:---check}"
 case "$mode" in
   --check|--write) ;;

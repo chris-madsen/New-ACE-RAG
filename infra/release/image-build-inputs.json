@@ -64,6 +64,7 @@
       "infra/hermes/",
       "infra/patches/hermes/",
       "integrations/hermes/",
+      ".github/workflows/oci-publish.yml",
       "infra/release/image-build-inputs.json",
       "infra/scripts/harbor_hermes_codex_oauth.py",
       "infra/scripts/harbor_kubernetes_exec_proxy.py",
