@@ -143,7 +143,7 @@ def prepare_distribution(state: str | Path, archive: str | Path | None = None) -
             _ = output.write(script)
             output.flush()
             os.fsync(output.fileno())
-            os.chmod(temp_launcher, 0o755)
+            os.chmod(temp_launcher, 0o700)
             os.replace(temp_launcher, launcher)
         finally:
             temp_launcher.unlink(missing_ok=True)
