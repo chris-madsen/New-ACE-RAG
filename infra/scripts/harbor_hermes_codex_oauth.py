@@ -1,8 +1,8 @@
 """Run pinned Hermes in the trusted Harbor Runner with OpenBao OAuth.
 
 The Harbor task pod receives only its workspace; the Runner reads the Hermes
-OAuth chain from OpenBao into a private memory-backed profile and keeps the
-native Bifr?st Responses route. Terminal and native CodeGraph operations
+OAuth chain from OpenBao into a private memory-backed profile and uses the
+standalone direct native Responses route. Terminal and native CodeGraph operations
 cross into the UID-verified task pod through the bounded Kubernetes exec proxy.
 This code does not make production acceptance claims; live provider, CodeGraph and
 Harbor task behavior must be established by the corresponding exact-head E2E.
@@ -603,10 +603,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
                     or _yaml_call("safe_load", config_path.read_text()) != _yaml_call("safe_load", config_yaml)):
                 raise RuntimeError("Trusted Hermes resume profile is unavailable")
         else:
-            temporary = home / (".config-" + uuid.uuid4().hex + ".tmp")
-            temporary.write_text(config_yaml, encoding="utf-8")
-            temporary.chmod(0o600)
-            os.replace(temporary, config_path)
+            self._write_private_artifact(config_path, config_yaml.encode("utf-8"))
         source = cast(object, getattr(self, "skills_dir", None))
         if isinstance(source, (str, Path)) and source and Path(source).is_dir() and not Path(source).is_symlink():
             target = home / "skills"
@@ -764,10 +761,13 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
                     cwd=cwd, timeout_sec=timeout_sec,
                 )
             finally:
-                await environment.exec(
-                    command="rm -f -- " + remote_file + " && rmdir -- " + remote_dir,
-                    cwd=cwd, timeout_sec=timeout_sec,
-                )
+                try:
+                    await environment.exec(
+                        command="rm -f -- " + remote_file + " && rmdir -- " + remote_dir,
+                        cwd="/tmp", timeout_sec=min(timeout_sec, 30),
+                    )
+                except Exception:
+                    pass
         else:
             if stdin_data is not None:
                 encoded = base64.b64encode(stdin_data).decode("ascii")
@@ -998,7 +998,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
     ) -> str:
         # Harbor's task workdir is runner-side; terminal commands execute in a task Pod.
         workspace_root = self._runner_options().ace_workspace_root
-        if not workspace_root.startswith("/workspace/") or str(Path(workspace_root)) != workspace_root or ".." in Path(workspace_root).parts:
+        if "\x00" in workspace_root or not workspace_root.startswith("/workspace/") or str(Path(workspace_root)) != workspace_root or ".." in Path(workspace_root).parts:
             raise ValueError("Invalid task workspace root")
         return workspace_root
 

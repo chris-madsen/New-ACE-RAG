@@ -42,7 +42,8 @@ def _time(value: object) -> datetime | None:
     if isinstance(value, datetime):
         return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
     if isinstance(value, str):
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
     raise ValueError("Kubernetes Lease contains an invalid timestamp")
 
 
@@ -66,6 +67,7 @@ class KubernetesLeaseLock:
         acquire_timeout_seconds: float = 600,
         now: Callable[[], datetime] | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        monotonic: Callable[[], float] = time.monotonic,
     ) -> None:
         if not namespace or not name or lease_seconds < 10:
             raise ValueError("Kubernetes OAuth Lease identity or duration is invalid")
@@ -84,8 +86,10 @@ class KubernetesLeaseLock:
         self.acquire_timeout_seconds: float = acquire_timeout_seconds
         self.now: Callable[[], datetime] = now or (lambda: datetime.now(timezone.utc))
         self.sleep: Callable[[float], Awaitable[None]] = sleep
+        self.monotonic: Callable[[], float] = monotonic
         self.lost: asyncio.Event = asyncio.Event()
         self._held: bool = False
+        self._lease_deadline: float | None = None
         self._heartbeat_task: asyncio.Task[None] | None = None
 
     @staticmethod
@@ -141,8 +145,10 @@ class KubernetesLeaseLock:
                     raise RuntimeError("Could not read the Harbor OAuth refresh Lease") from None
                 try:
                     body = self._new_lease(self.name, self.namespace, self.identity, now, self.lease_seconds)
+                    started = self.monotonic()
                     await asyncio.to_thread(self.api.create_namespaced_lease, self.namespace, body)
                     self._held = True
+                    self._lease_deadline = started + self.lease_seconds
                     return
                 except Exception as create_error:
                     if _status(create_error) != 409:
@@ -153,15 +159,30 @@ class KubernetesLeaseLock:
                 if holder is not None and not isinstance(holder, str):
                     raise ValueError("Invalid Kubernetes Lease holder")
                 if holder == self.identity:
-                    self._held = True
-                    return
-                if holder in (None, "") or self._expired(current, now):
+                    try:
+                        renewed = deepcopy(current)
+                        renewed_spec = _get(renewed, "spec")
+                        _set(renewed_spec, "lease_duration_seconds", self.lease_seconds, "leaseDurationSeconds")
+                        _set(renewed_spec, "renew_time", now, "renewTime")
+                        started = self.monotonic()
+                        await asyncio.to_thread(
+                            self.api.replace_namespaced_lease, self.name, self.namespace, renewed
+                        )
+                        self._held = True
+                        self._lease_deadline = started + self.lease_seconds
+                        return
+                    except Exception as renew_error:
+                        if _status(renew_error) != 409:
+                            raise RuntimeError("Could not renew the Harbor OAuth refresh Lease") from None
+                elif holder in (None, "") or self._expired(current, now):
                     try:
                         updated = self._take_over(current, now)
+                        started = self.monotonic()
                         await asyncio.to_thread(
                             self.api.replace_namespaced_lease, self.name, self.namespace, updated
                         )
                         self._held = True
+                        self._lease_deadline = started + self.lease_seconds
                         return
                     except Exception as update_error:
                         if _status(update_error) != 409:
@@ -178,19 +199,28 @@ class KubernetesLeaseLock:
         self._heartbeat_task = asyncio.create_task(self._heartbeat())
 
     async def _heartbeat(self) -> None:
+        request_timeout = max(2.0, min(float(self.lease_seconds) / 2.0, self.heartbeat_seconds))
         while True:
             await self.sleep(self.heartbeat_seconds)
             try:
-                current = await asyncio.to_thread(self.api.read_namespaced_lease, self.name, self.namespace)
+                current = await asyncio.wait_for(
+                    asyncio.to_thread(self.api.read_namespaced_lease, self.name, self.namespace),
+                    timeout=request_timeout,
+                )
                 spec = _get(current, "spec", default={})
                 if (_get(spec, "holder_identity", "holderIdentity") != self.identity
                         or self._expired(current, self.now())):
                     raise LeaseLostError("Harbor OAuth refresh Lease ownership expired")
                 updated = deepcopy(current)
                 _set(_get(updated, "spec"), "renew_time", self.now(), "renewTime")
-                await asyncio.to_thread(
-                    self.api.replace_namespaced_lease, self.name, self.namespace, updated
+                started = self.monotonic()
+                await asyncio.wait_for(
+                    asyncio.to_thread(
+                        self.api.replace_namespaced_lease, self.name, self.namespace, updated
+                    ),
+                    timeout=request_timeout,
                 )
+                self._lease_deadline = started + self.lease_seconds
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -198,6 +228,8 @@ class KubernetesLeaseLock:
                 return
 
     def assert_held(self) -> None:
+        if self._lease_deadline is not None and self.monotonic() >= self._lease_deadline:
+            self.lost.set()
         if not self._held or self.lost.is_set():
             raise LeaseLostError("Harbor OAuth refresh Lease is no longer owned")
 
@@ -230,6 +262,7 @@ class KubernetesLeaseLock:
             raise LeaseLostError("Could not safely release the Harbor OAuth refresh Lease") from None
         finally:
             self._held = False
+            self._lease_deadline = None
 
     async def close(self) -> None:
         """Close the per-session Kubernetes client after the Lease is released."""
@@ -244,7 +277,11 @@ class KubernetesLeaseLock:
 
     async def __aenter__(self) -> "KubernetesLeaseLock":
         await self.acquire()
-        await self.start_heartbeat()
+        try:
+            await self.start_heartbeat()
+        except BaseException:
+            await self.release()
+            raise
         return self
 
     async def __aexit__(self, _exc_type: type[BaseException] | None, _exc: BaseException | None, _traceback: TracebackType | None) -> None:

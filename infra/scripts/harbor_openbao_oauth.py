@@ -137,7 +137,7 @@ class OpenBaoClient:
             code = exc.code
             exc.close()
             raise OpenBaoError(f"OpenBao request failed with HTTP {code}") from None
-        except (URLError, TimeoutError, OSError, json.JSONDecodeError) as exc:
+        except (URLError, TimeoutError, OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise OpenBaoError(f"OpenBao request failed ({type(exc).__name__})") from None
         if decoded is None:
             raise OpenBaoError("OpenBao returned a malformed response")
@@ -440,12 +440,15 @@ class OpenBaoOAuthStoreSession:
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | no_follow
             descriptor = os.open(temporary, flags, 0o600)
             try:
-                os.write(descriptor, self.initial_auth)
-                os.fsync(descriptor)
-            finally:
-                os.close(descriptor)
-            os.replace(temporary, self.auth_path)
-            os.chmod(self.auth_path, 0o600)
+                with os.fdopen(descriptor, "wb") as stream:
+                    _ = stream.write(self.initial_auth)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(temporary, self.auth_path)
+                os.chmod(self.auth_path, 0o600)
+            except BaseException:
+                temporary.unlink(missing_ok=True)
+                raise
             self._stop = asyncio.Event()
             self._renewal_task = asyncio.create_task(self._renew_token())
             self._entered = True
@@ -549,16 +552,30 @@ class OpenBaoOAuthStoreSession:
         import asyncio
 
         errors: list[BaseException] = []
-        if writeback and self.token and self.auth_path.is_file() and not self.auth_path.is_symlink():
+        if writeback and self.token:
+            import os
+
             try:
                 self.assert_healthy()
-                if self._parallel_identity is not None:
-                    await self._write_parallel_status()
+                no_follow = cast(object, getattr(os, "O_NOFOLLOW", 0))
+                if type(no_follow) is not int:
+                    raise OpenBaoError("Invalid private profile open flags")
+                current: bytes | None = None
+                try:
+                    descriptor = os.open(self.auth_path, os.O_RDONLY | no_follow)
+                except OSError:
+                    current = None
                 else:
-                    current = self.auth_path.read_bytes()
-                    validate_auth_store(current)
-                    if current != self.initial_auth:
-                        await asyncio.to_thread(self.client.write_auth_store, self.token, self.version, current)
+                    with os.fdopen(descriptor, "rb") as stream:
+                        if stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                            current = stream.read()
+                if current is not None:
+                    if self._parallel_identity is not None:
+                        await self._write_parallel_status()
+                    else:
+                        validate_auth_store(current)
+                        if current != self.initial_auth:
+                            await asyncio.to_thread(self.client.write_auth_store, self.token, self.version, current)
             except BaseException as error:
                 errors.append(error)
         if self._stop is not None:
@@ -586,7 +603,7 @@ class OpenBaoOAuthStoreSession:
             pass
         except BaseException as error:
             errors.append(error)
-        if release and self._parallel_identity is None:
+        if release:
             try:
                 await self.lease.release()
             except BaseException as error:

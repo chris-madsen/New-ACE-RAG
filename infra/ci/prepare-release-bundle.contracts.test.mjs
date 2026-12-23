@@ -77,3 +77,49 @@ test('lock file reads stay inside the publication output directory', () => {
   };
   assert.throws(() => createPublicationBundle(request, [publication], ['/etc/passwd'], source, tmpdir()), /inside the publication output directory/);
 });
+
+test('localControlArchive.images is preserved and validated in publication bundles', async () => {
+  const output = await mkdtemp(join(tmpdir(), 'ace-release-bundle-archive-'));
+  try {
+    await writeFile(join(output, 'codegraph.spdx.json'), '{"spdxVersion":"SPDX-2.3"}\n');
+    await writeFile(join(output, 'harbor-runner.spdx.json'), '{"spdxVersion":"SPDX-2.3"}\n');
+    await writeFile(join(output, 'hermes.uv.lock'), 'fixture hermes lock\n');
+    await writeFile(join(output, 'harbor.uv.lock'), 'fixture harbor lock\n');
+    const archiveImages = [
+      {
+        name: 'gin-task',
+        reference: `ghcr.io/chris-madsen/new-ace-gin-task@sha256:${'e'.repeat(64)}`,
+        sourceSha: source,
+      },
+    ];
+    const request = {
+      schemaVersion: 1,
+      targetKey: 'local-k3s',
+      version: allocation.version,
+      impact,
+      major,
+      previousVersion: state.highestAssignedVersion,
+      status: 'experimental-pre-release',
+      selectedImages: ['codegraph', 'harbor-runner'],
+      localControlArchive: {
+        availability: 'local-archive',
+        sourceMainSha: source,
+        files: [{ path: 'manifest.json', sha256: 'f'.repeat(64) }],
+        images: archiveImages,
+      },
+    };
+    const publications = [
+      { name: 'codegraph', sourceSha: source, repository: 'ghcr.io/chris-madsen/new-ace-codegraph', digest: `sha256:${'a'.repeat(64)}`, archiveSha256: 'b'.repeat(64) },
+      { name: 'harbor-runner', sourceSha: source, repository: 'ghcr.io/chris-madsen/new-ace-harbor-runner', digest: `sha256:${'c'.repeat(64)}`, archiveSha256: 'd'.repeat(64) },
+    ];
+    const lockFiles = [join(output, 'hermes.uv.lock'), join(output, 'harbor.uv.lock')];
+    const result = createPublicationBundle(request, publications, lockFiles, source, output);
+    assert.deepEqual(result.bundle.localControlArchive?.images, archiveImages);
+    assert.throws(() => createPublicationBundle({
+      ...request,
+      localControlArchive: { ...request.localControlArchive, images: [{ name: 'bad', reference: 'mutable:latest' }] },
+    }, publications, lockFiles, source, output), /invalid local control archive image/u);
+  } finally {
+    await rm(output, { recursive: true, force: true });
+  }
+});

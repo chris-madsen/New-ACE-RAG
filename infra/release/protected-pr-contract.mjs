@@ -18,7 +18,7 @@ export const inspectProtectedPullRequest = ({ expectedHead, currentHead, expecte
   }
   const observed = new Set(checks.map((check) => check.name));
   if (requiredChecks.some((name) => !observed.has(name))) return false;
-  return checks.filter((check) => requiredChecks.includes(check.name)).every((check) => check.bucket === 'pass' || check.bucket === 'skipping');
+  return checks.filter((check) => requiredChecks.includes(check.name)).every((check) => check.bucket === 'pass');
 };
 
 /** @param {unknown} before @param {unknown} after */

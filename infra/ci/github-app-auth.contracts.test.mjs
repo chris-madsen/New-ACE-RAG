@@ -127,3 +127,18 @@ test('local App private-key reader accepts only an owner-private regular key fil
     assert.throws(() => readGitHubAppPrivateKey(keyPath), /mode 0600/u);
   }
 });
+
+test('installation token rejects dot-segment repository names', async () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+  for (const repository of ['.', '..']) {
+    await assert.rejects(createInstallationToken({
+      appId: 6073028,
+      privateKey: pem,
+      owner: 'chris-madsen',
+      repository,
+      fetchImpl: async () => { throw new Error('must not issue HTTP request'); },
+      nowSeconds: 1_800_000_000,
+    }), /canonical GitHub owner and repository/u);
+  }
+});

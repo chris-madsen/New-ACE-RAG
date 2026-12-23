@@ -490,3 +490,22 @@ test('cleanup preserves registered nested worktrees even when ignored by parent 
   assert.equal(await readFile(join(child, 'private.txt'), 'utf8'), 'uncommitted child work\n');
   assert.equal(git(child, ['branch', '--show-current']), 'hermes-subagent/subagent-active');
 });
+
+test('lifecycle resolves git common dir from nested cwd, matches taskId case-insensitively, and prints created worktree path', async (t) => {
+  const fixture = await createRepository();
+  t.after(async () => rm(fixture.root, { recursive: true, force: true }));
+  const checkout = join(fixture.root, 'checkout');
+  const nested = join(checkout, 'nested', 'dir');
+  await mkdir(nested, { recursive: true });
+  const worktree = join(fixture.root, 'nested-task');
+
+  const start = runCli(nested, ['start', '--task-id', 'Nested-Task', '--path', worktree]);
+  assert.equal(start.status, 0, start.stderr);
+  assert.equal(start.stdout.includes(`Worktree: ${worktree}`), true, start.stdout);
+  const savedRecord = parseJsonObject(await readFile(join(checkout, '.git', 'ace-worktree-state', 'nested-task.json'), 'utf8'));
+  assert.equal(savedRecord.taskId, 'Nested-Task');
+
+  const status = runCli(nested, ['status', '--task-id', 'nested-task', '--json'], [branchPr('codex/nested-task')]);
+  assert.equal(status.status, 0, status.stderr);
+  assert.equal(status.json.record.taskId, 'Nested-Task');
+});

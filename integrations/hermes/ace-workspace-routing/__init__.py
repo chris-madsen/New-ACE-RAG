@@ -18,6 +18,7 @@ import importlib.util
 import inspect
 import json
 import os
+import posixpath
 from pathlib import Path
 from types import ModuleType
 import re
@@ -180,10 +181,12 @@ def verify_source(root: str | Path, *, require_guard: bool = False, harbor: bool
 
 def read_key(path: str | Path) -> bytes:
     # The routing capability is not the internal RPC token or provider OAuth.
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    nonblock = getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | (nonblock if type(nonblock) is int else 0))
     with os.fdopen(fd, "rb") as stream:
         info = os.fstat(stream.fileno())
-        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o600:
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or stat.S_IMODE(info.st_mode) != 0o600 or info.st_nlink != 1):
             raise RuntimeError("ACE_HERMES_ROUTING_KEY_PERMISSIONS")
         value = stream.read(65)
     if not re.fullmatch(rb"[0-9a-f]{64}", value):
@@ -200,7 +203,8 @@ def workspace_routing_key_for_identity(key: object, workspace_id: object, root: 
     """Derive the same capability for a canonical workspace path unavailable in this process."""
     if not isinstance(workspace_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,128}", workspace_id):
         raise RuntimeError("ACE_HERMES_WORKSPACE_ID_INVALID")
-    if (not isinstance(root, str) or not root.startswith("/")
+    if (not isinstance(root, str) or not root.startswith("/") or root == "/"
+            or root.startswith("//") or "\x00" in root
             or str(Path(root)) != root or ".." in Path(root).parts
             or "\n" in root or "\r" in root):
         raise RuntimeError("ACE_HERMES_WORKSPACE_ROOT_INVALID")
@@ -238,7 +242,9 @@ def session_workspace_cwd(task_id: object, child: bool) -> str:
     cwd = _native_method(import_module("tools.terminal_tool"), "get_session_cwd")(task_id)
     if cwd is not None and not isinstance(cwd, str):
         raise RuntimeError("ACE_HERMES_SESSION_CWD_UNAVAILABLE")
-    if cwd:
+    if cwd is not None and cwd.strip():
+        if "\x00" in cwd or not Path(cwd).is_absolute():
+            raise RuntimeError("ACE_HERMES_CHILD_CWD_REQUIRED" if child else "ACE_HERMES_SESSION_CWD_REQUIRED")
         return cwd
     # In the TUI gateway process, os.getcwd() is the shared Hermes install root.
     # Use the pinned upstream's per-session context for the first turn, before
@@ -248,6 +254,8 @@ def session_workspace_cwd(task_id: object, child: bool) -> str:
     except Exception as exc:
         raise RuntimeError("ACE_HERMES_SESSION_CWD_UNAVAILABLE") from exc
     if isinstance(cwd, str) and cwd.strip():
+        if "\x00" in cwd or not Path(cwd).is_absolute():
+            raise RuntimeError("ACE_HERMES_CHILD_CWD_REQUIRED" if child else "ACE_HERMES_SESSION_CWD_REQUIRED")
         return cwd
     if child:
         raise RuntimeError("ACE_HERMES_CHILD_CWD_REQUIRED")
@@ -255,6 +263,9 @@ def session_workspace_cwd(task_id: object, child: bool) -> str:
 
 
 def selector_for(root: str | Path, cwd: str | Path, child: bool, child_id: object = None) -> str:
+    raw_cwd = str(cwd)
+    if not raw_cwd.strip() or "\x00" in raw_cwd or not Path(raw_cwd).is_absolute():
+        raise RuntimeError("ACE_HERMES_CHILD_CWD_REQUIRED" if child else "ACE_HERMES_SESSION_CWD_REQUIRED")
     root = Path(root).resolve(strict=True)
     checkout = Path(git(cwd, "rev-parse", "--show-toplevel").strip()).resolve(strict=True)
     if checkout == root:
@@ -515,14 +526,27 @@ def docker_worktree_settings(root: str | Path, terminal: object) -> dict[str, ob
         volumes = []
     if not isinstance(volumes, (list, tuple)):
         raise RuntimeError("ACE_HERMES_DOCKER_VOLUME_INVALID")
+    workspace_path = Path("/workspace")
     for value in cast("list[object] | tuple[object, ...]", volumes):
         if value in required:
             continue
-        if not isinstance(value, str) or ":" not in value:
+        if not isinstance(value, str) or "\x00" in value:
             raise RuntimeError("ACE_HERMES_DOCKER_VOLUME_INVALID")
-        target = value.split(":")[1]
-        if target.rstrip("/") in {"/workspace", str(root)}:
-            raise RuntimeError("ACE_HERMES_DOCKER_WORKSPACE_MOUNT_CONFLICT")
+        parts = value.split(":")
+        if len(parts) not in (2, 3) or not parts[0] or not parts[1]:
+            raise RuntimeError("ACE_HERMES_DOCKER_VOLUME_INVALID")
+        if len(parts) == 3 and not parts[2]:
+            raise RuntimeError("ACE_HERMES_DOCKER_VOLUME_INVALID")
+        target = parts[1]
+        if not target.startswith("/") or ".." in Path(target).parts:
+            raise RuntimeError("ACE_HERMES_DOCKER_VOLUME_INVALID")
+        normalized = posixpath.normpath(target)
+        if normalized.startswith("//"):
+            normalized = "/" + normalized.lstrip("/")
+        target_path = Path(normalized)
+        for protected in (workspace_path, root):
+            if target_path == protected or target_path.is_relative_to(protected) or protected.is_relative_to(target_path):
+                raise RuntimeError("ACE_HERMES_DOCKER_WORKSPACE_MOUNT_CONFLICT")
         extra.append(value)
     return {
         "backend": "docker", "cwd": str(root),
@@ -537,10 +561,19 @@ def docker_worktree_settings(root: str | Path, terminal: object) -> dict[str, ob
 def docker_host_cwd(root: str | Path, cwd: object) -> Path:
     if not isinstance(cwd, (str, Path)):
         raise RuntimeError("ACE_HERMES_SESSION_CWD_REQUIRED")
-    candidate = Path(cwd)
-    if candidate.is_relative_to("/workspace"):
-        return Path(root) / candidate.relative_to("/workspace")
-    return candidate
+    raw = str(cwd)
+    if not raw.strip() or "\x00" in raw:
+        raise RuntimeError("ACE_HERMES_SESSION_CWD_REQUIRED")
+    candidate = Path(raw)
+    if not candidate.is_absolute() or ".." in candidate.parts:
+        raise RuntimeError("ACE_HERMES_SESSION_CWD_REQUIRED")
+    normalized = posixpath.normpath(raw)
+    if normalized.startswith("//"):
+        normalized = "/" + normalized.lstrip("/")
+    clean = Path(normalized)
+    if clean.is_relative_to("/workspace"):
+        return Path(root) / clean.relative_to("/workspace")
+    return clean
 
 
 def check_docker_worktrees(root: str | Path, terminal: object) -> None:
@@ -1052,6 +1085,11 @@ def install_execution_binding(root: str | Path, endpoint: object, key: bytes, *,
             session, context = kanban
             if not context["goal_mode"] or str(_native_attr(client, "base_url")).rstrip("/") != endpoint:
                 raise RuntimeError("ACE_HERMES_GOAL_AUX_SCOPE_REQUIRED")
+            card = require_managed_board(context)
+            if card.get("planning"):
+                if active_terminal_backend(False) != "docker":
+                    raise RuntimeError("ACE_HERMES_PLANNING_DOCKER_REQUIRED")
+                check_private_planning_mounts(root, native_config().get("terminal") or {})
             selector = live_selector(context)
             managed_environment(Path(context["workspace"]))
             return bind_headers(kwargs, key, selector, session)
