@@ -1,6 +1,6 @@
 """Provider-independent token observations, not cost or quality certification."""
 from dataclasses import dataclass
-from typing import Protocol, assert_never, final
+from typing import Protocol, assert_never, cast, final
 
 import icontract
 
@@ -39,6 +39,8 @@ class Usage:
         for count in (self.input_tokens, self.output_tokens):
             if type(count) is not int or count < 0:
                 raise ValueError("invalid token count")
+        if not isinstance(cast(object, self.cache), (KnownCache, UnknownCache)):
+            raise ValueError("invalid cache observation")
         if isinstance(self.cache, KnownCache) and self.cache.tokens > self.input_tokens:
             raise ValueError("cache is a subset of input")
 

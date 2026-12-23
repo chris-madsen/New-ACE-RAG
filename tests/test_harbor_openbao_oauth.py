@@ -396,5 +396,41 @@ class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(self.client.writes, [])
 
 
+    async def test_cleanup_still_fails_closed_when_auth_path_is_missing_after_lease_loss(self) -> None:
+        from infra.scripts.harbor_openbao_oauth import OpenBaoOAuthStoreSession
+
+        @final
+        class LostLease:
+            def __init__(self) -> None:
+                self.released = False
+                self.closed = False
+
+            async def acquire(self) -> None:
+                return
+
+            async def start_heartbeat(self) -> None:
+                return
+
+            def assert_held(self) -> None:
+                raise RuntimeError("lost")
+
+            async def release(self) -> None:
+                self.released = True
+
+            async def close(self) -> None:
+                self.closed = True
+
+        lease = LostLease()
+        with tempfile.TemporaryDirectory() as directory:
+            auth_path = Path(directory) / "profile" / "auth.json"
+            session = OpenBaoOAuthStoreSession(self.client, cast(KubernetesLeaseLock, cast(object, lease)), auth_path)
+            _ = await session.__aenter__()
+            auth_path.unlink()
+            with self.assertRaises(OpenBaoError):
+                _ = await session.__aexit__(None, None, None)
+            self.assertTrue(lease.released)
+            self.assertTrue(lease.closed)
+
+
 if __name__ == "__main__":
     unittest.main()

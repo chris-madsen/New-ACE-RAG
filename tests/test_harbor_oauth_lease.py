@@ -179,5 +179,48 @@ class HarborOAuthLeaseTests(unittest.IsolatedAsyncioTestCase):
         await lock.release()
 
 
+    async def test_reacquiring_same_identity_renews_expired_lease(self) -> None:
+        now = datetime.now(timezone.utc)
+        api = FakeLeaseApi()
+        api.value = Lease(
+            Metadata("ace-harbor-oauth-refresh", "ace-harbor-trusted", "1"),
+            Spec("same-runner", 10, now - timedelta(seconds=30), now - timedelta(seconds=25), 0),
+        )
+        lock = KubernetesLeaseLock(api, "ace-harbor-trusted", identity="same-runner", now=lambda: now)
+        await lock.acquire()
+        assert isinstance(api.value, Lease)
+        self.assertEqual(api.value.spec.renew_time, now)
+        self.assertEqual(api.value.spec.lease_duration_seconds, 60)
+        self.assertEqual(api.value.metadata.resource_version, "2")
+        await lock.release()
+
+    async def test_assert_held_fails_when_local_monotonic_deadline_expires(self) -> None:
+        clock = [100.0]
+        api = FakeLeaseApi()
+        lock = KubernetesLeaseLock(api, "ace-harbor-trusted", monotonic=lambda: clock[0])
+        await lock.acquire()
+        clock[0] = 200.0
+        with self.assertRaises(LeaseLostError):
+            lock.assert_held()
+        self.assertTrue(lock.lost.is_set())
+        await lock.release()
+
+    async def test_naive_iso_string_timestamp_normalizes_to_utc(self) -> None:
+        now = datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc)
+        api = FakeLeaseApi()
+        api.value = {
+            "metadata": {"resourceVersion": "1"},
+            "spec": {
+                "holderIdentity": "other-runner",
+                "leaseDurationSeconds": 10,
+                "renewTime": "2026-12-22T11:59:00",
+            },
+        }
+        lock = KubernetesLeaseLock(api, "ace-harbor-trusted", now=lambda: now)
+        await lock.acquire()
+        self.assertEqual(api.holder, lock.identity)
+        await lock.release()
+
+
 if __name__ == "__main__":
     unittest.main()
