@@ -124,8 +124,8 @@ jobs:
             --include-fragments=anchor-only
             --no-progress
             --root-dir "${{ github.workspace }}"
-            --files-from "$RUNNER_TEMP/lychee-changed-markdown.txt"
-          fail: false
+            --files-from "${{ runner.temp }}/lychee-changed-markdown.txt"
+          fail: true
           failIfEmpty: false
           output: lychee/changed-markdown.md
 

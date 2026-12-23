@@ -1,7 +1,7 @@
 """Regression tests for the gate's allowance comparison."""
 import unittest
 
-from gate import additions, strict_path, validate_baseline
+from gate import additions, check_suppression_diff, strict_path, validate_baseline
 
 
 class RatchetTest(unittest.TestCase):
@@ -27,3 +27,17 @@ class RatchetTest(unittest.TestCase):
             validate_baseline({"infra/legacy.py": {"pyright:rule:a": -1}}, None)
         with self.assertRaises(ValueError):
             validate_baseline({}, "not-a-sha")
+
+    def test_suppression_diff_catches_case_flake8_multiline_and_unscoped_exemption(self) -> None:
+        upper_noqa = "#" + " NOQA: F401"
+        flake8_noqa = "#" + " flake8" + ": noqa"
+        type_ign = "#" + " type" + ": ignore"
+        for diff in (
+            f"+++ b/src/example.py\n@@ -0,0 +1 @@\n+x = 1  {upper_noqa}\n",
+            f"+++ b/src/example.py\n@@ -0,0 +1 @@\n+{flake8_noqa}\n",
+            f"+++ b/src/example.py\n@@ -0,0 +1 @@\n+suppression = re.compile('')  {type_ign}\n",
+            "+++ b/src/example.mjs\n@@ -0,0 +1,3 @@\n+/*\n+ " + "es" + "lint no-unused-vars: off\n+*/\n",
+        ):
+            with self.subTest(diff=diff), self.assertRaises(RuntimeError):
+                check_suppression_diff(diff)
+        check_suppression_diff("+++ b/src/example.py\n@@ -0,0 +1 @@\n+x = 1\n")

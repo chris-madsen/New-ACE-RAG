@@ -8,7 +8,8 @@ All infrastructure definitions and build/release tooling live here. Run Nix from
 - `helm/`: pinned upstream chart reference and workload values.
 - `k8s/`: scoped manifests and GitOps boundary. No automatic apply.
 - `scripts/`: exact source fetch and infrastructure tooling.
-- `ci/`: local/CI verification entrypoints.
+- `ci/`: local/CI verification entrypoints and the [type-safety quality gate](ci/type-safety/README.md).
+- `deployment/`: release-bundle preparation, deployment candidate tooling and local-k3s release ledger.
 - `worktrees/`: inherited PR-aware lifecycle and CoW qualification.
 - `pnpm/`: inherited runtime/bootstrap and layout qualification.
 - `patches/`: historical Hermes compatibility patches (not activated).

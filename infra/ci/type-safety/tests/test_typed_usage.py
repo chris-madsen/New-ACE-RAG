@@ -1,10 +1,11 @@
 """Property and boundary tests, including actual committed qualification receipts."""
 from pathlib import Path
+from typing import cast
 import unittest
 
 from hypothesis import given, strategies as st
 from new_ace.adapters.harbor_usage import HarborUsageReader
-from new_ace.domain.usage import KnownCache, UnknownCache, Usage, UsageReader
+from new_ace.domain.usage import Cache, KnownCache, UnknownCache, Usage, UsageReader
 from pydantic import ValidationError
 
 
@@ -47,3 +48,7 @@ class TypedUsageTest(unittest.TestCase):
         self.assertTrue(receipts)
         for path in receipts:
             self.assertGreater(reader.read_evidence(path.read_text()).total, 0)
+
+    def test_usage_rejects_invalid_cache_variant_at_runtime(self) -> None:
+        with self.assertRaises(ValueError):
+            _ = Usage(10, 5, cast(Cache, cast(object, None)))

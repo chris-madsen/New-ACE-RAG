@@ -128,10 +128,18 @@ class HarborTaskExecBroker:
         ):
             raise RuntimeError("broker socket path already in use")
         self.socket_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        self.server = await asyncio.start_unix_server(
-            self._handle, path=str(self.socket_path), limit=MAX_REQUEST_BYTES + 1
-        )
-        os.chmod(self.socket_path, 0o600)
+        parent_info = self.socket_path.parent.lstat()
+        if not stat.S_ISDIR(parent_info.st_mode) or parent_info.st_uid != os.getuid():
+            raise RuntimeError("broker socket parent must be an owner-private directory")
+        os.chmod(self.socket_path.parent, 0o700)
+        previous_umask = os.umask(0o177)
+        try:
+            self.server = await asyncio.start_unix_server(
+                self._handle, path=str(self.socket_path), limit=MAX_REQUEST_BYTES + 1
+            )
+            os.chmod(self.socket_path, 0o600)
+        finally:
+            os.umask(previous_umask)
         info = self.socket_path.lstat()
         if not stat.S_ISSOCK(info.st_mode):
             await self.close()
@@ -187,46 +195,49 @@ class HarborTaskExecBroker:
     async def _serve_request(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
+        response: BrokerResponse
         try:
-            raw = await reader.readline()
+            raw = await asyncio.wait_for(reader.readline(), timeout=30.0)
             if not raw or len(raw) > MAX_REQUEST_BYTES or not raw.endswith(b"\n"):
                 raise ValueError()
             command, cwd, timeout, stdin = validate_request(
                 cast(object, json.loads(raw)), self.workspace_root
             )
-            try:
-                result = await asyncio.wait_for(
-                    self.execute(command, cwd, timeout, stdin), timeout
-                )
-            except TimeoutError:
-                result = {
-                    "stdout": "",
-                    "stderr": "task command timed out",
-                    "return_code": 124,
-                }
-            response: BrokerResponse = validate_result(result)
-        except (ValueError, TypeError, json.JSONDecodeError, asyncio.LimitOverrunError):
+        except (ValueError, TypeError, json.JSONDecodeError, asyncio.LimitOverrunError, TimeoutError):
             response = {
                 "version": 1,
                 "stdout": "",
                 "stderr": "invalid task request",
                 "returnCode": 2,
             }
-        except Exception:
-            response = {
-                "version": 1,
-                "stdout": "",
-                "stderr": "task execution failed",
-                "returnCode": 1,
-            }
+        else:
+            try:
+                try:
+                    result = await asyncio.wait_for(
+                        self.execute(command, cwd, timeout, stdin), timeout
+                    )
+                except TimeoutError:
+                    result = {
+                        "stdout": "",
+                        "stderr": "task command timed out",
+                        "return_code": 124,
+                    }
+                response = validate_result(result)
+            except Exception:
+                response = {
+                    "version": 1,
+                    "stdout": "",
+                    "stderr": "task execution failed",
+                    "returnCode": 1,
+                }
         try:
-            wire = json.dumps(response, separators=(",", ":")).encode() + b"\n"
+            wire = json.dumps(response, separators=(",", ":"), ensure_ascii=False).encode() + b"\n"
             # JSON escaping can exceed the raw stdout/stderr limit.
             if len(wire) > MAX_OUTPUT_BYTES * 2 + 1024:
                 wire = b'{"version":1,"stdout":"","stderr":"task output exceeds limit","returnCode":125}\n'
             writer.write(wire)
-            await writer.drain()
-        except (ConnectionError, OSError):
+            await asyncio.wait_for(writer.drain(), timeout=30.0)
+        except (ConnectionError, OSError, TimeoutError):
             pass
 
 
@@ -247,6 +258,7 @@ def request_once(
                 "stdinData": stdin.decode() if stdin is not None else None,
             },
             separators=(",", ":"),
+            ensure_ascii=False,
         ).encode()
         + b"\n"
     )

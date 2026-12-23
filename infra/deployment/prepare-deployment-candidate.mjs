@@ -153,7 +153,9 @@ export function planDeployment(stateInput, operationInput, versionInput) {
     return { operation: 'rollback', version: next.activeVersion, proposedState: next };
   }
   if (operationInput !== 'promote' || !isVersion(versionInput) || state.failedVersions.includes(versionInput)) throw Error('Invalid candidate version');
-  return { operation: 'promote', version: versionInput, proposedState: { ...state, activeVersion: versionInput } };
+  const proposedState = { ...state, activeVersion: versionInput };
+  validateDeploymentReleaseState(proposedState);
+  return { operation: 'promote', version: versionInput, proposedState };
 }
 
 /** @param {unknown} operationInput @param {unknown} versionInput @param {unknown} outputInput @returns {CandidateBundle} */

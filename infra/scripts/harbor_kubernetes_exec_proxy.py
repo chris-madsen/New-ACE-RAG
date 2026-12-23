@@ -5,6 +5,7 @@ import argparse
 from collections.abc import Callable
 from importlib import import_module
 import os
+import queue
 import posixpath
 import re
 import shlex
@@ -29,7 +30,7 @@ def _identity(environment: dict[str, str]) -> tuple[str, str, str]:
 
 def _workspace(environment: dict[str, str]) -> str:
     root = environment.get("ACE_HARBOR_TASK_WORKSPACE_ROOT", "")
-    if (not root.startswith("/workspace/") or posixpath.normpath(root) != root
+    if ("\x00" in root or not root.startswith("/workspace/") or posixpath.normpath(root) != root
             or ".." in root.split("/")):
         raise ValueError("Invalid task workspace")
     return root
@@ -104,6 +105,21 @@ def validate_pod(api: object, namespace: str, pod_name: str, expected_uid: str) 
             and _attribute(container, "image_pull_policy") in ("Never", "IfNotPresent"),
         ),
         ("volumes", volumes is None or (isinstance(volumes, list) and not volumes)),
+        ("host_network", _attribute(spec, "host_network") in (None, False)),
+        ("host_pid", _attribute(spec, "host_pid") in (None, False)),
+        ("host_ipc", _attribute(spec, "host_ipc") in (None, False)),
+        (
+            "init_containers",
+            _attribute(spec, "init_containers") is None
+            or (isinstance(_attribute(spec, "init_containers"), list)
+                and not cast(list[object], _attribute(spec, "init_containers"))),
+        ),
+        (
+            "ephemeral_containers",
+            _attribute(spec, "ephemeral_containers") is None
+            or (isinstance(_attribute(spec, "ephemeral_containers"), list)
+                and not cast(list[object], _attribute(spec, "ephemeral_containers"))),
+        ),
     ]
     mismatches = [name for name, matches in checks if not matches]
     if mismatches:
@@ -131,7 +147,22 @@ def _set_connection_state(ws: object, field: str, connected: bool) -> None:
     setattr(ws, field, connected)
 
 
-def _update(ws: BinaryStream, timeout: float) -> None:
+def _append_channel_data(ws: BinaryStream, sdk: object, channel: int, data: bytes) -> None:
+    if not data:
+        return
+    channels = _attribute(ws, "_channels")
+    if not isinstance(channels, dict):
+        raise TypeError("Invalid Kubernetes stream channel buffer")
+    buffers = cast(dict[object, object], channels)
+    previous = buffers.get(channel, b"")
+    if not isinstance(previous, bytes):
+        raise TypeError("Invalid Kubernetes binary channel buffer")
+    if channel in (_attribute(sdk, "STDOUT_CHANNEL"), _attribute(sdk, "STDERR_CHANNEL")):
+        _method(_attribute(ws, "_all"), "write")(data)
+    buffers[channel] = previous + data
+
+
+def _update(ws: BinaryStream, timeout: float, active_channel: list[int | None] | None = None) -> None:
     """Drain TLS plaintext already buffered by OpenSSL before polling the fd."""
     socket = _attribute(ws, "sock")
     transport = _attribute(socket, "sock")
@@ -152,32 +183,49 @@ def _update(ws: BinaryStream, timeout: float) -> None:
     # Reuse websocket-client's frame decoder and original SDK channel buffers.
     sdk = import_module("kubernetes.stream.ws_client")
     abnf = _attribute(import_module("websocket"), "ABNF")
-    decoded = _method(socket, "recv_data_frame")(True)
-    if not isinstance(decoded, tuple):
-        raise TypeError("Invalid Kubernetes stream frame")
-    parts = cast(tuple[object, ...], decoded)
-    if len(parts) != 2:
-        raise TypeError("Invalid Kubernetes stream frame")
-    opcode, frame = parts
-    if opcode == _attribute(abnf, "OPCODE_CLOSE"):
-        _set_connection_state(ws, "_connected", False)
-    elif opcode in (_attribute(abnf, "OPCODE_BINARY"), _attribute(abnf, "OPCODE_TEXT")):
-        payload = _attribute(frame, "data")
-        if not isinstance(payload, bytes):
-            raise TypeError("Kubernetes binary stream returned a non-binary frame")
-        if len(payload) <= 1:
-            return
-        channel, data = payload[0], payload[1:]
-        channels = _attribute(ws, "_channels")
-        if not isinstance(channels, dict):
-            raise TypeError("Invalid Kubernetes stream channel buffer")
-        buffers = cast(dict[object, object], channels)
-        previous = buffers.get(channel, b"")
-        if not isinstance(previous, bytes):
-            raise TypeError("Invalid Kubernetes binary channel buffer")
-        if channel in (_attribute(sdk, "STDOUT_CHANNEL"), _attribute(sdk, "STDERR_CHANNEL")):
-            _method(_attribute(ws, "_all"), "write")(data)
-        buffers[channel] = previous + data
+    channel_state: list[int | None] = active_channel if active_channel is not None else [None]
+    while ws.is_open():
+        buffered = pending()
+        if type(buffered) is not int or buffered < 0:
+            raise TypeError("Invalid Kubernetes stream TLS buffer size")
+        if not buffered:
+            break
+        decoded = _method(socket, "recv_data_frame")(True)
+        if not isinstance(decoded, tuple):
+            raise TypeError("Invalid Kubernetes stream frame")
+        parts = cast(tuple[object, ...], decoded)
+        if len(parts) != 2:
+            raise TypeError("Invalid Kubernetes stream frame")
+        opcode, frame = parts
+        if opcode == _attribute(abnf, "OPCODE_CLOSE"):
+            channel_state[0] = None
+            _set_connection_state(ws, "_connected", False)
+            break
+        if opcode == _attribute(abnf, "OPCODE_PING"):
+            ping_data = _attribute(frame, "data")
+            if isinstance(ping_data, bytes):
+                _method(socket, "pong")(ping_data)
+            continue
+        if opcode in (_attribute(abnf, "OPCODE_BINARY"), _attribute(abnf, "OPCODE_TEXT")):
+            payload = _attribute(frame, "data")
+            if not isinstance(payload, bytes):
+                raise TypeError("Kubernetes binary stream returned a non-binary frame")
+            fin = _attribute(frame, "fin")
+            if len(payload) == 0:
+                channel_state[0] = None
+                continue
+            channel = payload[0]
+            channel_state[0] = None if fin else channel
+            _append_channel_data(ws, sdk, channel, payload[1:])
+        elif opcode == _attribute(abnf, "OPCODE_CONT"):
+            payload = _attribute(frame, "data")
+            if not isinstance(payload, bytes):
+                raise TypeError("Kubernetes binary stream returned a non-binary frame")
+            channel = channel_state[0]
+            if channel is not None:
+                _append_channel_data(ws, sdk, channel, payload)
+            if _attribute(frame, "fin"):
+                channel_state[0] = None
 
 
 def _write_output(stream: BinaryIO, data: object) -> None:
@@ -193,8 +241,11 @@ def _write_output(stream: BinaryIO, data: object) -> None:
 def _stdio(ws: BinaryStream, mode: str, *, workspace_root: str | None = None) -> int:
     input_done = threading.Event()
     input_error: list[BaseException] = []
+    input_queue: queue.Queue[bytes | None] = queue.Queue()
+    active_channel: list[int | None] = [None]
+    eof_closed = False
 
-    def send_input() -> None:
+    def read_input() -> None:
         try:
             read = _method(sys.stdin.buffer, "read1")
             while True:
@@ -203,32 +254,44 @@ def _stdio(ws: BinaryStream, mode: str, *, workspace_root: str | None = None) ->
                     raise TypeError("CodeGraph stdin is not binary")
                 if not data:
                     break
-                ws.write_stdin(data)
+                input_queue.put(data)
         except BaseException as error:
             input_error.append(error)
         finally:
+            input_queue.put(None)
             input_done.set()
 
-    sender = threading.Thread(target=send_input, name="new-ace-codegraph-stdin", daemon=True)
+    sender = threading.Thread(target=read_input, name="new-ace-codegraph-stdin", daemon=True)
     sender.start()
     try:
+        stdin_eof = False
         while ws.is_open():
-            # A rejected hook/CLI request never reaches the remote read.
-            # Close promptly instead of waiting indefinitely for its output.
             if input_done.is_set() and input_error:
                 raise RuntimeError("CodeGraph task stream failed") from input_error[0]
-            _update(ws, timeout=0.25)
+            while True:
+                try:
+                    chunk = input_queue.get_nowait()
+                except queue.Empty:
+                    break
+                if chunk is None:
+                    stdin_eof = True
+                    break
+                ws.write_stdin(chunk)
+            _update(ws, timeout=0.05 if not stdin_eof else 0.25, active_channel=active_channel)
             # SDK reads default to an unbounded wait when a channel is empty.
             output = ws.read_stdout(timeout=0)
             error_output = ws.read_stderr(timeout=0)
             _write_output(sys.stdout.buffer, output)
             _write_output(sys.stderr.buffer, error_output)
-            if mode == "mcp" and input_done.is_set():
+            if mode == "mcp" and stdin_eof and not output and not error_output:
+                eof_closed = True
                 ws.close()
         if input_error:
             raise RuntimeError("CodeGraph task stream failed") from input_error[0]
         return_code = ws.returncode
         if type(return_code) is not int:
+            if eof_closed:
+                return 0
             raise RuntimeError("CodeGraph task stream returned no exit status")
         return return_code
     finally:

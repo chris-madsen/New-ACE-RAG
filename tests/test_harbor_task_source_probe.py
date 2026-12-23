@@ -81,11 +81,24 @@ class HarborTaskSourceProbeTest(unittest.TestCase):
                          (42, "ACE_TASK_SOURCE_MISMATCH"), result.stderr)
 
     def test_rejects_different_checkout_root(self) -> None:
-        sibling = Path(self.temp.name) / "other repo"
-        sibling.mkdir()
-        result = self.probe(remoteRoot=str(sibling))
-        self.assertNotEqual(result.returncode, 0)
-        self.assertNotEqual(result.stdout, "ACE_TASK_SOURCE_BOUND")
+        nested = self.root / "subdir"
+        nested.mkdir()
+        result = self.probe(remoteRoot=str(nested))
+        self.assertEqual((result.returncode, result.stdout),
+                         (42, "ACE_TASK_SOURCE_MISMATCH"), result.stderr)
+
+    def test_rejects_replaced_git_repo_missing_base_commit(self) -> None:
+        replaced = Path(self.temp.name) / "replaced repo"
+        replaced.mkdir()
+        subprocess.run(["git", "-C", str(replaced), "init", "-q"], check=True)
+        subprocess.run(["git", "-C", str(replaced), "config", "user.name", "Fixture"], check=True)
+        subprocess.run(["git", "-C", str(replaced), "config", "user.email", "fixture@example.invalid"], check=True)
+        (replaced / "other.py").write_text("x = 1\n")
+        subprocess.run(["git", "-C", str(replaced), "add", "other.py"], check=True)
+        subprocess.run(["git", "-C", str(replaced), "commit", "-qm", "other"], check=True)
+        result = self.probe(remoteRoot=str(replaced))
+        self.assertEqual((result.returncode, result.stdout),
+                         (42, "ACE_TASK_SOURCE_MISMATCH"), result.stderr)
 
 
 class HarborTaskBindingTest(unittest.TestCase):

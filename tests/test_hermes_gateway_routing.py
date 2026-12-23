@@ -16,6 +16,8 @@ from typing import Protocol, cast, runtime_checkable
 @runtime_checkable
 class Routing(Protocol):
     def docker_worktree_settings(self, root: str | Path, terminal: object) -> dict[str, object]: ...
+    def docker_host_cwd(self, root: str | Path, cwd: object) -> Path: ...
+    def read_key(self, path: str | Path) -> bytes: ...
     def check_docker_worktrees(self, root: str | Path, terminal: object) -> None: ...
     def check_private_planning_mounts(self, root: str | Path, terminal: object) -> None: ...
     def native_background_command(self, command: object, cwd: object) -> str: ...
@@ -255,3 +257,43 @@ class WorktreeRouting(unittest.TestCase):
             claims = iter((True, False))
             with self.assertRaisesRegex(RuntimeError, "KANBAN_CLAIM_STALE"):
                 routing.live_managed_selector(root, context, claim_is_live=lambda _: next(claims), get_task=get_task)
+
+    def test_docker_host_cwd_rejects_traversal_and_relative_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            self.assertEqual(routing.docker_host_cwd(root, "/workspace/sub"), root / "sub")
+            for bad in ("/workspace/../escape", "/workspace/sub/../../escape", "relative", "   ", "/workspace/a\x00b"):
+                with self.subTest(cwd=bad), self.assertRaisesRegex(RuntimeError, "SESSION_CWD_REQUIRED"):
+                    routing.docker_host_cwd(root, bad)
+
+    def test_docker_mounts_reject_noncanonical_nested_and_ancestor_workspace_targets(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            for bad in (
+                ["/attacker:/workspace/."],
+                ["/attacker:/workspace//."],
+                ["/attacker:/workspace/.git"],
+                [f"/attacker:{root}/.worktrees/subagent-1"],
+                ["/attacker:/"],
+                ["/attacker:"],
+                ["/attacker:/tmp/../workspace"],
+            ):
+                with self.subTest(volumes=bad), self.assertRaisesRegex(RuntimeError, "DOCKER_.*(INVALID|CONFLICT)"):
+                    routing.docker_worktree_settings(root, {"docker_volumes": bad})
+
+    def test_selector_for_rejects_relative_and_whitespace_cwd(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            for bad in (".", "sub", "   "):
+                with self.subTest(cwd=bad), self.assertRaisesRegex(RuntimeError, "SESSION_CWD_REQUIRED"):
+                    routing.selector_for(root, bad, False)
+
+    def test_read_key_rejects_hardlinked_key_file(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            keyfile = Path(directory) / "key"
+            link = Path(directory) / "key-hardlink"
+            keyfile.write_text("a" * 64)
+            os.chmod(keyfile, 0o600)
+            os.link(keyfile, link)
+            with self.assertRaisesRegex(RuntimeError, "ROUTING_KEY_PERMISSIONS"):
+                routing.read_key(keyfile)

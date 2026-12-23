@@ -53,9 +53,11 @@ def main() -> None:
             changed = SOURCE.replace(b"alphaValue", b"bravoValue").replace(b"alpha_value", b"bravo_value")
             path.write_bytes(changed)
             os.utime(path, ns=(old_stat.st_atime_ns, old_stat.st_mtime_ns))
-            assert path.stat().st_size == old_stat.st_size
-            assert path.stat().st_mtime_ns == old_stat.st_mtime_ns
-            assert subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"]) == head
+            new_stat = path.stat()
+            if (new_stat.st_size != old_stat.st_size
+                    or new_stat.st_mtime_ns != old_stat.st_mtime_ns
+                    or subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"]) != head):
+                raise RuntimeError("Dirty edit did not preserve size, mtime_ns, and HEAD")
             result, after = explore("bravoValue main")
             ok = "bravo_value" in result and "alpha_value" not in result
             print(json.dumps({"before_seconds": before, "after_seconds": after,

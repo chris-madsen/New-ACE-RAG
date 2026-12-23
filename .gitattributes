@@ -1,3 +1,7 @@
 # Preserve exact upstream patch hunk whitespace.
 infra/nix/patches/**/*.patch -whitespace
 infra/patches/**/*.patch -whitespace
+# Ensure Linux LF line endings for scripts, Nix expressions, and upstream patches.
+*.sh text eol=lf
+*.nix text eol=lf
+*.patch text eol=lf
