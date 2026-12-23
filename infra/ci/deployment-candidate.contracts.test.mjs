@@ -26,7 +26,8 @@ test('candidate preparation rejects missing or malformed releases before creatin
   const missingVersionOutput = join(parent, 'missing-version');
   const malformedVersionOutput = join(parent, 'malformed-version');
   try {
-    assert.throws(() => prepareCandidate('promote', '0.9.9', missingVersionOutput), /ENOENT|no such file/);
+    assert.throws(() => prepareCandidate('promote', '0.9.9', missingVersionOutput), /activeVersion exceeds the highest assigned deployment version/);
+    assert.throws(() => prepareCandidate('promote', '0.1.0', missingVersionOutput), /ENOENT|no such file/);
     assert.throws(() => prepareCandidate('promote', '00.2.1', malformedVersionOutput), /Invalid candidate version/);
     assert.equal(existsSync(missingVersionOutput), false);
     assert.equal(existsSync(malformedVersionOutput), false);

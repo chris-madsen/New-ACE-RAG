@@ -13,7 +13,8 @@ import {
 /** @typedef {"codegraph" | "harbor-runner"} ImageName */
 /** @typedef {"none" | "infrastructure" | "business-logic" | "both"} DeploymentImpact */
 /** @typedef {{path: string, sha256: string}} LocalArchiveFile */
-/** @typedef {{availability: string, sourceMainSha: string, files: LocalArchiveFile[]}} LocalControlArchive */
+/** @typedef {{name: string, reference: string, sourceSha?: string}} LocalArchiveImage */
+/** @typedef {{availability: string, sourceMainSha: string, files: LocalArchiveFile[], images?: LocalArchiveImage[]}} LocalControlArchive */
 /** @typedef {{schemaVersion: 1, targetKey: string, version: string, impact: DeploymentImpact, major: number, previousVersion: string, status: "experimental-pre-release", selectedImages: ImageName[], benchmarkEvidencePath?: string, localControlArchive?: LocalControlArchive}} PublicationRequest */
 /** @typedef {{name: ImageName, sourceSha: string, repository: string, digest: string, archiveSha256: string}} ImagePublication */
 /** @typedef {{variant: string, savingsPercent: number}} BenchmarkVariant */
@@ -88,7 +89,33 @@ const decodeRequest = (value) => {
       files.push({ path: entry.path, sha256: entry.sha256 });
     }
     if (files.length === 0 || new Set(files.map((entry) => entry.path)).size !== files.length) throw new TypeError('local control archive file list is empty or duplicated');
-    localControlArchive = { availability: archive.availability, sourceMainSha: archive.sourceMainSha, files };
+    /** @type {LocalArchiveImage[] | undefined} */
+    let images;
+    if (archive.images !== undefined) {
+      if (!Array.isArray(archive.images)) throw new TypeError('local control archive images must be an array');
+      images = [];
+      for (const entry of archive.images) {
+        if (!isRecord(entry) || typeof entry.name !== 'string' || entry.name.length === 0
+          || typeof entry.reference !== 'string' || !/^[^\s@]+@sha256:[a-f0-9]{64}$/u.test(entry.reference)
+          || (entry.sourceSha !== undefined && !isSha(entry.sourceSha))) {
+          throw new TypeError('invalid local control archive image');
+        }
+        images.push({
+          name: entry.name,
+          reference: entry.reference,
+          ...(entry.sourceSha === undefined ? {} : { sourceSha: entry.sourceSha }),
+        });
+      }
+      if (new Set(images.map((entry) => entry.name)).size !== images.length) {
+        throw new TypeError('local control archive image list contains duplicates');
+      }
+    }
+    localControlArchive = {
+      availability: archive.availability,
+      sourceMainSha: archive.sourceMainSha,
+      files,
+      ...(images === undefined ? {} : { images }),
+    };
   }
   return {
     schemaVersion: 1, targetKey: value.targetKey, version: value.version, impact: value.impact,

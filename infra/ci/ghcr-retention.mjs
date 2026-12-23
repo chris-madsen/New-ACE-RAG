@@ -295,11 +295,11 @@ const decodeReleaseImage = (value, label, requireKnownImage = false) => {
 };
 
 /** @param {unknown} value @returns {ReleaseBundle} */
-const decodeReleaseBundle = (value) => {
+export const decodeReleaseBundle = (value) => {
   if (!isRecord(value) || !Array.isArray(value.images)) throw new TypeError('release bundle must contain an images array');
   const images = value.images.map((image, index) => decodeReleaseImage(image, `release image ${index + 1}`, true));
   let localControlArchive;
-  if (value.localControlArchive !== undefined) {
+  if (value.localControlArchive !== undefined && value.localControlArchive !== null) {
     if (!isRecord(value.localControlArchive)) throw new TypeError('local control archive must be an object');
     const archiveImages = value.localControlArchive.images;
     if (archiveImages !== undefined && !Array.isArray(archiveImages)) throw new TypeError('local archive images must be an array');
