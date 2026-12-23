@@ -234,9 +234,11 @@ def workspace_probe_command(binding: Mapping[str, str]) -> str:
     return (
         f'actual_root=$({git} rev-parse --show-toplevel) || {failed}; '
         f'test "$actual_root" = {shlex.quote(root)} || {mismatch}; '
+        f'{git} cat-file -e {base}^{{commit}} 2>/dev/null || {mismatch}; '
         f'base_tree=$({git} rev-parse {base}^{{tree}}) || {failed}; '
         f'test "$base_tree" = {shlex.quote(binding["sourceTree"])} || {mismatch}; '
-        f'{git} merge-base --is-ancestor {base} HEAD || {mismatch}; '
+        f'{git} merge-base --is-ancestor {base} HEAD; status=$?; '
+        f'if [ "$status" -eq 1 ]; then {mismatch}; elif [ "$status" -ne 0 ]; then {failed}; fi; '
         'printf ACE_TASK_SOURCE_BOUND'
     )
 
@@ -273,7 +275,7 @@ def read_task_binding(path: Path, workspace_root: str, task_uid: str | None) -> 
             or not re.fullmatch(r"[a-f0-9-]{36}", binding["taskPodUid"])
             or binding["taskPodUid"] != task_uid
             or not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", binding["sourceCommit"])
-            or not re.fullmatch(r"[a-f0-9]{40}", binding["sourceTree"])):
+            or not re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", binding["sourceTree"])):
         raise RuntimeError(error)
     return binding
 
