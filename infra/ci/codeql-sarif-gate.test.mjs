@@ -167,3 +167,47 @@ test('CodeQL SARIF gate accepts equivalent numeric severities', () => {
   assert.equal(run.status, 1);
   assert.equal(output.verdict, 'HIGH_SECURITY_FINDINGS');
 });
+
+test('CodeQL SARIF gate blocks extraction errors reported in invocation notifications', () => {
+  const { run, output } = runFixture([], [], {
+    runs: [{
+      tool: { driver: { name: 'CodeQL', rules: [] } },
+      invocations: [{
+        executionSuccessful: true,
+        toolExecutionNotifications: [{
+          descriptor: { id: 'py/diagnostics/extraction-errors' },
+          level: 'warning',
+          message: { text: 'syntax error during extraction' },
+          locations: [{ physicalLocation: { artifactLocation: { uri: 'src/broken.py' }, region: { startLine: 4 } } }],
+        }],
+      }],
+      results: [],
+    }],
+  });
+  assert.equal(run.status, 2);
+  assert.equal(output.verdict, 'EXTRACTION_FAILED');
+  assert.equal(objects(output.extractionErrors)[0]?.uri, 'src/broken.py');
+  assert.equal(objects(output.extractionErrors)[0]?.line, 4);
+});
+
+test('CodeQL SARIF gate blocks failed invocations and accepts clean invocations', () => {
+  const failed = runFixture([], [], {
+    runs: [{
+      tool: { driver: { name: 'CodeQL', rules: [] } },
+      invocations: [{ executionSuccessful: false }],
+      results: [],
+    }],
+  });
+  assert.equal(failed.run.status, 2);
+  assert.equal(failed.output.verdict, 'EXTRACTION_FAILED');
+
+  const clean = runFixture([], [], {
+    runs: [{
+      tool: { driver: { name: 'CodeQL', rules: [] } },
+      invocations: [{ executionSuccessful: true, toolExecutionNotifications: [] }],
+      results: [],
+    }],
+  });
+  assert.equal(clean.run.status, 0, clean.run.stderr);
+  assert.equal(clean.output.verdict, 'PASS');
+});

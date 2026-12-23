@@ -7,7 +7,33 @@ if (typeof noFollow !== 'number') {
 }
 
 /** @param {string} path */
+const isCanonicalRelativePath = (path) =>
+  typeof path === 'string' && path.length > 0 && !path.startsWith('/')
+  && !path.includes('\\') && !path.includes('\0')
+  && path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
+
+/** @param {string} path */
+const hasIntermediateSymlink = (path) => {
+  const parts = path.split('/');
+  for (let index = 1; index < parts.length; index += 1) {
+    const prefix = parts.slice(0, index).join('/');
+    if (!prefix) continue;
+    try {
+      const info = lstatSync(prefix);
+      if (info.isSymbolicLink() || !info.isDirectory()) return true;
+    } catch (error) {
+      const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
+      if (code === 'ENOENT' || code === 'ENOTDIR') return false;
+      throw error;
+    }
+  }
+  return false;
+};
+
+/** @param {string} path */
 export const readAuditPathBytes = (path) => {
+  if (typeof path !== 'string' || path.length === 0 || path.includes('\0')) return null;
+  if (!path.startsWith('/') && hasIntermediateSymlink(path)) return null;
   /** @type {number|undefined} */
   let descriptor;
   try {
@@ -16,7 +42,13 @@ export const readAuditPathBytes = (path) => {
     return readFileSync(descriptor);
   } catch (error) {
     const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined;
-    if (code === 'ELOOP') return readlinkSync(path, { encoding: 'buffer' });
+    if (code === 'ELOOP') {
+      try {
+        return readlinkSync(path, { encoding: 'buffer' });
+      } catch {
+        return null;
+      }
+    }
     if (code === 'ENOENT' || code === 'ENOTDIR') return null;
     throw error;
   } finally {
@@ -28,11 +60,12 @@ export const readAuditPathBytes = (path) => {
 // symlinks, active specifications, agent instructions or runtime inputs.
 /** @param {string} path */
 export const isOrdinaryDocumentationPath = (path) =>
-  (path === 'README.md' || /^(?:docs|benchmarks\/reports)\/.+\.(?:md|mdx|rst|txt)$/iu.test(path))
+  isCanonicalRelativePath(path)
+  && (path === 'README.md' || /^(?:docs|benchmarks\/reports)\/.+\.(?:md|mdx|rst|txt)$/iu.test(path))
   && !/(?:^|\/)(?:AGENTS|SKILL|SOUL|TOOLS)\.md$/iu.test(path);
 /** @param {string} path */
 export const isAdvisoryDocumentation = (path) => {
-  if (!isOrdinaryDocumentationPath(path)) return false;
+  if (!isOrdinaryDocumentationPath(path) || hasIntermediateSymlink(path)) return false;
   const info = lstatSync(path);
   return info.isFile() && (info.mode & 0o111) === 0;
 };
