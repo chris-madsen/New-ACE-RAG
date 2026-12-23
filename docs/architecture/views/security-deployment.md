@@ -58,12 +58,12 @@ flowchart TB
     eso["Existing ESO"] --> run
     legacy["Legacy ACE (unchanged)"]
   end
-  vault["Existing OpenBao: separate paths and roles"] --> eso
+  vault["Existing OpenBao: shared subscription OAuth grant + separate paths for new secrets"] --> eso
   vault --> run
   run --> provider["Existing authorized model route"]
   run --> proofs["Protected evidence store"]
 ```
 
-Nix pins host tooling and flake inputs, uv Python dependencies, Node/Rust provider binaries. Reuse existing k3s/containerd, trusted BuildKit, GHCR, Flux/Helm/Kustomize, OpenBao/ESO; don't create another host service or controller. Explicit namespace/release/service-account/secret path ownership. CI has scoped repository rights, not cluster credentials. Reuse legacy release manifest and exact-deployed E2E logic: source SHA, image/chart digest and config identity; verify actual Flux/Helm/pod/containerd identity before and after test. Stable promotion only with protected evidence; failed artifact remains immutable, rollback to last verified stable via protected GitOps, no fictitious rollback on first candidate. Skip docs-only publication; no automatic unchanged rejected-component re-promotion. Inventory dependencies, licenses and SBOM. No actual cluster mutation in A.
+Nix pins host tooling and flake inputs, uv Python dependencies, Node/Rust provider binaries. Reuse existing k3s/containerd, trusted BuildKit, GHCR, Flux/Helm/Kustomize, OpenBao/ESO; don't create another host service or controller. Explicit namespace/release/service-account/secret path ownership (reusing only the owner-authorized single shared subscription OAuth KV record, Lease, and trusted Runner ServiceAccount in `infra/hermes/shared-oauth.json`). CI has scoped repository rights, not cluster credentials. Reuse legacy release manifest and exact-deployed E2E logic: source SHA, image/chart digest and config identity; verify actual Flux/Helm/pod/containerd identity before and after test. Stable promotion only with protected evidence; failed artifact remains immutable, rollback to last verified stable via protected GitOps, no fictitious rollback on first candidate. Skip docs-only publication; no automatic unchanged rejected-component re-promotion. Inventory dependencies, licenses and SBOM. No actual cluster mutation in A.
 
 Standalone local core works without cluster API or DB; same pinned native components and source-policy checks. Runtime provider, deployment and agent-E2E qualification are distinct from build and deterministic verification.

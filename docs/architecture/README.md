@@ -11,7 +11,7 @@ The structure adopts ISO/IEC/IEEE 42010:2022 concepts used by Hybrid-RAG, not a 
 | [Security and deployment views](views/security-deployment.md) | DFD/trust boundaries, worktree and provider isolation, Nix/k3s/GitOps |
 | [Quality and governance views](views/quality-governance.md) | Kanban lifecycle, benchmark design, DbC and fitness functions |
 | [Upstream qualification](../research/architecture-source-evidence.md) | Observed source facts, reusable mechanisms and gaps |
-| [Decision register](../adr/README.md) | Proposed ADRs, alternatives, consequences and status |
+| [Decision register](../adr/README.md) | ADRs (proposed and accepted), alternatives, consequences and status |
 | [AC crosswalk](../../openspec/changes/new-ace-foundation/design.md#acceptance-crosswalk) | All 36 behavioral ACs to owner, interface, decision and oracle |
 | [Repository layout](repository-layout.md) | Target placement; create source modules only with implementation |
 
