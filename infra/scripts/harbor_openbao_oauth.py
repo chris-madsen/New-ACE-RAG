@@ -384,6 +384,30 @@ async def rotate_shared_codex(client: RefreshClient, lease: RefreshLease, reques
                 if rotating:
                     version = await asyncio.to_thread(client.write_pending_refresh, token, version, raw)
                     lease.assert_held()
+                async def commit_store(payload: bytes) -> None:
+                    nonlocal token
+                    lease.assert_held()
+                    if not renew_error:
+                        try:
+                            await asyncio.to_thread(client.write_auth_store, token, version, payload)
+                            return
+                        except OpenBaoError as exc:
+                            if "HTTP 403" not in str(exc):
+                                raise
+                    # Background renewal failed or the OpenBao token expired during a slow OAuth POST.
+                    # Never discard a rotated single-use refresh token while the Lease is still held.
+                    stale_token = token
+                    token = ""
+                    if stale_token:
+                        try:
+                            await asyncio.to_thread(client.revoke, stale_token)
+                        except Exception:
+                            pass
+                    fresh = await asyncio.to_thread(client.login)
+                    token = fresh.token
+                    lease.assert_held()
+                    await asyncio.to_thread(client.write_auth_store, token, version, payload)
+
                 result = await asyncio.to_thread(native_operation, {"operation": "refresh", "row": row, "observed": observed})
                 error = result.get("error", False)
                 if type(error) is not bool:
@@ -393,15 +417,10 @@ async def rotate_shared_codex(client: RefreshClient, lease: RefreshLease, reques
                     # rotation. Other failures can be ambiguous: retain the
                     # durable fence, never replay the old refresh token.
                     if rotating and result.get("code") == "codex_rate_limited":
-                        if renew_error:
-                            raise OpenBaoError("OpenBao refresh token renewal failed") from None
-                        lease.assert_held()
-                        await asyncio.to_thread(client.write_auth_store, token, version, raw)
+                        await commit_store(raw)
                     return result
                 if not _valid_pair(result):
                     raise OpenBaoError("Native refresh returned invalid credentials")
-                if renew_error:
-                    raise OpenBaoError("OpenBao refresh token renewal failed") from None
                 lease.assert_held()
                 if rotating:
                     store = _decode(raw)
@@ -411,7 +430,7 @@ async def rotate_shared_codex(client: RefreshClient, lease: RefreshLease, reques
                               "last_error_message", "last_error_reset_at", "failure_reason", "status_cleared_at"):
                         updated.pop(k, None)
                     _require_object(store.get("credential_pool"))["openai-codex"] = [updated]
-                    await asyncio.to_thread(client.write_auth_store, token, version, _encode(store))
+                    await commit_store(_encode(store))
                     lease.assert_held()
                 elif _pair(result) != _pair(row):
                     raise OpenBaoError("Native refresh unexpectedly rotated a stale observer")

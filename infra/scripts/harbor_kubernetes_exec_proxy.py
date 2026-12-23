@@ -8,6 +8,7 @@ import os
 import queue
 import posixpath
 import re
+import select
 import shlex
 import sys
 import threading
@@ -83,14 +84,14 @@ def validate_pod_object(pod: object, namespace: str, expected_uid: str) -> None:
         run_as_user = _attribute(pod_security, "run_as_user")
     image = _attribute(container, "image")
     volumes = _attribute(spec, "volumes")
-    # Match the non-root CodeGraph task image identity (UID 10001).
+    # Pinned harbor@33e3a17b kubernetes_base.py sets run_as_user=0, run_as_group=0 on direct sandbox pods.
     checks = [
         ("namespace", _attribute(metadata, "namespace") == namespace),
         ("uid", _attribute(metadata, "uid") == expected_uid),
         ("service_account_name", _attribute(spec, "service_account_name") == "new-ace-harbor-task"),
         ("automount_service_account_token", _attribute(spec, "automount_service_account_token") is False),
         ("container_count", container is not None),
-        ("run_as_user", type(run_as_user) is int and run_as_user == 10001),
+        ("run_as_user", type(run_as_user) is int and run_as_user == 0),
         (
             "image_digest",
             container is not None
@@ -179,21 +180,33 @@ def _update(ws: BinaryStream, timeout: float, active_channel: list[int | None] |
     buffered = pending()
     if type(buffered) is not int or buffered < 0:
         raise TypeError("Invalid Kubernetes stream TLS buffer size")
+    channel_state: list[int | None] = active_channel if active_channel is not None else [None]
     if not buffered:
-        ws.update(timeout=timeout)
-        return
+        fileno = _attribute(transport, "fileno")
+        if channel_state[0] is not None and callable(fileno):
+            fd = fileno()
+            if type(fd) is not int or fd < 0:
+                raise TypeError("Invalid Kubernetes stream file descriptor")
+            ready, _, _ = select.select([fd], [], [], timeout)
+            if not ready:
+                return
+        else:
+            ws.update(timeout=timeout)
+            return
 
     # Kubernetes SDK 35.0.0 WSClient.update polls only the underlying fd.
     # Reuse websocket-client's frame decoder and original SDK channel buffers.
     sdk = import_module("kubernetes.stream.ws_client")
     abnf = _attribute(import_module("websocket"), "ABNF")
-    channel_state: list[int | None] = active_channel if active_channel is not None else [None]
+    first_pass = True
     while ws.is_open():
-        buffered = pending()
-        if type(buffered) is not int or buffered < 0:
-            raise TypeError("Invalid Kubernetes stream TLS buffer size")
-        if not buffered:
-            break
+        if not first_pass:
+            buffered = pending()
+            if type(buffered) is not int or buffered < 0:
+                raise TypeError("Invalid Kubernetes stream TLS buffer size")
+            if not buffered:
+                break
+        first_pass = False
         decoded = _method(socket, "recv_data_frame")(True)
         if not isinstance(decoded, tuple):
             raise TypeError("Invalid Kubernetes stream frame")
@@ -269,6 +282,8 @@ def _stdio(ws: BinaryStream, mode: str, *, workspace_root: str | None = None) ->
     sender.start()
     try:
         stdin_eof = False
+        awaiting_response = False
+        idle_polls_after_eof = 0
         while ws.is_open():
             if input_done.is_set() and input_error:
                 raise RuntimeError("CodeGraph task stream failed") from input_error[0]
@@ -281,15 +296,22 @@ def _stdio(ws: BinaryStream, mode: str, *, workspace_root: str | None = None) ->
                     stdin_eof = True
                     break
                 ws.write_stdin(chunk)
+                awaiting_response = True
+                idle_polls_after_eof = 0
             _update(ws, timeout=0.05 if not stdin_eof else 0.25, active_channel=active_channel)
             # SDK reads default to an unbounded wait when a channel is empty.
             output = ws.read_stdout(timeout=0)
             error_output = ws.read_stderr(timeout=0)
             _write_output(sys.stdout.buffer, output)
             _write_output(sys.stderr.buffer, error_output)
-            if mode == "mcp" and stdin_eof and not output and not error_output:
-                eof_closed = True
-                ws.close()
+            if output or error_output:
+                awaiting_response = False
+                idle_polls_after_eof = 0
+            elif mode == "mcp" and stdin_eof and active_channel[0] is None:
+                idle_polls_after_eof += 1
+                if idle_polls_after_eof >= (20 if awaiting_response else 2):
+                    eof_closed = True
+                    ws.close()
         if input_error:
             raise RuntimeError("CodeGraph task stream failed") from input_error[0]
         return_code = ws.returncode

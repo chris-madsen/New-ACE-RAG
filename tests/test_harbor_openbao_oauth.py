@@ -468,5 +468,45 @@ class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
         self.assertGreaterEqual(len(renew_calls), 1)
 
 
+    async def test_rotate_shared_codex_reauthenticates_instead_of_losing_rotated_token_on_renew_failure(self) -> None:
+        from infra.scripts.harbor_openbao_oauth import rotate_shared_codex
+        import time
+
+        logins: list[str] = []
+        writes: list[tuple[str, int]] = []
+        base_client = self.client
+
+        @final
+        class FailingRenewClient:
+            def login(self) -> OpenBaoLogin:
+                tok = f"token-{len(logins) + 1}"
+                logins.append(tok)
+                return OpenBaoLogin(tok, 1, True)
+
+            def read_auth_store(self, token: str) -> tuple[bytes, int]:
+                return base_client.read_auth_store("fixture-openbao-token")
+
+            def write_auth_store(self, token: str, expected_version: int, raw: bytes, /) -> int:
+                writes.append((token, expected_version))
+                return base_client.write_auth_store("fixture-openbao-token", expected_version, raw)
+
+            def write_pending_refresh(self, token: str, expected_version: int, raw: bytes, /) -> int:
+                return base_client.write_pending_refresh("fixture-openbao-token", expected_version, raw)
+
+            def renew(self, token: str) -> OpenBaoLogin:
+                raise OpenBaoError("OpenBao request failed with HTTP 403")
+
+            def revoke(self, token: str) -> None:
+                base_client.revoke("fixture-openbao-token")
+
+        def slow_native(request: dict[str, object]) -> dict[str, object]:
+            time.sleep(0.65)
+            return {"access_token": "rotated-access", "refresh_token": "rotated-refresh"}
+
+        result = await rotate_shared_codex(FailingRenewClient(), self.lock(), self.request(), native_operation=slow_native)
+        self.assertEqual(result["refresh_token"], "rotated-refresh")
+        self.assertEqual(logins, ["token-1", "token-2"])
+        self.assertEqual([tok for tok, _ in writes], ["token-2"])
+
 if __name__ == "__main__":
     unittest.main()

@@ -48,7 +48,7 @@ class TransportTest(unittest.TestCase):
         self.assertNotIn("--global", command)
 
     def test_pod_validation_fails_closed_for_malformed_security_fields(self) -> None:
-        def fixture(run_as_user: object = 10001, volumes: object = None,
+        def fixture(run_as_user: object = 0, volumes: object = None,
                     image: object = "fixture@sha256:" + "a" * 64) -> FixturePodApi:
             return FixturePodApi(SimpleNamespace(
                 metadata=SimpleNamespace(namespace=self.env["ACE_HARBOR_TASK_NAMESPACE"],
@@ -67,7 +67,7 @@ class TransportTest(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "Validated pod reached stream"):
             run("mcp", environment=self.env, api=fixture(), stream_fn=never_connect)
-        for api in (fixture(run_as_user=0), fixture(run_as_user=False), fixture(volumes=False), fixture(image="mutable:latest")):
+        for api in (fixture(run_as_user=10001), fixture(run_as_user=False), fixture(volumes=False), fixture(image="mutable:latest")):
             with self.assertRaisesRegex(RuntimeError, "workspace-only contract"):
                 run("mcp", environment=self.env, api=api, stream_fn=never_connect)
 
@@ -75,7 +75,7 @@ class TransportTest(unittest.TestCase):
         spec_fields: dict[str, object] = {
             "containers": [SimpleNamespace(image="fixture@sha256:" + "a" * 64,
                                            image_pull_policy="IfNotPresent",
-                                           security_context=SimpleNamespace(run_as_user=10001))],
+                                           security_context=SimpleNamespace(run_as_user=0))],
             "service_account_name": "new-ace-harbor-task",
             "automount_service_account_token": False,
             "volumes": None,
@@ -197,3 +197,67 @@ class TransportTest(unittest.TestCase):
         self.assertEqual(ws.received, [b'{"id":1}\n'])
         self.assertEqual(stdout_stream.buffer.getvalue(), b"hello world\n")
         self.assertEqual(ws.sock.pongs, [b"ping-body"])
+
+    def test_mcp_stream_waits_for_delayed_response_after_stdin_eof(self) -> None:
+        @final
+        class DelayedWs:
+            def __init__(self) -> None:
+                self.sock = SimpleNamespace(sock=SimpleNamespace(pending=None))
+                self._connected = True
+                self._polls = 0
+                self._pending_out = b""
+                self.received: list[bytes] = []
+
+            def is_open(self) -> bool:
+                return self._connected
+
+            def update(self, *, timeout: float) -> None:
+                self._polls += 1
+                if self._polls == 3:
+                    self._pending_out = b'{"jsonrpc":"2.0","id":1,"result":{}}\n'
+
+            def write_stdin(self, data: bytes) -> None:
+                self.received.append(data)
+
+            def read_stdout(self, *, timeout: float) -> object:
+                data, self._pending_out = self._pending_out, b""
+                return data
+
+            def read_stderr(self, *, timeout: float) -> object:
+                return b""
+
+            def close(self) -> None:
+                self._connected = False
+
+            @property
+            def returncode(self) -> object:
+                return None
+
+        @final
+        class BufferStream:
+            def __init__(self, data: bytes = b"") -> None:
+                self.buffer = io.BytesIO(data)
+
+        @final
+        class ValidExecApi:
+            def __init__(self, pod: object) -> None:
+                self.pod = pod
+
+            def read_namespaced_pod(self, *, name: str, namespace: str) -> object:
+                return self.pod
+
+            def connect_get_namespaced_pod_exec(self) -> None:
+                return None
+
+        ws = DelayedWs()
+        stdin_stream = BufferStream(b'{"id":1}\n')
+        stdout_stream = BufferStream()
+        stderr_stream = BufferStream()
+        with (
+            patch.object(sys, "stdin", stdin_stream),
+            patch.object(sys, "stdout", stdout_stream),
+            patch.object(sys, "stderr", stderr_stream),
+        ):
+            code = run("mcp", environment=self.env, api=ValidExecApi(self._valid_pod_api().pod), stream_fn=lambda *_a, **_k: ws)
+        self.assertEqual(code, 0)
+        self.assertEqual(stdout_stream.buffer.getvalue(), b'{"jsonrpc":"2.0","id":1,"result":{}}\n')

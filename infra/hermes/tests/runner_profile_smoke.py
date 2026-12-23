@@ -251,7 +251,7 @@ async def check_native_task_execution() -> None:
     pod = SimpleNamespace(metadata=metadata, spec=SimpleNamespace(
         service_account_name="new-ace-harbor-task", automount_service_account_token=False,
         containers=[SimpleNamespace(image="fixture@sha256:" + "a" * 64, image_pull_policy="Never",
-                                    security_context=SimpleNamespace(run_as_user=10001))], volumes=None))
+                                    security_context=SimpleNamespace(run_as_user=0))], volumes=None))
     acquired: list[object] = []
     released: list[object] = []
     calls: list[str] = []
