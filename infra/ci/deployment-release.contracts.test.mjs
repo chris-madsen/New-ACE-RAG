@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import test from 'node:test';
-import { calculateNextDeploymentVersion, classifyDeploymentImpact, allocateDeploymentVersion,
+import { calculateNextDeploymentVersion, classifyDeploymentImpact, combineDeploymentImpacts, allocateDeploymentVersion,
   createInitialReleaseState, validateDeploymentReleaseState, normalizeDeploymentConfigBytes,
   recordDeploymentE2eFailure, recordDeploymentE2ePass, rollbackStateToStable,
   parseDeploymentImpactDeclaration, validateDeploymentImpactDeclaration } from '../deployment/deployment-release.mjs';
@@ -166,4 +166,11 @@ test('runtime behavior and infrastructure changes advance independent counters',
   assert.equal(classifyDeploymentImpact(['infra/hermes/tests/runner_profile_smoke.py']), 'none');
   assert.equal(classifyDeploymentImpact(['infra/hermes/harbor-profile.json','infra/nix/flake.lock']), 'both');
   assert.equal(classifyDeploymentImpact(['infra/deployment/releases/local-k3s/versions/0.1.1.json']), 'none');
+});
+
+test('combineDeploymentImpacts preserves explicit both rules alone and alongside other categories', () => {
+  assert.equal(combineDeploymentImpacts(['both']), 'both');
+  assert.equal(combineDeploymentImpacts(['infrastructure', 'both']), 'both');
+  assert.equal(combineDeploymentImpacts(['business-logic', 'both']), 'both');
+  assert.equal(combineDeploymentImpacts(['none']), 'none');
 });

@@ -84,6 +84,61 @@ for (const file of files) {
       malformedSarif.push({ file, message: 'malformed analysis rule component' });
       continue;
     }
+    if (run.invocations !== undefined) {
+      if (!Array.isArray(run.invocations)) {
+        malformedSarif.push({ file, message: 'analysis invocations must be an array' });
+        continue;
+      }
+      let malformedInvocation = false;
+      for (const rawInvocation of run.invocations) {
+        if (!isRecord(rawInvocation) || typeof rawInvocation.executionSuccessful !== 'boolean') {
+          malformedSarif.push({ file, message: 'malformed analysis invocation record' });
+          malformedInvocation = true;
+          break;
+        }
+        if (!rawInvocation.executionSuccessful) {
+          extractionErrors.push({
+            ruleId: 'codeql/invocation-failed',
+            uri: file,
+            line: null,
+            message: 'CodeQL invocation reported executionSuccessful=false',
+          });
+        }
+        for (const notificationField of ['toolExecutionNotifications', 'toolConfigurationNotifications']) {
+          const rawNotifications = rawInvocation[notificationField];
+          if (rawNotifications === undefined) continue;
+          if (!Array.isArray(rawNotifications)) {
+            malformedSarif.push({ file, message: `${notificationField} must be an array` });
+            malformedInvocation = true;
+            break;
+          }
+          for (const rawNotification of rawNotifications) {
+            if (!isRecord(rawNotification)) {
+              malformedSarif.push({ file, message: `malformed entry in ${notificationField}` });
+              malformedInvocation = true;
+              break;
+            }
+            const descriptorId = string(record(rawNotification.descriptor).id, '');
+            const level = string(rawNotification.level, '');
+            if (descriptorId.includes('diagnostics/extraction-errors') || level === 'error') {
+              const notifLocation = record(record(array(rawNotification.locations)[0]).physicalLocation);
+              const notifUri = string(record(notifLocation.artifactLocation).uri, file);
+              const notifStartLine = record(notifLocation.region).startLine;
+              const notifLine = typeof notifStartLine === 'number' && Number.isInteger(notifStartLine) ? notifStartLine : null;
+              extractionErrors.push({
+                ruleId: descriptorId || `codeql/${notificationField}`,
+                uri: notifUri,
+                line: notifLine,
+                message: string(record(rawNotification.message).text, ''),
+              });
+            }
+          }
+          if (malformedInvocation) break;
+        }
+        if (malformedInvocation) break;
+      }
+      if (malformedInvocation) continue;
+    }
     codeqlRuns += 1;
     const rules = ruleComponents.flatMap(component => array(record(component).rules).map(record));
     for (const rawResult of array(run.results)) {

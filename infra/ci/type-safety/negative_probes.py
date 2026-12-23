@@ -42,9 +42,8 @@ def choose(value: Literal["a", "b"]) -> int:
 /** @type {string} */
 export const bad = 1;
 """) as path:
-        raw = run(["node", "node_modules/typescript-native/bin/tsc", "--ignoreConfig", "--strict",
-                   "--noEmit", "--allowJs", "--checkJs", "--target", "ES2022",
-                   "--module", "NodeNext", str(path)], (0, 1, 2))
+        raw = run(["node", "node_modules/typescript-native/bin/tsc", "-p",
+                   str(QUALITY / "tsconfig.json"), "--pretty", "false"], (0, 1, 2))
         if "TS2322" not in raw or path.name not in raw:
             raise RuntimeError("JavaScript checkJs negative probe did not fail")
 

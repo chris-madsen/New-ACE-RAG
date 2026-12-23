@@ -77,9 +77,19 @@ persistence:
         readOnly: true
   work:
     type: emptyDir
+    sizeLimit: 512Mi
     globalMounts:
       - path: /work
+  tmp:
+    type: emptyDir
+    sizeLimit: 256Mi
+    globalMounts:
       - path: /tmp
+  workspace:
+    type: emptyDir
+    sizeLimit: 16Mi
+    globalMounts:
+      - path: /workspace
   hermes-state:
     type: emptyDir
     medium: Memory

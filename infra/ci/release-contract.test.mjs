@@ -8,6 +8,7 @@ test('exact head and base, observed required check', () => {
   assert.equal(inspectProtectedPullRequest(snapshot), true);
   assert.equal(inspectProtectedPullRequest({...snapshot, checks: []}), false);
   assert.throws(() => inspectProtectedPullRequest({...snapshot, currentHead: base}));
+  assert.equal(inspectProtectedPullRequest({...snapshot, checks: [{name:'verify', bucket:'skipping'}]}), false);
   assert.throws(() => inspectProtectedPullRequest({...snapshot, checks: [{name:'verify', bucket:'fail'}]}));
 });
 test('runtime drift rejects release proof', () => {

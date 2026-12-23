@@ -204,6 +204,18 @@ const explicitImpact = (path) => {
   throw new Error(`unclassified deployment impact path: ${path}`);
 };
 
+/** @param {readonly DeploymentImpact[]} values @returns {DeploymentImpact} */
+export const combineDeploymentImpacts = (values) => {
+  const impacts = new Set(values);
+  if (impacts.has('both')) return 'both';
+  const infrastructure = impacts.has('infrastructure');
+  const logic = impacts.has('business-logic');
+  if (infrastructure && logic) return 'both';
+  if (infrastructure) return 'infrastructure';
+  if (logic) return 'business-logic';
+  return 'none';
+};
+
 /** @param {unknown} changedPaths @returns {DeploymentImpact} */
 export const classifyDeploymentImpact = (changedPaths) => {
   if (!Array.isArray(changedPaths)) throw new TypeError('changed paths must be an array');
@@ -213,13 +225,7 @@ export const classifyDeploymentImpact = (changedPaths) => {
     if (!isRelativeRepositoryPath(path)) throw new TypeError('changed paths must be canonical repository-relative strings');
     paths.push(path);
   }
-  const impacts = new Set(paths.map(explicitImpact));
-  const infrastructure = impacts.has('infrastructure');
-  const logic = impacts.has('business-logic');
-  if (infrastructure && logic) return 'both';
-  if (infrastructure) return 'infrastructure';
-  if (logic) return 'business-logic';
-  return 'none';
+  return combineDeploymentImpacts(paths.map(explicitImpact));
 };
 
 /** @param {unknown} currentVersion @param {unknown} impact @param {unknown} [requestedMajor] @returns {string} */
