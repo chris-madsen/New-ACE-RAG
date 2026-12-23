@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 from collections.abc import Callable
 from typing import cast, final
+import math
 import os
 
 from agent.terminal_env_provider import TerminalEnvironmentProvider
@@ -117,3 +118,26 @@ class NativeDispatchTests(unittest.TestCase):
                     with self.assertRaisesRegex(EnvironmentConnectionError, "exited 7"):
                         provider.create_environment(cwd=str(root), timeout=10)
 
+
+    def test_dispatch_run_bash_forwards_positive_float_timeout_and_rejects_bool(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            fixture = root / "dispatch.py"
+            fixture.write_text(
+                "import os, sys\n"
+                "if sys.argv[2] == 'exec':\n"
+                "    print(os.environ.get('HERMES_SANDBOX_TIMEOUT', ''))\n"
+            )
+            env = DispatchEnvironment(
+                image="", cwd=str(root), timeout=10,
+                program=[sys.executable, str(fixture), str(root)],
+                sync_files=False, persistent=False,
+            )
+            seen: list[str] = []
+            for value in (cast(int, cast(object, 30.2)), cast(int, cast(object, True)), cast(int, cast(object, math.inf))):
+                handle = cast(ProcessHandle, native_method(env, "_run_bash")("true", timeout=value))
+                assert handle.stdout is not None
+                with handle.stdout:
+                    seen.append(handle.stdout.read().strip())
+                self.assertEqual(handle.wait(timeout=10), 0)
+            self.assertEqual(seen, ["31", "120", "120"])

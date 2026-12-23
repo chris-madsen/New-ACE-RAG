@@ -1087,7 +1087,7 @@ def install_execution_binding(root: str | Path, endpoint: object, key: bytes, *,
                 raise RuntimeError("ACE_HERMES_GOAL_AUX_SCOPE_REQUIRED")
             card = require_managed_board(context)
             if card.get("planning"):
-                if active_terminal_backend(False) != "docker":
+                if active_terminal_backend(False, root) != "docker":
                     raise RuntimeError("ACE_HERMES_PLANNING_DOCKER_REQUIRED")
                 check_private_planning_mounts(root, native_config().get("terminal") or {})
             selector = live_selector(context)
