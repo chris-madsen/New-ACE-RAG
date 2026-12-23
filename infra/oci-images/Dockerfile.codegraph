@@ -5,13 +5,14 @@ FROM ${PYTHON_IMAGE}
 COPY codegraph-release.json /tmp/codegraph-release.json
 RUN python3 -c 'import json,urllib.request,hashlib,pathlib; p=json.load(open("/tmp/codegraph-release.json")); b=urllib.request.urlopen(p["url"],timeout=90).read(); assert hashlib.sha256(b).hexdigest()==p["sha256"]; pathlib.Path("/tmp/codegraph.tar.gz").write_bytes(b)' \
  && mkdir /opt/codegraph \
- && tar xzf /tmp/codegraph.tar.gz -C /opt/codegraph --strip-components=1 \
- && rm /tmp/codegraph.tar.gz /tmp/codegraph-release.json \
- && /opt/codegraph/bin/codegraph --version
+ && tar xzf /tmp/codegraph.tar.gz -C /opt/codegraph --strip-components=1 --no-same-owner \
+ && chmod -R a+rX /opt/codegraph \
+ && rm /tmp/codegraph.tar.gz /tmp/codegraph-release.json
 RUN install -d -o 10001 -g 10001 -m 0750 /work
 ENV PATH=/opt/codegraph/bin:$PATH CODEGRAPH_TELEMETRY=0 HOME=/work
 WORKDIR /work
 USER 10001:10001
+RUN /opt/codegraph/bin/codegraph --version
 # Harbor Kubernetes replaces the image CMD with ["sleep", "infinity"] while
 # keeping ENTRYPOINT. An ENTRYPOINT of codegraph would turn the pod keepalive
 # into 'codegraph sleep infinity' and make every benchmark task fail to start.
