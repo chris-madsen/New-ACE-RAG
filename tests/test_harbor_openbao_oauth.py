@@ -431,6 +431,42 @@ class ParallelOAuthTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(lease.released)
             self.assertTrue(lease.closed)
 
+    async def test_rotate_shared_codex_renews_short_ttl_openbao_token_during_refresh(self) -> None:
+        from infra.scripts.harbor_openbao_oauth import rotate_shared_codex
+        import time
+
+        renew_calls: list[str] = []
+        base_client = self.client
+
+        @final
+        class RenewTrackingClient:
+            def login(self) -> OpenBaoLogin:
+                return OpenBaoLogin("fixture-openbao-token", 1, True)
+
+            def read_auth_store(self, token: str) -> tuple[bytes, int]:
+                return base_client.read_auth_store(token)
+
+            def write_auth_store(self, token: str, expected_version: int, raw: bytes, /) -> int:
+                return base_client.write_auth_store(token, expected_version, raw)
+
+            def write_pending_refresh(self, token: str, expected_version: int, raw: bytes, /) -> int:
+                return base_client.write_pending_refresh(token, expected_version, raw)
+
+            def renew(self, token: str) -> OpenBaoLogin:
+                renew_calls.append(token)
+                return OpenBaoLogin(token, 1, True)
+
+            def revoke(self, token: str) -> None:
+                base_client.revoke(token)
+
+        def slow_native(request: dict[str, object]) -> dict[str, object]:
+            time.sleep(0.65)
+            return {"access_token": "new-a", "refresh_token": "new-r"}
+
+        result = await rotate_shared_codex(RenewTrackingClient(), self.lock(), self.request(), native_operation=slow_native)
+        self.assertEqual(result["access_token"], "new-a")
+        self.assertGreaterEqual(len(renew_calls), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

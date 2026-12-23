@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Callable
 import hashlib
 import json
+from types import SimpleNamespace
 import os
 import sys
 import tempfile
@@ -337,6 +338,37 @@ class HarborRoundProfileTests(unittest.TestCase):
         self.assertEqual(failed["stderr"], "task execution failed")
         self.assertEqual(utf8["returnCode"], 0)
         self.assertEqual(utf8["stdout"], "\u043f" * 200000)
+
+
+    def test_dispatch_main_forwards_bounded_timeout(self) -> None:
+        from integrations.hermes.harbor_task_terminal import transport
+        captured: list[dict[str, object]] = []
+
+        def fake_request(_socket: object, value: object, socket_timeout: float, workspace_root: str) -> dict[str, object]:
+            assert isinstance(value, dict)
+            entry = {str(k): v for k, v in cast(dict[object, object], value).items()}
+            entry["socketTimeout"] = socket_timeout
+            entry["root"] = workspace_root
+            captured.append(entry)
+            return {"version": 1, "stdout": "", "stderr": "", "returnCode": 0}
+
+        def read_empty(_n: int) -> bytes:
+            return b""
+
+        stdin_mock = SimpleNamespace(buffer=SimpleNamespace(read=read_empty))
+        with (
+            patch.object(transport, "request_once", side_effect=fake_request),
+            patch.object(sys, "stdin", stdin_mock),
+            patch.dict(os.environ, {
+                "ACE_HARBOR_TASK_SOCKET": "/tmp/fake.sock",
+                "ACE_HARBOR_TASK_WORKSPACE_ROOT": "/workspace/repo",
+                "HERMES_SANDBOX_TIMEOUT": "45",
+            }),
+        ):
+            code = transport.dispatch_main(["exec", "hermes-0123456789abcdef", "echo", "hi"])
+        self.assertEqual(code, 0)
+        self.assertEqual(captured[0]["timeoutSec"], 45)
+        self.assertEqual(captured[0]["socketTimeout"], 55)
 
 
 if __name__ == "__main__":

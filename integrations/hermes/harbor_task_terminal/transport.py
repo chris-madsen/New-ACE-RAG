@@ -323,6 +323,16 @@ def dispatch_main(argv: list[str]) -> int:
     raw = sys.stdin.buffer.read(524289)
     if len(raw) > 524288:
         raise ValueError("dispatch stdin exceeds transport capacity")
+    raw_timeout = os.environ.get("HERMES_SANDBOX_TIMEOUT")
+    if raw_timeout is None or raw_timeout == "":
+        timeout_sec = MAX_TIMEOUT_SECONDS
+    else:
+        if not raw_timeout.isdigit():
+            raise ValueError("invalid dispatch timeout")
+        parsed_timeout = int(raw_timeout)
+        if parsed_timeout <= 0:
+            raise ValueError("invalid dispatch timeout")
+        timeout_sec = min(parsed_timeout, MAX_TIMEOUT_SECONDS)
     # Do not forward Dispatch passthrough values or synchronize host credentials.
     result = request_once(
         os.environ["ACE_HARBOR_TASK_SOCKET"],
@@ -330,10 +340,10 @@ def dispatch_main(argv: list[str]) -> int:
             "version": 1,
             "command": shlex.join(command),
             "cwd": root,
-            "timeoutSec": MAX_TIMEOUT_SECONDS,
+            "timeoutSec": timeout_sec,
             "stdinData": raw.decode("utf-8") if raw else None,
         },
-        MAX_TIMEOUT_SECONDS + 10,
+        timeout_sec + 10,
         workspace_root=root,
     )
     sys.stdout.write(result["stdout"])

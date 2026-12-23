@@ -48,7 +48,7 @@ class TransportTest(unittest.TestCase):
         self.assertNotIn("--global", command)
 
     def test_pod_validation_fails_closed_for_malformed_security_fields(self) -> None:
-        def fixture(run_as_user: object = 0, volumes: object = None,
+        def fixture(run_as_user: object = 10001, volumes: object = None,
                     image: object = "fixture@sha256:" + "a" * 64) -> FixturePodApi:
             return FixturePodApi(SimpleNamespace(
                 metadata=SimpleNamespace(namespace=self.env["ACE_HARBOR_TASK_NAMESPACE"],
@@ -67,7 +67,7 @@ class TransportTest(unittest.TestCase):
 
         with self.assertRaisesRegex(RuntimeError, "Validated pod reached stream"):
             run("mcp", environment=self.env, api=fixture(), stream_fn=never_connect)
-        for api in (fixture(run_as_user=False), fixture(volumes=False), fixture(image="mutable:latest")):
+        for api in (fixture(run_as_user=0), fixture(run_as_user=False), fixture(volumes=False), fixture(image="mutable:latest")):
             with self.assertRaisesRegex(RuntimeError, "workspace-only contract"):
                 run("mcp", environment=self.env, api=api, stream_fn=never_connect)
 
@@ -75,7 +75,7 @@ class TransportTest(unittest.TestCase):
         spec_fields: dict[str, object] = {
             "containers": [SimpleNamespace(image="fixture@sha256:" + "a" * 64,
                                            image_pull_policy="IfNotPresent",
-                                           security_context=SimpleNamespace(run_as_user=0))],
+                                           security_context=SimpleNamespace(run_as_user=10001))],
             "service_account_name": "new-ace-harbor-task",
             "automount_service_account_token": False,
             "volumes": None,
