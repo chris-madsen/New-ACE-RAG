@@ -71,7 +71,7 @@ Every AC maps to its proposed owner and decision, intended seam, provisional res
 | AC-023 | Platform | 007 | artifact/release | T | lock/config and isolation | standalone + exact k3s run |
 | AC-024 | CE | 002 | language matrix | L | unsupported/prerequisite cases | real language engines Linux/WSL |
 | AC-025 | Platform | 006 | approved model route | T | deny/no fallback/least privilege | actual final-send evidence |
-| AC-026 | Platform | 007 | provenance | T | pin/license and no duplicate runtime | actual release artifact |
+| AC-026 | Platform | 007, 009 | provenance | T | pin/license, strict types, fitness and no duplicate runtime | actual release artifact and type-safety gates |
 | AC-027 | EP | 007 | optional providers absent | G | no mandatory external dependency | standalone foundation without extensions |
 | AC-028 | CE | 002 | canonical exact read | G | escape, same-metadata race, bytes roundtrip | real source isolation |
 | AC-029 | CE | 002 | coverage/cancel | G | failed required source, late/stale outcome | native restart/cancellation |
