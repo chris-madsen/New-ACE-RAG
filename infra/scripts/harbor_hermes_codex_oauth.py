@@ -1001,7 +1001,14 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         if "\x00" in workspace_root or not workspace_root.startswith("/workspace/") or str(Path(workspace_root)) != workspace_root or ".." in Path(workspace_root).parts:
             raise ValueError("Invalid task workspace root")
         anchor = Path(workspace_root)
-        if not anchor.exists() and not anchor.is_symlink():
+        current = Path("/workspace")
+        if current.is_symlink():
+            raise ValueError("Invalid task workspace root")
+        for part in anchor.relative_to(current).parts:
+            current = current / part
+            if current.is_symlink() or (current.exists() and not current.is_dir()):
+                raise ValueError("Invalid task workspace root")
+        if not anchor.exists():
             anchor.mkdir(parents=True, mode=0o700, exist_ok=True)
             os.chmod(anchor, 0o500)
         return workspace_root

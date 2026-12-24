@@ -5,6 +5,7 @@ metadata:
   labels:
     app.kubernetes.io/part-of: new-ace
     ace-harbor-sandbox: candidate
-    pod-security.kubernetes.io/enforce: restricted
+    # Pinned harbor@33e3a17b direct task pods set runAsUser: 0; enforce baseline so pod creation succeeds while auditing restricted.
+    pod-security.kubernetes.io/enforce: baseline
     pod-security.kubernetes.io/audit: restricted
     pod-security.kubernetes.io/warn: restricted
