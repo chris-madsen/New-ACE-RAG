@@ -43,7 +43,7 @@ fi
 jq -e --arg task "$task" --arg sha "$sha" '.record.worktreePath == $task and .record.headSha == $sha and (.record.riftriStateDirectory | type == "string")' <<<"$allocation"
 test "$(git -C "$task" rev-parse HEAD)" = "$sha"
 test -z "$(git -C "$task" status --porcelain)"
-ACE_WORKTREE_LIFECYCLE_PR_JSON="$(jq -cn --arg head "$sha" '[{number:1,headRefName:"codex/actual-ace",baseRefName:"main",state:"MERGED",headRefOid:$head}]')"
+ACE_WORKTREE_LIFECYCLE_PR_JSON="$(jq -cn --arg head "$sha" '[{number:1,title:"Actual ACE readiness fixture",headRefName:"codex/actual-ace",baseRefName:"main",state:"MERGED",mergedAt:"2026-01-01T00:00:00Z",headRefOid:$head}]')"
 export ACE_WORKTREE_LIFECYCLE_PR_JSON
 node "$ace/infra/worktrees/git-worktree-lifecycle.mjs" cleanup --task-id actual-ace --json | jq -e '.deletedLocalBranch == true and .remoteBranchTouched == false'
 test ! -e "$task"
