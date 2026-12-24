@@ -22,7 +22,7 @@ pkgs.rustPlatform.buildRustPackage {
   '';
   postInstall = ''
     mkdir -p "$out/share/ace-riftri"
-    printf '%s\n' e9530ec24dbc513d6c617af4935a6f8195d98213 > "$out/share/ace-riftri/upstream-commit"
+    printf '%s\n' ${riftri-src.rev} > "$out/share/ace-riftri/upstream-commit"
   '';
   meta = {
     homepage = "https://github.com/assistant-ui/riftri";

@@ -33,3 +33,21 @@ test('readAuditPathBytes and isAdvisoryDocumentation refuse intermediate directo
     rmSync(outside, { recursive: true, force: true });
   }
 });
+
+test('readAuditPathBytes refuses dot-dot traversal and absolute paths', () => {
+  const previous = process.cwd();
+  const root = mkdtempSync(join(tmpdir(), 'ace-audit-trav-'));
+  const outside = mkdtempSync(join(tmpdir(), 'ace-audit-abs-'));
+  try {
+    mkdirSync(join(root, 'docs'), { recursive: true });
+    writeFileSync(join(root, 'top.txt'), 'top\n');
+    writeFileSync(join(outside, 'abs.txt'), 'abs\n');
+    process.chdir(root);
+    assert.equal(readAuditPathBytes('docs/../top.txt'), null);
+    assert.equal(readAuditPathBytes(join(outside, 'abs.txt')), null);
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+});

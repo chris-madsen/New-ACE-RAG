@@ -12,6 +12,8 @@ from http.client import HTTPResponse
 import json
 import os
 from pathlib import Path
+import posixpath
+import stat
 import shlex
 import shutil
 import subprocess
@@ -46,7 +48,9 @@ def profile_guidance(previous: str) -> str:
 def private_dir(path: str | Path) -> Path:
     path = Path(path)
     path.mkdir(parents=True, mode=0o700, exist_ok=True)
-    if path.is_symlink() or not path.is_dir() or path.stat().st_uid != os.getuid():
+    info = path.lstat()
+    if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+            or (stat.S_IMODE(info.st_mode) & 0o077) != 0):
         raise RuntimeError("Invalid pnpm state directory")
     return path.resolve(strict=True)
 
@@ -106,6 +110,8 @@ def prepare_distribution(state: str | Path, archive: str | Path | None = None) -
                 temporary.unlink(missing_ok=True)
     verify_archive(cached)
     package = state / ("pnpm-" + VERSION)
+    if package.is_symlink():
+        raise RuntimeError("Invalid pinned pnpm distribution path")
     if not package.exists():
         with tempfile.TemporaryDirectory(dir=state) as directory:
             with tarfile.open(cached, "r:gz") as source:
@@ -130,16 +136,36 @@ def prepare_distribution(state: str | Path, archive: str | Path | None = None) -
     if launcher.is_symlink() or (launcher.exists() and not launcher.is_file()):
         raise RuntimeError("Invalid pnpm launcher")
     # Use the stock terminal image's Node. Mount the actual distribution read-only.
-    launcher.write_text("#!/bin/sh\nexec node " + shlex.quote(str(entry)) + ' "$@"\n')
-    launcher.chmod(0o755)
+    script = ("#!/bin/sh\nexec node " + shlex.quote(str(entry)) + ' "$@"\n').encode("utf-8")
+    with tempfile.NamedTemporaryFile(dir=state, prefix=".pnpm-launcher-", delete=False) as output:
+        temp_launcher = Path(output.name)
+        try:
+            _ = output.write(script)
+            output.flush()
+            os.fsync(output.fileno())
+            os.chmod(temp_launcher, 0o700)
+            os.replace(temp_launcher, launcher)
+        finally:
+            temp_launcher.unlink(missing_ok=True)
     return package, launcher
+
+
+def _canonical_mount_target(target: str) -> str:
+    if not target or not target.startswith("/") or "\x00" in target or ".." in Path(target).parts:
+        raise RuntimeError("Invalid Docker volume")
+    normalized = posixpath.normpath(target)
+    return "/" + normalized.lstrip("/") if normalized.startswith("//") else normalized
 
 
 def docker_settings(terminal: Mapping[str, object], store: str | Path, cache: str | Path,
                     distribution: str | Path, launcher: str | Path) -> dict[str, object]:
+    for item in (store, cache, distribution, launcher):
+        text = str(item)
+        if not text or ":" in text or "\x00" in text:
+            raise RuntimeError("Invalid pnpm mount path")
     required = [f"{store}:{store}", f"{cache}:{cache}",
                 f"{distribution}:{distribution}:ro", f"{launcher}:/usr/local/bin/pnpm:ro"]
-    targets = {value.split(":")[1] for value in required}
+    targets = {_canonical_mount_target(value.split(":")[1]) for value in required}
     extra: list[str] = []
     volumes = terminal.get("docker_volumes")
     if volumes is None:
@@ -149,9 +175,12 @@ def docker_settings(terminal: Mapping[str, object], store: str | Path, cache: st
     for value in cast("list[object] | tuple[object, ...]", volumes):
         if value in required:
             continue
-        if not isinstance(value, str) or ":" not in value:
+        if not isinstance(value, str) or "\x00" in value:
             raise RuntimeError("Invalid Docker volume")
-        if value.split(":")[1].rstrip("/") in targets:
+        parts = value.split(":")
+        if len(parts) not in (2, 3) or not parts[0] or not parts[1]:
+            raise RuntimeError("Invalid Docker volume")
+        if _canonical_mount_target(parts[1]) in targets:
             raise RuntimeError("Conflicting pnpm Docker mount")
         extra.append(value)
     raw_env = terminal.get("docker_env")

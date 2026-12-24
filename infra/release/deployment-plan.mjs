@@ -223,7 +223,7 @@ export const updateDeploymentImageDigest = (targetKey, image, digest, sourceSha)
   }
   // The committed deployment map is read only in a trusted, clean checkout.
   // Read and inspect the same descriptor, never check a pathname then reopen it.
-  if (realpathSync(dirname(digestPath)) !== dirname(digestPath)) {
+  if (realpathSync(dirname(digestPath)) !== resolve(realpathSync(root), dirname(target.digestFile))) {
     throw new Error('digest file has a symlinked parent');
   }
   const fd = openSync(digestPath, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
@@ -258,7 +258,7 @@ export const updateDeploymentImageDigest = (targetKey, image, digest, sourceSha)
 /** @param {string} variableName @returns {RegExp} */
 const sourceMarker = (variableName) => {
   if (!/^[A-Z][A-Z0-9_]*$/u.test(variableName)) throw new TypeError('invalid image source variable');
-  return new RegExp('^([ \\t]*' + variableName + ':[ \\t]*)"([a-f0-9]{40})"([ \\t]*)$', 'gmu');
+  return new RegExp('^([ \\t]*' + variableName + ':[ \\t]*)"([a-f0-9]{40})"([ \\t]*\\r?)$', 'gmu');
 };
 
 /** @param {string} source @param {string} variableName @param {string} sourceSha @returns {string} */
