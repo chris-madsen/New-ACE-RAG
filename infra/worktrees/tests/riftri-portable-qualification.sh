@@ -87,7 +87,7 @@ task="$(ACE_TASK_WORKTREE_BACKEND=riftri node "$ace/infra/worktrees/git-worktree
 jq -e --arg path "$root/task" '.record.worktreePath == $path and (.record.riftriStateDirectory | type == "string")' <<<"$task"
 riftri worktree list --json | jq -e --arg b "$backend" --arg path "$root/task" '.worktrees | any(.backend == $b and .path == $path)'
 head="$(git -C "$root/task" rev-parse HEAD)"
-ACE_WORKTREE_LIFECYCLE_PR_JSON="$(jq -cn --arg head "$head" '[{number:1,headRefName:"codex/riftri-fixture",baseRefName:"main",state:"MERGED",headRefOid:$head}]')"
+ACE_WORKTREE_LIFECYCLE_PR_JSON="$(jq -cn --arg head "$head" '[{number:1,title:"Riftri portable qualification fixture",headRefName:"codex/riftri-fixture",baseRefName:"main",state:"MERGED",mergedAt:"2026-01-01T00:00:00Z",headRefOid:$head}]')"
 export ACE_WORKTREE_LIFECYCLE_PR_JSON
 printf 'private\n' > "$root/task/source.txt"
 if node "$ace/infra/worktrees/git-worktree-lifecycle.mjs" cleanup --task-id riftri-fixture --json; then
