@@ -114,6 +114,35 @@ class HarborTaskTerminalTransportTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(cancelled.wait(), 1)
         self.assertEqual(response["returnCode"], 124)
 
+    async def test_client_disconnect_cancels_active_harbor_exec(self) -> None:
+        import socket
+
+        started = asyncio.Event()
+        cancelled = asyncio.Event()
+
+        async def execute(command: str, cwd: str, timeout_sec: float, stdin_data: bytes | None) -> object:
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                cancelled.set()
+
+        await self.broker.close()
+        self.broker = HarborTaskExecBroker(self.socket, execute)
+        await self.broker.start()
+        payload = json.dumps({
+            "version": 1, "command": "sleep 60", "cwd": "/workspace",
+            "timeoutSec": 60, "stdinData": None,
+        }, separators=(",", ":")).encode() + b"\n"
+        conn = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            conn.connect(str(self.socket))
+            conn.sendall(payload)
+            await asyncio.wait_for(started.wait(), 2)
+        finally:
+            conn.close()
+        await asyncio.wait_for(cancelled.wait(), 2)
+
     async def test_broker_shutdown_cancels_active_request_without_returning_success(self) -> None:
         started = asyncio.Event()
         cancelled = asyncio.Event()

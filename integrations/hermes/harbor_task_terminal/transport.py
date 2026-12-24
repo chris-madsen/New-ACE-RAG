@@ -209,11 +209,20 @@ class HarborTaskExecBroker:
                 "returnCode": 2,
             }
         else:
+            exec_task: asyncio.Task[object] = asyncio.create_task(
+                asyncio.wait_for(self.execute(command, cwd, timeout, stdin), timeout)
+            )
+            disconnect_task: asyncio.Task[bytes] = asyncio.create_task(reader.read(1))
             try:
+                done, _ = await asyncio.wait(
+                    {exec_task, disconnect_task}, return_when=asyncio.FIRST_COMPLETED
+                )
+                if disconnect_task in done and exec_task not in done:
+                    # Client disconnected (or sent unexpected extra bytes) before completion:
+                    # cancel the remote command so it cannot race with subsequent turns.
+                    return
                 try:
-                    result = await asyncio.wait_for(
-                        self.execute(command, cwd, timeout, stdin), timeout
-                    )
+                    result = exec_task.result()
                 except TimeoutError:
                     result = {
                         "stdout": "",
@@ -228,6 +237,14 @@ class HarborTaskExecBroker:
                     "stderr": "task execution failed",
                     "returnCode": 1,
                 }
+            finally:
+                for task in (exec_task, disconnect_task):
+                    if not task.done():
+                        task.cancel()
+                    try:
+                        await task
+                    except BaseException:
+                        pass
         try:
             wire = json.dumps(response, separators=(",", ":"), ensure_ascii=False).encode() + b"\n"
             # JSON escaping can exceed the raw stdout/stderr limit.
@@ -266,7 +283,6 @@ def request_once(
         conn.settimeout(timeout_seconds)
         conn.connect(str(socket_path))
         conn.sendall(payload)
-        conn.shutdown(socket.SHUT_WR)
         chunks = bytearray()
         maximum = MAX_OUTPUT_BYTES * 2 + 1024
         while True:
