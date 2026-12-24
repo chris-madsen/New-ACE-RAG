@@ -16,6 +16,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import logging
+import math
 import os
 import shlex
 import shutil
@@ -168,7 +169,7 @@ class DispatchEnvironment(BaseEnvironment):
         Profile-scoped names the active scope lacks are unset inside the sandbox."""
         values, unset_names = resolve_passthrough_env()
         cmd = self._exec_argv(bash_argv(prepend_unset(cmd_string, unset_names), login))
-        timeout_sec = timeout if type(timeout) is int and timeout > 0 else 120
+        timeout_sec = math.ceil(timeout) if type(timeout) in (int, float) and math.isfinite(timeout) and timeout > 0 else 120
         env = {
             **self._job_env("exec"),
             **values,

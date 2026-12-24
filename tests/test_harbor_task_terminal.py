@@ -371,5 +371,31 @@ class HarborRoundProfileTests(unittest.TestCase):
         self.assertEqual(captured[0]["socketTimeout"], 55)
 
 
+    def test_broker_start_preserves_process_umask_and_accepts_symlinked_private_parent(self) -> None:
+        async def noop_backend(command: str, cwd: str, timeout: float, stdin: bytes | None) -> dict[str, object]:
+            return {"stdout": "", "stderr": "", "return_code": 0}
+
+        async def run_check() -> tuple[int, int]:
+            with tempfile.TemporaryDirectory(prefix="ace-term-") as directory:
+                real_dir = Path(directory) / "real"
+                real_dir.mkdir(mode=0o700)
+                link_dir = Path(directory) / "link"
+                link_dir.symlink_to(real_dir)
+                before_umask = os.umask(0o022)
+                os.umask(before_umask)
+                broker = HarborTaskExecBroker(link_dir / "broker.sock", noop_backend)
+                await broker.start()
+                try:
+                    after_umask = os.umask(0o022)
+                    os.umask(after_umask)
+                    sock_mode = (link_dir / "broker.sock").lstat().st_mode & 0o777
+                    return after_umask - before_umask, sock_mode
+                finally:
+                    await broker.close()
+
+        delta, sock_mode = asyncio.run(run_check())
+        self.assertEqual(delta, 0)
+        self.assertEqual(sock_mode, 0o600)
+
 if __name__ == "__main__":
     unittest.main()

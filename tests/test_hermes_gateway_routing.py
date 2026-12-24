@@ -18,6 +18,7 @@ class Routing(Protocol):
     def docker_worktree_settings(self, root: str | Path, terminal: object) -> dict[str, object]: ...
     def docker_host_cwd(self, root: str | Path, cwd: object) -> Path: ...
     def read_key(self, path: str | Path) -> bytes: ...
+    def active_terminal_backend(self, child: bool, root: str | Path | None = None) -> str: ...
     def check_docker_worktrees(self, root: str | Path, terminal: object) -> None: ...
     def check_private_planning_mounts(self, root: str | Path, terminal: object) -> None: ...
     def native_background_command(self, command: object, cwd: object) -> str: ...
@@ -297,3 +298,24 @@ class WorktreeRouting(unittest.TestCase):
             os.link(keyfile, link)
             with self.assertRaisesRegex(RuntimeError, "ROUTING_KEY_PERMISSIONS"):
                 routing.read_key(keyfile)
+
+    def test_active_terminal_backend_docker_requires_root_and_accepts_valid_root(self) -> None:
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            settings = routing.docker_worktree_settings(root, {})
+            fake_config = SimpleNamespace(load_config_readonly=lambda: {"terminal": settings})
+            fake_terminal = SimpleNamespace(_session_scope=lambda: SimpleNamespace(env_type="docker"))
+
+            def fake_import(name: str) -> object:
+                if name == "hermes_cli.config":
+                    return fake_config
+                if name == "tools.terminal_tool":
+                    return fake_terminal
+                raise ImportError(name)
+
+            with patch.object(routing, "import_module", side_effect=fake_import):
+                self.assertEqual(routing.active_terminal_backend(False, root), "docker")
+                with self.assertRaisesRegex(RuntimeError, "DOCKER_WORKTREE_CONFIG_REQUIRED"):
+                    routing.active_terminal_backend(False)

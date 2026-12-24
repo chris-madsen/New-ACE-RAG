@@ -128,18 +128,16 @@ class HarborTaskExecBroker:
         ):
             raise RuntimeError("broker socket path already in use")
         self.socket_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        parent_info = self.socket_path.parent.lstat()
+        parent_info = self.socket_path.parent.stat()
         if not stat.S_ISDIR(parent_info.st_mode) or parent_info.st_uid != os.getuid():
             raise RuntimeError("broker socket parent must be an owner-private directory")
         os.chmod(self.socket_path.parent, 0o700)
-        previous_umask = os.umask(0o177)
-        try:
-            self.server = await asyncio.start_unix_server(
-                self._handle, path=str(self.socket_path), limit=MAX_REQUEST_BYTES + 1
-            )
-            os.chmod(self.socket_path, 0o600)
-        finally:
-            os.umask(previous_umask)
+        # Parent is already owner-only (0700), preventing non-owner connects without
+        # mutating the process-global umask across an asyncio yield point.
+        self.server = await asyncio.start_unix_server(
+            self._handle, path=str(self.socket_path), limit=MAX_REQUEST_BYTES + 1
+        )
+        os.chmod(self.socket_path, 0o600)
         info = self.socket_path.lstat()
         if not stat.S_ISSOCK(info.st_mode):
             await self.close()
