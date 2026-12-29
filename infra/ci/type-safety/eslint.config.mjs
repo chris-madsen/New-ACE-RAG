@@ -18,6 +18,6 @@ export default [{ ignores: ['**/node_modules/**', '**/.venv/**', '**/dist/**', '
     '@typescript-eslint/no-unsafe-type-assertion': 'error',
     '@typescript-eslint/no-non-null-assertion': 'error',
     '@typescript-eslint/switch-exhaustiveness-check': 'error',
-    '@typescript-eslint/ban-ts-comment': ['error', { 'ts-expect-error': 'allow-with-description', 'ts-ignore': true, 'ts-nocheck': true }],
+    '@typescript-eslint/ban-ts-comment': ['error', { 'ts-expect-error': true, 'ts-ignore': true, 'ts-nocheck': true }],
   },
 }];

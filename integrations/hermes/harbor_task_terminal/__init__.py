@@ -364,6 +364,17 @@ def register(ctx: object) -> None:
             except (KeyError, OSError, RuntimeError):
                 return False
 
+        def check_requirements(self, config: dict[str, object]) -> bool:
+            return super().check_requirements(config) and self.is_available()
+
+        def probe(self) -> tuple[str, str]:
+            status, detail = super().probe()
+            if status != "ready":
+                return (status, detail)
+            if not self.is_available():
+                return ("needs_setup", "Harbor task binding or broker socket is unavailable.")
+            return ("ready", "")
+
         def create_environment(self, *, cwd: str, timeout: int, task_id: str = "default",
                                image: str | None = None, container_config: Mapping[str, object] | None = None,
                                **kwargs: object) -> DispatchEnvironment:

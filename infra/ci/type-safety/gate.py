@@ -146,7 +146,8 @@ def validate_baseline(allowed: Ledger, base: str | None) -> None:
         if additions(allowed, old):
             raise RuntimeError("Legacy allowances may shrink, never increase")
     # New suppression comments are not a way around the type-safety gate.
-    diff = run(["git", "diff", "--unified=0", base, "--", "*.py", "*.pyi", "*.ts", "*.js", "*.mjs", "*.cjs", "*.mts", "*.cts", "*.tsx", "*.jsx"])
+    diff_base = run(["git", "merge-base", base, "HEAD"]).strip()
+    diff = run(["git", "diff", "--unified=0", diff_base, "--", "*.py", "*.pyi", "*.ts", "*.js", "*.mjs", "*.cjs", "*.mts", "*.cts", "*.tsx", "*.jsx"])
     check_suppression_diff(diff)
 
 

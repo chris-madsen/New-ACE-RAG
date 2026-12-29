@@ -426,5 +426,50 @@ class HarborRoundProfileTests(unittest.TestCase):
         self.assertEqual(delta, 0)
         self.assertEqual(sock_mode, 0o600)
 
+    def test_harbor_provider_check_requirements_and_probe_require_task_availability(self) -> None:
+        from types import ModuleType
+        from typing import Protocol
+        from integrations.hermes import harbor_task_terminal as plugin
+
+        class FakeBaseProvider:
+            pass
+
+        class ProviderChecks(Protocol):
+            def check_requirements(self, config: dict[str, object]) -> bool: ...
+            def probe(self) -> tuple[str, str]: ...
+
+        agent_mod = ModuleType("agent")
+        provider_mod = ModuleType("agent.terminal_env_provider")
+        provider_mod.__dict__["TerminalEnvironmentProvider"] = FakeBaseProvider
+        agent_mod.__dict__["terminal_env_provider"] = provider_mod
+        providers: list[object] = []
+
+        @final
+        class FakeContext:
+            def register_terminal_environment_provider(self, provider: object) -> object:
+                providers.append(provider)
+                return None
+
+            def register_hook(self, name: str, callback: object) -> object:
+                return None
+
+        with patch.dict(sys.modules, {
+            "agent": agent_mod,
+            "agent.terminal_env_provider": provider_mod,
+        }):
+            plugin.register(FakeContext())
+            self.assertEqual(len(providers), 1)
+            provider = cast(ProviderChecks, providers[0])
+            with patch.dict(os.environ, {}, clear=False):
+                os.environ.pop(plugin.SOCKET_ENV, None)
+                self.assertFalse(provider.check_requirements({}))
+                status, detail = provider.probe()
+                self.assertEqual(status, "needs_setup")
+                self.assertIn("Harbor task binding", detail)
+            with patch.object(provider, "is_available", return_value=True):
+                self.assertTrue(provider.check_requirements({}))
+                self.assertEqual(provider.probe(), ("ready", ""))
+
+
 if __name__ == "__main__":
     unittest.main()
