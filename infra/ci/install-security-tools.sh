@@ -21,7 +21,7 @@ install_tarball() {
   extracted="${tmp}/extracted"
   mkdir -p "${extracted}"
 
-  curl --fail --location --silent --show-error "${url}" -o "${archive}"
+  curl --proto '=https' --tlsv1.2 --fail --location --silent --show-error --retry 3 --retry-delay 2 --retry-all-errors --connect-timeout 15 --max-time 120 "${url}" -o "${archive}"
   printf '%s  %s\n' "${expected_sha256}" "${archive}" | sha256sum --check --status
   tar -xzf "${archive}" -C "${extracted}"
 
