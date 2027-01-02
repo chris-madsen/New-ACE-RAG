@@ -325,13 +325,25 @@ def _stdio(ws: BinaryStream, mode: str, *, workspace_root: str | None = None) ->
             ws.close()
 
 
+def load_kubernetes_config(environment: dict[str, str]) -> None:
+    config_module = import_module("kubernetes.config")
+    if environment.get("KUBERNETES_SERVICE_HOST") and environment.get("KUBERNETES_SERVICE_PORT"):
+        _method(config_module, "load_incluster_config")()
+        return
+    kubeconfig = environment.get("KUBECONFIG")
+    if kubeconfig:
+        _method(config_module, "load_kube_config")(config_file=kubeconfig)
+    else:
+        _method(config_module, "load_kube_config")()
+
+
 def run(mode: str, *, tool: str | None = None, environment: dict[str, str] | None = None,
         api: object = None, stream_fn: Callable[..., object] | None = None) -> int:
     env = dict(os.environ if environment is None else environment)
     namespace, pod_name, pod_uid = _identity(env)
     command = remote_command(mode, env, tool)
     if api is None or stream_fn is None:
-        _method(import_module("kubernetes.config"), "load_incluster_config")()
+        load_kubernetes_config(env)
         api = _method(import_module("kubernetes.client"), "CoreV1Api")()
         stream_fn = _method(import_module("kubernetes.stream"), "stream")
     validate_pod(api, namespace, pod_name, pod_uid)

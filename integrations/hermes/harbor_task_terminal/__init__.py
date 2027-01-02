@@ -14,7 +14,7 @@ import threading
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, cast, final, runtime_checkable
 
-from .transport import request_once
+from .transport import SUBAGENT_POD_ISOLATION_ENV, request_once
 
 if TYPE_CHECKING:
     from .upstream_dispatch.dispatch_env import DispatchEnvironment
@@ -305,11 +305,12 @@ def register(ctx: object) -> None:
         supports_streams: bool = False
 
         def settings(self) -> dict[str, object]:
+            isolated = os.environ.get(SUBAGENT_POD_ISOLATION_ENV) == "1"
             return {
                 "program": [sys.executable, str(Path(__file__).with_name("transport.py"))],
                 "sync_files": False,
                 "disposable": False,
-                "spawn_timeout": 30,
+                "spawn_timeout": 120 if isolated else 30,
             }
 
         @property
@@ -321,6 +322,7 @@ def register(ctx: object) -> None:
             return frozenset({
                 "OPENAI_API_KEY", "HERMES_AUTH_JSON_PATH", "BAO_ADDR", "BAO_TOKEN",
                 "VAULT_TOKEN", "KUBECONFIG", SOCKET_ENV, ROUND_PROFILE_ENV,
+                SUBAGENT_POD_ISOLATION_ENV,
                 "HERMES_OBSERVE_REQUEST_COMPONENTS",
             })
 
@@ -380,13 +382,45 @@ def register(ctx: object) -> None:
                                **kwargs: object) -> DispatchEnvironment:
             if not self.is_available():
                 raise RuntimeError("ACE_HARBOR_TASK_BINDING_INVALID")
+            remote_root = self.default_cwd
+            effective_cwd = (
+                cwd
+                if cwd == remote_root or cwd.startswith(remote_root.rstrip("/") + "/")
+                else remote_root
+            )
+            effective_task_id = task_id
+            if os.environ.get(SUBAGENT_POD_ISOLATION_ENV) == "1":
+                is_child = False
+                try:
+                    delegation_ctx = import_module("agent.delegation_context")
+                    checker = cast(object, getattr(delegation_ctx, "is_delegated_child_context", None))
+                    is_child = callable(checker) and bool(checker())
+                except ImportError:
+                    is_child = False
+                if not is_child:
+                    effective_task_id = "primary"
             # Harbor owns the pod lifecycle. Dispatch owns the native shell.
-            return super().create_environment(cwd=cwd, timeout=timeout, task_id=task_id,
+            return super().create_environment(cwd=effective_cwd, timeout=timeout, task_id=effective_task_id,
                                               image=image, container_config=container_config, **kwargs)
 
     ctx.register_terminal_environment_provider(HarborTaskTerminalProvider())
 
     def ensure_remote_environment(*, task_id: str, **_kwargs: object) -> None:
+        # When Kubernetes subagent pod isolation is enabled, give each delegated
+        # child its own isolated task override so Dispatch allocates a dedicated
+        # sandbox ID (and dedicated ephemeral k3s pod) instead of aliasing the
+        # parent's pod.
+        if os.environ.get(SUBAGENT_POD_ISOLATION_ENV) == "1" and task_id:
+            try:
+                delegation_ctx = import_module("agent.delegation_context")
+                is_child = cast(object, getattr(delegation_ctx, "is_delegated_child_context", None))
+                if callable(is_child) and bool(is_child()):
+                    terminal_mod = import_module("tools.terminal_tool")
+                    register_override = cast(object, getattr(terminal_mod, "register_task_env_overrides", None))
+                    if callable(register_override):
+                        register_override(task_id, {"env_type": "ace_harbor_task"})
+            except ImportError:
+                pass
         # MCP may be the first call. Let Hermes's own spillover code see the
         # active sandbox instead of treating an uninitialized backend as local.
         native = import_module("tools.terminal_tool_lifecycle")

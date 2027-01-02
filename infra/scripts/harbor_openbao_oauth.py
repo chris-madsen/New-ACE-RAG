@@ -286,9 +286,10 @@ def native_auth_operation(request: dict[str, object]) -> dict[str, object]:
     import subprocess
     env = dict(os.environ)
     env.pop("ACE_HARBOR_SHARED_OAUTH_ID", None)
+    hermes_python = env.get("ACE_HERMES_PYTHON") or "/opt/hermes/bin/python"
     try:
         process = subprocess.run(
-            ["/opt/hermes/bin/python", "-I", "-c", _NATIVE_AUTH_OPERATION],
+            [hermes_python, "-I", "-c", _NATIVE_AUTH_OPERATION],
             input=json.dumps(request), text=True, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, env=env, timeout=75, check=False)
         result = _object(cast(object, json.loads(process.stdout)))
@@ -698,7 +699,16 @@ async def _refresh_main(request: dict[str, object]) -> dict[str, object]:
     if request.get("id") != os.environ.get("ACE_HARBOR_SHARED_OAUTH_ID"):
         raise OpenBaoError("Shared refresh is not bound to the active Runner")
     configuration = _sdk_method(kube_client, "Configuration")()
-    _sdk_method(kube_config, "load_incluster_config")(client_configuration=configuration)
+    if os.environ.get("KUBERNETES_SERVICE_HOST") and os.environ.get("KUBERNETES_SERVICE_PORT"):
+        _sdk_method(kube_config, "load_incluster_config")(client_configuration=configuration)
+    else:
+        kubeconfig = os.environ.get("KUBECONFIG")
+        if kubeconfig:
+            _sdk_method(kube_config, "load_kube_config")(
+                config_file=kubeconfig, client_configuration=configuration
+            )
+        else:
+            _sdk_method(kube_config, "load_kube_config")(client_configuration=configuration)
     api_client = _sdk_method(kube_client, "ApiClient")(configuration=configuration)
     api = _sdk_method(kube_client, "CoordinationV1Api")(api_client=api_client)
     lock = _sdk_method(lease_module, "KubernetesLeaseLock")(api, os.environ["ACE_HARBOR_TRUSTED_NAMESPACE"],

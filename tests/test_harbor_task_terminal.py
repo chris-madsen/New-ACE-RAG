@@ -470,6 +470,107 @@ class HarborRoundProfileTests(unittest.TestCase):
                 self.assertTrue(provider.check_requirements({}))
                 self.assertEqual(provider.probe(), ("ready", ""))
 
+    def test_v2_isolated_sandbox_routing_and_cleanup(self) -> None:
+        from integrations.hermes.harbor_task_terminal.transport import (
+            SUBAGENT_POD_ISOLATION_ENV,
+            dispatch_main,
+            validate_broker_request,
+        )
+
+        events: list[tuple[str, str, str]] = []
+        closed = False
+
+        @final
+        class FakeSandboxHandler:
+            async def spawn(self, sandbox: str, timeout: float) -> object:
+                del timeout
+                events.append(("spawn", sandbox, ""))
+                return {"stdout": "", "stderr": "", "return_code": 0}
+
+            async def execute(
+                self,
+                sandbox: str,
+                command: str,
+                cwd: str,
+                timeout: float,
+                stdin_data: bytes | None,
+            ) -> object:
+                del cwd, timeout, stdin_data
+                events.append(("exec", sandbox, command))
+                return {"stdout": f"{sandbox}:{command}\n", "stderr": "", "return_code": 0}
+
+            async def delete(self, sandbox: str, timeout: float) -> object:
+                del timeout
+                events.append(("delete", sandbox, ""))
+                return {"stdout": "", "stderr": "", "return_code": 0}
+
+            async def close(self) -> None:
+                nonlocal closed
+                closed = True
+
+        async def noop_exec(
+            _command: str, _cwd: str, _timeout: float, _stdin: bytes | None
+        ) -> object:
+            raise AssertionError("v2 request should route through sandbox_handler")
+
+        with self.assertRaises(ValueError):
+            validate_broker_request({
+                "version": 2,
+                "operation": "spawn",
+                "sandbox": "bad-id",
+                "command": "",
+                "cwd": "/workspace",
+                "timeoutSec": 10,
+                "stdinData": None,
+            })
+        with self.assertRaises(ValueError):
+            validate_broker_request({
+                "version": 2,
+                "operation": "spawn",
+                "sandbox": "hermes-0123456789abcdef",
+                "command": "echo nope",
+                "cwd": "/workspace",
+                "timeoutSec": 10,
+                "stdinData": None,
+            })
+
+        def read_empty(_n: int) -> bytes:
+            return b""
+
+        async def run_isolated() -> tuple[int, int, int]:
+            with tempfile.TemporaryDirectory(prefix="ace-v2-") as directory:
+                sock = Path(directory) / "broker.sock"
+                broker = HarborTaskExecBroker(
+                    sock, noop_exec, sandbox_handler=FakeSandboxHandler()
+                )
+                await broker.start()
+                try:
+                    sandbox = "hermes-0123456789abcdef"
+                    env = {
+                        "ACE_HARBOR_TASK_SOCKET": str(sock),
+                        "ACE_HARBOR_TASK_WORKSPACE_ROOT": "/workspace",
+                        SUBAGENT_POD_ISOLATION_ENV: "1",
+                    }
+                    stdin_mock = SimpleNamespace(buffer=SimpleNamespace(read=read_empty))
+                    with patch.dict(os.environ, env, clear=False), patch.object(sys, "stdin", stdin_mock):
+                        rc_spawn = await asyncio.to_thread(dispatch_main, ["spawn", sandbox])
+                        rc_exec = await asyncio.to_thread(dispatch_main, ["exec", sandbox, "echo", "hi"])
+                        rc_del = await asyncio.to_thread(dispatch_main, ["delete", sandbox])
+                    return rc_spawn, rc_exec, rc_del
+                finally:
+                    await broker.close()
+
+        self.assertEqual(asyncio.run(run_isolated()), (0, 0, 0))
+        self.assertEqual(
+            events,
+            [
+                ("spawn", "hermes-0123456789abcdef", ""),
+                ("exec", "hermes-0123456789abcdef", "echo hi"),
+                ("delete", "hermes-0123456789abcdef", ""),
+            ],
+        )
+        self.assertTrue(closed)
+
 
 if __name__ == "__main__":
     unittest.main()

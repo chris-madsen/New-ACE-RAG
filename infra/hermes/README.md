@@ -53,6 +53,15 @@ The inherited legacy workspace and ContextEngine options are not part of the
 new Runner interface. Public Gin live qualification uses the owner-approved
 direct route with an explicit trusted manifest `egressScope: public-reference`; private-source final-send authorization is a separate gate.
 
+## Host-native Harbor execution and k3s subagent isolation
+
+For local development and benchmarking on Linux/WSL without running Hermes inside a Docker/OCI Runner container or requiring DinD:
+
+- `infra/scripts/run-harbor-host-benchmark.sh` runs pinned Harbor (`33e3a17b`) and pinned Hermes (`9527545`) natively on the host (`ACE_HARBOR_HOST_MODE=1`) against isolated `k3s` task pods (`deny-all` NetworkPolicy, `automountServiceAccountToken: false`, digest-pinned task image).
+- Host mode stages `HERMES_HOME`, `auth.json`, and the Unix exec broker socket only inside a private `0700` `tmpfs` directory (verified via `/proc/self/mountinfo`), authenticates to local OpenBao with a short-lived minted `ace-harbor-controller` SA JWT, and coordinates OAuth updates via the existing `ace-harbor-oauth-refresh` Kubernetes `Lease`.
+- `harbor_kubernetes_exec_proxy.py` and `harbor_openbao_oauth.py` load `KUBECONFIG` when running outside a pod while retaining in-cluster config inside sealed containers.
+- When `--delegation` (`delegation_enabled: true` / `subagent_pod_isolation: true`) is enabled, `integrations/hermes/harbor_task_terminal` gives each delegated Hermes subagent its own Dispatch sandbox ID and `infra/scripts/harbor_subagent_pods.py` provisions an isolated ephemeral `k3s` pod per subagent in the same `deny-all` task namespace (bounded by `max_subagent_pods`, deleted on sandbox teardown and broker close).
+
 ## Qualification
 
 Run `bash infra/hermes/qualify.sh HERMES_CHECKOUT HERMES_PYTHON` with the exact

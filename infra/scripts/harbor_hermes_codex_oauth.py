@@ -11,6 +11,7 @@ Harbor task behavior must be established by the corresponding exact-head E2E.
 from __future__ import annotations
 
 import asyncio
+import atexit
 import base64
 import copy
 from importlib import import_module
@@ -22,6 +23,7 @@ import shlex
 import subprocess
 import shutil
 import stat
+import sys
 import tempfile
 import time
 import textwrap
@@ -36,13 +38,152 @@ from pydantic import Field, field_validator
 from harbor.agents.installed.hermes import Hermes, HermesOptions
 from harbor.environments.base import BaseEnvironment, ExecResult
 from harbor.models.agent.context import AgentContext
-from integrations.hermes.harbor_task_terminal.transport import HarborTaskExecBroker
+from integrations.hermes.harbor_task_terminal.transport import (
+    SUBAGENT_POD_ISOLATION_ENV,
+    HarborTaskExecBroker,
+)
 from scripts.harbor_oauth_lease import KubernetesLeaseLock
 from scripts.harbor_native_usage import validate_native_usage
 from scripts.harbor_openbao_oauth import OpenBaoClient, OpenBaoOAuthStoreSession, single_codex_row
+from .harbor_subagent_pods import KubernetesSubagentPodPool
 
 
 NATIVE_CODEX_ENDPOINT = "https://chatgpt.com/backend-api/codex"
+_PINNED_HERMES_REVISION = "9527545eb284651cfa73297a1893a90a905c0d7c"
+_PINNED_HERMES_TREE = "7ed95bd203e9610e4d58ae1654364fb09ff0196e"
+
+
+@dataclass(frozen=True, slots=True)
+class RunnerLayout:
+    is_host_mode: bool
+    ace_root: Path
+    hermes_config_root: Path
+    scripts_root: Path
+    plugin_source: Path
+    hermes_source_root: Path
+    hermes_python: Path
+    hermes_bin: Path
+    harbor_python: Path
+    pythonpath: str
+    runtime_dir: Path
+    work_dir: Path
+    run_manifest_path: Path
+    path_env: str
+
+    @property
+    def hermes_home(self) -> Path:
+        return self.runtime_dir / "hermes"
+
+    @property
+    def task_socket(self) -> Path:
+        return self.runtime_dir / "task.sock"
+
+
+def _is_host_mode(env: Mapping[str, str], script_path: Path | None = None) -> bool:
+    explicit = env.get("ACE_HARBOR_HOST_MODE")
+    if explicit == "1":
+        return True
+    if explicit == "0":
+        return False
+    base = (script_path or Path(__file__)).resolve().parents[1]
+    return not (base / "runtime-manifest.json").is_file()
+
+
+def _resolve_runner_layout(
+    env: Mapping[str, str],
+    script_path: Path | None = None,
+    *,
+    host_runtime_dir: Path | None = None,
+) -> RunnerLayout:
+    resolved_script = (script_path or Path(__file__)).resolve()
+    scripts_root = resolved_script.parent
+    host_mode = _is_host_mode(env, resolved_script)
+    if not host_mode:
+        ace_root = resolved_script.parents[1]
+        return RunnerLayout(
+            is_host_mode=False,
+            ace_root=ace_root,
+            hermes_config_root=ace_root / "hermes",
+            scripts_root=scripts_root,
+            plugin_source=ace_root / "integrations/hermes/harbor_task_terminal",
+            hermes_source_root=Path("/src/hermes"),
+            hermes_python=Path("/opt/hermes/bin/python"),
+            hermes_bin=Path("/opt/hermes/bin/hermes"),
+            harbor_python=Path("/opt/harbor/bin/python"),
+            pythonpath="/opt/ace",
+            runtime_dir=Path("/run/ace"),
+            work_dir=Path("/work"),
+            run_manifest_path=Path(env.get("ACE_HARBOR_RUN_MANIFEST") or "/input/run-manifest.json"),
+            path_env="/opt/hermes/bin:/opt/harbor/bin:/usr/local/bin:/usr/bin:/bin",
+        )
+    repo_candidate = scripts_root.parents[1] if len(scripts_root.parents) >= 2 else scripts_root.parent
+    ace_root = (
+        repo_candidate
+        if (repo_candidate / "integrations/hermes/harbor_task_terminal").is_dir()
+        else scripts_root.parent
+    )
+    hermes_config_root = (
+        ace_root / "infra/hermes"
+        if (ace_root / "infra/hermes").is_dir()
+        else ace_root / "hermes"
+    )
+    raw_hermes_python = env.get("ACE_HERMES_PYTHON")
+    raw_hermes_bin = env.get("ACE_HERMES_BIN")
+    if raw_hermes_python:
+        hermes_python = Path(raw_hermes_python)
+        hermes_bin = Path(raw_hermes_bin) if raw_hermes_bin else hermes_python.with_name("hermes")
+    elif raw_hermes_bin:
+        hermes_bin = Path(raw_hermes_bin)
+        hermes_python = hermes_bin.with_name("python")
+    else:
+        found_hermes = shutil.which("hermes")
+        hermes_bin = Path(found_hermes) if found_hermes else Path("/opt/hermes/bin/hermes")
+        hermes_python = hermes_bin.with_name("python")
+    harbor_python = Path(env.get("ACE_HARBOR_PYTHON") or sys.executable)
+    hermes_source_root = Path(env.get("ACE_HERMES_SOURCE_ROOT") or "/src/hermes")
+    raw_runtime_dir = env.get("ACE_HARBOR_RUNTIME_DIR")
+    if raw_runtime_dir:
+        runtime_dir = Path(raw_runtime_dir)
+    elif host_runtime_dir is not None:
+        runtime_dir = host_runtime_dir
+    else:
+        runtime_dir = Path("/dev/shm")
+    raw_work_dir = env.get("ACE_HARBOR_WORK_DIR")
+    work_dir = Path(raw_work_dir) if raw_work_dir else runtime_dir / "work"
+    pythonpath_entries = [str(ace_root)]
+    if scripts_root.parent != ace_root:
+        pythonpath_entries.append(str(scripts_root.parent))
+    base_path = env.get("PATH") or "/usr/local/bin:/usr/bin:/bin"
+    path_env = os.pathsep.join([str(hermes_bin.parent), str(harbor_python.parent), base_path])
+    return RunnerLayout(
+        is_host_mode=True,
+        ace_root=ace_root,
+        hermes_config_root=hermes_config_root,
+        scripts_root=scripts_root,
+        plugin_source=ace_root / "integrations/hermes/harbor_task_terminal",
+        hermes_source_root=hermes_source_root,
+        hermes_python=hermes_python,
+        hermes_bin=hermes_bin,
+        harbor_python=harbor_python,
+        pythonpath=os.pathsep.join(pythonpath_entries),
+        runtime_dir=runtime_dir,
+        work_dir=work_dir,
+        run_manifest_path=Path(env.get("ACE_HARBOR_RUN_MANIFEST") or "/input/run-manifest.json"),
+        path_env=path_env,
+    )
+
+
+def _supports_shared_parallel_refresh(layout: RunnerLayout) -> bool:
+    if layout.is_host_mode:
+        return False
+    helper = Path("/opt/ace/scripts/harbor_openbao_oauth.py")
+    python = Path("/opt/harbor/bin/python")
+    return (
+        layout.hermes_home == Path("/run/ace/hermes")
+        and helper.is_file()
+        and not helper.is_symlink()
+        and python.is_file()
+    )
 
 def _yaml_call(name: str, *args: object, **kwargs: object) -> object:
     method = cast(object, getattr(import_module("yaml"), name, None))
@@ -109,8 +250,8 @@ def _verify_runtime_payload(ace_root: Path, hermes_root: Path) -> None:
         manifest = _read_runtime_object(manifest_path)
         pin = _read_runtime_object(ace_root / "hermes/native-runtime.json")
         valid = (type(manifest["schemaVersion"]) is int and manifest["schemaVersion"] == 3
-                 and pin["hermesRevision"] == "9527545eb284651cfa73297a1893a90a905c0d7c"
-                 and pin["hermesTree"] == "7ed95bd203e9610e4d58ae1654364fb09ff0196e"
+                 and pin["hermesRevision"] == _PINNED_HERMES_REVISION
+                 and pin["hermesTree"] == _PINNED_HERMES_TREE
                  and manifest["hermesRevision"] == pin["hermesRevision"]
                  and not manifest_path.is_symlink())
         files = _runtime_hashes(manifest["files"])
@@ -123,6 +264,20 @@ def _verify_runtime_payload(ace_root: Path, hermes_root: Path) -> None:
         valid = False
     if not valid:
         raise RuntimeError("Harbor Runner runtime manifest does not match its pinned payload")
+
+
+def _verify_host_hermes_source(hermes_config_root: Path, hermes_root: Path) -> None:
+    try:
+        pin = _read_runtime_object(hermes_config_root / "native-runtime.json")
+        valid = (
+            pin["hermesRevision"] == _PINNED_HERMES_REVISION
+            and pin["hermesTree"] == _PINNED_HERMES_TREE
+            and _matches_runtime_hashes(hermes_root, _runtime_hashes(pin["sourceSha256"]))
+        )
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError):
+        valid = False
+    if not valid:
+        raise RuntimeError("Pinned host Hermes runtime source does not match native-runtime.json")
 
 
 def _runtime_version_matches(raw: object, version: str) -> bool:
@@ -294,6 +449,9 @@ class HermesCodexOAuthOptions(HermesOptions):
     compression_threshold_tokens: int | None = Field(default=None, gt=0)
     tool_search_mode: Literal["off"] = "off"
     codegraph_enabled: bool = False
+    delegation_enabled: bool = False
+    subagent_pod_isolation: bool = False
+    max_subagent_pods: int = Field(default=4, ge=1, le=16)
     ace_workspace_root: str = Field(default="/workspace/trpc")
 
 
@@ -310,6 +468,7 @@ class HermesCodexOAuth(Hermes):
     _native_usage_before_run: NativeTotals | None
     _last_hermes_stderr: str
     _last_run_was_resume: bool
+    _host_runtime_dir: Path | None
 
     def __init__(self, logs_dir: Path, prompt_template_path: Path | str | None = None,
                  version: str | None = None, extra_env: dict[str, str] | None = None,
@@ -322,9 +481,20 @@ class HermesCodexOAuth(Hermes):
         self._native_usage_before_run = None
         self._native_session_id = None
         self._last_hermes_stderr = ""
+        self._host_runtime_dir = None
         if version is not None:
             self._version = version
             self._version_was_pinned = True
+
+    def _layout(self) -> RunnerLayout:
+        host_runtime_dir = cast(Path | None, getattr(self, "_host_runtime_dir", None))
+        if _is_host_mode(os.environ) and not os.environ.get("ACE_HARBOR_RUNTIME_DIR") and host_runtime_dir is None:
+            created = Path(tempfile.mkdtemp(prefix="ace-harbor-", dir="/dev/shm"))
+            os.chmod(created, 0o700)
+            self._host_runtime_dir = created
+            atexit.register(shutil.rmtree, created, True)
+            host_runtime_dir = created
+        return _resolve_runner_layout(os.environ, host_runtime_dir=host_runtime_dir)
 
     def _runner_options(self) -> HermesCodexOAuthOptions:
         options = self.options
@@ -336,6 +506,7 @@ class HermesCodexOAuth(Hermes):
         return 'export PATH="$HOME/.local/bin:$PATH"; hermes --version'
 
     def _runtime_environment(self, extra: Mapping[str, str] | None = None) -> dict[str, str]:
+        layout = self._layout()
         env = os.environ.copy()
         for name in ("BAO_TOKEN", "VAULT_TOKEN", "ACE_HARBOR_OPENBAO_TOKEN",
                      "HERMES_AUTH_JSON_PATH", "OPENAI_API_KEY", "HERMES_CODEX_BASE_URL",
@@ -343,9 +514,10 @@ class HermesCodexOAuth(Hermes):
                      "ACE_HARBOR_ROUND_PROFILE_PATH", "HERMES_OBSERVE_REQUEST_COMPONENTS"):
             env.pop(name, None)
         env.update({
-            "HERMES_HOME": "/run/ace/hermes",
-            "PYTHONPATH": "/opt/ace",
-            "PATH": "/opt/hermes/bin:/opt/harbor/bin:/usr/local/bin:/usr/bin:/bin",
+            "HERMES_HOME": str(layout.hermes_home),
+            "PYTHONPATH": layout.pythonpath,
+            "PATH": layout.path_env,
+            "ACE_HERMES_PYTHON": str(layout.hermes_python),
         })
         if extra:
             env.update(extra)
@@ -362,11 +534,16 @@ class HermesCodexOAuth(Hermes):
 
     @classmethod
     def verify_runner_image(cls) -> None:
+        if _is_host_mode(os.environ):
+            layout = _resolve_runner_layout(os.environ)
+            _verify_host_hermes_source(layout.hermes_config_root, layout.hermes_source_root)
+            return
         _verify_runtime_payload(Path(__file__).resolve().parents[1], Path("/src/hermes"))
 
     async def _requested_runtime_is_installed(self, environment: BaseEnvironment) -> bool:
         if self._requested_version is None:
             return False
+        layout = self._layout()
         env = self._runtime_environment()
         program = (
             "from hermes_cli.version_info import get_version_info; "
@@ -377,7 +554,7 @@ class HermesCodexOAuth(Hermes):
         try:
             result = await asyncio.to_thread(
                 subprocess.run,
-                ["/opt/hermes/bin/python", "-I", "-c", program],
+                [str(layout.hermes_python), "-I", "-c", program],
                 capture_output=True, text=True, timeout=30, check=True, env=env,
             )
             info = cast(object, json.loads(result.stdout))
@@ -406,9 +583,8 @@ class HermesCodexOAuth(Hermes):
             if not (configured_env.get(name) or os.environ.get(name)):
                 raise ValueError(f"Trusted Harbor Runner requires {name}")
 
-    @staticmethod
-    def _native_runtime_program(program: str, args: list[str] | None = None) -> list[str]:
-        return ["/opt/hermes/bin/python", "-I", "-c", program, *(args or [])]
+    def _native_runtime_program(self, program: str, args: list[str] | None = None) -> list[str]:
+        return [str(self._layout().hermes_python), "-I", "-c", program, *(args or [])]
 
     async def _verify_native_profile(self, env: dict[str, str], *, recover_quota: bool = False) -> None:
         """Verify the fixed direct native route; optionally let Hermes recover a cooldown inside the OAuth Lease."""
@@ -573,23 +749,35 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
 
 
     @staticmethod
-    def _assert_memory_runtime() -> None:
+    def _assert_memory_runtime(target: Path = Path("/run/ace")) -> None:
+        resolved = str(target.resolve())
+        best_mount = ""
+        best_fstype = ""
         for line in Path("/proc/self/mountinfo").read_text().splitlines():
             before, sep, after = line.partition(" - ")
             fields, tail = before.split(), after.split()
-            if sep and len(fields) > 4 and tail and fields[4] == "/run/ace" and tail[0] == "tmpfs":
-                return
-        raise RuntimeError("Hermes OAuth profile must reside on the Runner tmpfs")
+            if not (sep and len(fields) > 4 and tail):
+                continue
+            mount = fields[4].replace("\\040", " ")
+            matches = resolved == mount or resolved.startswith(mount.rstrip("/") + "/")
+            if matches and len(mount) >= len(best_mount):
+                best_mount = mount
+                best_fstype = tail[0]
+        if best_fstype == "tmpfs":
+            return
+        raise RuntimeError("Hermes OAuth profile must reside on a tmpfs mount")
 
     def _prepare_trusted_profile(self, config_yaml: str, *, resume: bool) -> Path:
-        self._assert_memory_runtime()
-        home = Path("/run/ace/hermes")
+        layout = self._layout()
+        self._assert_memory_runtime(layout.runtime_dir)
+        layout.runtime_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        os.chmod(layout.runtime_dir, 0o700)
+        home = layout.hermes_home
         home.mkdir(mode=0o700, parents=True, exist_ok=True)
         if home.is_symlink() or not home.is_dir():
             raise RuntimeError("Trusted Hermes profile is not a private directory")
         os.chmod(home, 0o700)
-        ace_root = Path(__file__).resolve().parents[1]
-        plugin_source = ace_root / "integrations/hermes/harbor_task_terminal"
+        plugin_source = layout.plugin_source
         plugin_target = home / "plugins/ace_harbor_task"
         plugin_target.mkdir(mode=0o700, parents=True, exist_ok=True)
         for name in ("__init__.py", "plugin.yaml", "transport.py"):
@@ -621,12 +809,15 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
 
     def _stage_task_binding(
         self, task: Mapping[str, object],
-        workspace_root: str, *, profile_home: Path = Path("/run/ace/hermes"),
-        run_manifest_path: Path = Path("/input/run-manifest.json"),
+        workspace_root: str, *, profile_home: Path | None = None,
+        run_manifest_path: Path | None = None,
     ) -> None:
+        layout = self._layout()
+        resolved_profile_home = layout.hermes_home if profile_home is None else profile_home
+        resolved_manifest = layout.run_manifest_path if run_manifest_path is None else run_manifest_path
         try:
-            manifest_root = run_manifest_path.parent.resolve(strict=True)
-            manifest_path = run_manifest_path.resolve(strict=True)
+            manifest_root = resolved_manifest.parent.resolve(strict=True)
+            manifest_path = resolved_manifest.resolve(strict=True)
             manifest_path.relative_to(manifest_root)
             manifest_stat = manifest_path.stat(follow_symlinks=False)
             if not stat.S_ISREG(manifest_stat.st_mode):
@@ -648,7 +839,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         task_uid = task.get("uid")
         if not isinstance(task_uid, str) or not task_uid:
             raise RuntimeError("Pinned Harbor task pod UID is unavailable")
-        task_binding_path = profile_home / "plugins/ace_harbor_task/task-binding.json"
+        task_binding_path = resolved_profile_home / "plugins/ace_harbor_task/task-binding.json"
         self._write_private_artifact(task_binding_path, json.dumps({
             "hostRoot": "/workspace",
             "remoteRoot": workspace_root,
@@ -701,7 +892,8 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             lease_api, namespace,
             identity=(runner_uid + ":" + task_uid) if runner_uid else None,
         )
-        return OpenBaoOAuthStoreSession(client, lock, Path("/run/ace/hermes/auth.json"))
+        layout = self._layout()
+        return OpenBaoOAuthStoreSession(client, lock, layout.hermes_home / "auth.json")
 
     async def _execute_task_command(
         self, environment: object, identity: Mapping[str, object],
@@ -715,6 +907,10 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         if _native_task_attribute(native, "_compose_mode") is not False:
             raise RuntimeError("Trusted Hermes requires a single-container Harbor task")
         command_environment = copy.copy(native)
+        target_pod = identity.get("pod")
+        pod_slot = "pod_name"
+        if isinstance(target_pod, str) and target_pod:
+            setattr(command_environment, pod_slot, target_pod)
         client_slot = "_core_api"
         client = await _native_task_lifecycle(native, "_acquire_client")
         setattr(command_environment, client_slot, client)
@@ -775,6 +971,68 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             result = await environment.exec(command=command, cwd=cwd, timeout_sec=timeout_sec)
         return _task_exec_result(result)
 
+    async def _hydrate_workspace_archive(
+        self,
+        environment: object,
+        identity: Mapping[str, object],
+        workspace_root: str,
+        archive_path: Path,
+    ) -> None:
+        """Stage a verified host repository tarball into an isolated deny-all task pod."""
+        info = archive_path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_size <= 0 or info.st_size > 128 * 1024 * 1024:
+            raise RuntimeError("Host workspace archive is invalid or exceeds size limit")
+        native = _native_task_environment(environment)
+        if _native_task_attribute(native, "_compose_mode") is not False:
+            raise RuntimeError("Trusted Hermes requires a single-container Harbor task")
+        command_environment = copy.copy(native)
+        target_pod = identity.get("pod")
+        pod_slot = "pod_name"
+        if isinstance(target_pod, str) and target_pod:
+            setattr(command_environment, pod_slot, target_pod)
+        client_slot = "_core_api"
+        client = await _native_task_lifecycle(native, "_acquire_client")
+        setattr(command_environment, client_slot, client)
+        try:
+            from scripts.harbor_kubernetes_exec_proxy import validate_pod_object
+            api = _pod_api(_native_task_attribute(command_environment, "_api"))
+            namespace, pod_name, expected_uid = (
+                identity.get("namespace"), identity.get("pod"), identity.get("uid"))
+            if (not isinstance(namespace, str) or not namespace
+                    or not isinstance(pod_name, str) or not pod_name
+                    or not isinstance(expected_uid, str) or not expected_uid):
+                raise RuntimeError("Harbor task Kubernetes identity is malformed")
+            pod = await asyncio.to_thread(api.read_namespaced_pod, name=pod_name, namespace=namespace)
+            if _pod_uid(pod) != expected_uid:
+                raise RuntimeError("Harbor task pod was replaced before workspace staging")
+            validate_pod_object(pod, namespace, expected_uid)
+            remote_dir = "/tmp/ace-workspace-stage-" + uuid.uuid4().hex
+            remote_archive = remote_dir + "/workspace.tar"
+            mkdir_res = _task_exec_result(await command_environment.exec(
+                command="mkdir -m 700 -p -- " + shlex.quote(remote_dir) + " " + shlex.quote(workspace_root),
+                cwd="/tmp", timeout_sec=60,
+            ))
+            if mkdir_res["return_code"] != 0:
+                raise RuntimeError("Failed to prepare workspace directory in task pod")
+            try:
+                await command_environment.upload_file(archive_path, remote_archive)
+                extract_res = _task_exec_result(await command_environment.exec(
+                    command="tar -xf " + shlex.quote(remote_archive) + " -C " + shlex.quote(workspace_root),
+                    cwd="/tmp", timeout_sec=120,
+                ))
+                if extract_res["return_code"] != 0:
+                    raise RuntimeError("Failed to extract workspace archive in task pod")
+            finally:
+                try:
+                    await command_environment.exec(
+                        command="rm -f -- " + shlex.quote(remote_archive) + " && rmdir -- " + shlex.quote(remote_dir),
+                        cwd="/tmp", timeout_sec=30,
+                    )
+                except Exception:
+                    pass
+        finally:
+            await _native_task_lifecycle(command_environment, "_release_client")
+
     @staticmethod
     async def _drain_bounded(stream: asyncio.StreamReader, limit: int = 8 * 1024 * 1024) -> bytes:
         output = bytearray()
@@ -791,8 +1049,11 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
     async def _run_hermes(
         self, args: list[str], env: dict[str, str], oauth: OpenBaoOAuthStoreSession,
     ) -> tuple[int, str, str]:
+        layout = self._layout()
+        if layout.is_host_mode:
+            layout.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         process = await asyncio.create_subprocess_exec(
-            "/opt/hermes/bin/hermes", *args, cwd="/work", env=env,
+            str(layout.hermes_bin), *args, cwd=str(layout.work_dir), env=env,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
         assert process.stdout is not None and process.stderr is not None
@@ -872,8 +1133,15 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
 
 
     @staticmethod
-    def _retrieval_tool_args(codegraph_enabled: bool) -> list[str]:
-        return ["--toolsets", "terminal,file,codegraph" if codegraph_enabled else "terminal,file"]
+    def _retrieval_tool_args(
+        codegraph_enabled: bool, *, delegation_enabled: bool = False
+    ) -> list[str]:
+        toolsets = ["terminal", "file"]
+        if codegraph_enabled:
+            toolsets.append("codegraph")
+        if delegation_enabled:
+            toolsets.append("delegation")
+        return ["--toolsets", ",".join(toolsets)]
 
     @staticmethod
     def _provider_config(
@@ -883,10 +1151,20 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         compression_threshold_tokens: int | None = None,
         tool_search_mode: str = "off",
         codegraph_enabled: bool = False,
+        harbor_python: str = "/opt/harbor/bin/python",
+        exec_proxy_path: str = "/opt/ace/scripts/harbor_kubernetes_exec_proxy.py",
+        host_mode: bool = False,
+        terminal_cwd: str | None = None,
     ) -> str:
         config = _config_object(_yaml_call("safe_load", base_yaml), "Hermes generated base config")
+        script_dir = Path(__file__).resolve().parent
+        profile_candidates = (
+            script_dir.parent / "hermes/harbor-profile.json",
+            script_dir.parents[1] / "infra/hermes/harbor-profile.json",
+        )
+        profile_path = next((p for p in profile_candidates if p.is_file()), profile_candidates[0])
         policy = _config_object(
-            cast(object, json.loads((Path(__file__).resolve().parents[1] / "hermes/harbor-profile.json").read_text())),
+            cast(object, json.loads(profile_path.read_text())),
             "Hermes pinned profile policy",
         )
         config["provider"] = "openai-codex"
@@ -935,18 +1213,22 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         servers: dict[str, object] = {}
         config["mcp_servers"] = servers
         if codegraph_enabled:
+            mcp_env_names = (
+                "ACE_HARBOR_TASK_NAMESPACE", "ACE_HARBOR_TASK_POD",
+                "ACE_HARBOR_TASK_POD_UID", "ACE_HARBOR_TASK_WORKSPACE_ROOT",
+                "KUBECONFIG", "HOME",
+            ) if host_mode else (
+                "ACE_HARBOR_TASK_NAMESPACE", "ACE_HARBOR_TASK_POD",
+                "ACE_HARBOR_TASK_POD_UID", "ACE_HARBOR_TASK_WORKSPACE_ROOT",
+                "KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT",
+            )
             servers["codegraph"] = {
-                "command": "/opt/harbor/bin/python",
-                "args": ["/opt/ace/scripts/harbor_kubernetes_exec_proxy.py", "mcp"],
+                "command": harbor_python,
+                "args": [exec_proxy_path, "mcp"],
                 "timeout": 120,
                 "connect_timeout": 60,
                 "enabled": True,
-                "env": {
-                    name: "${" + name + "}" for name in (
-                        "ACE_HARBOR_TASK_NAMESPACE", "ACE_HARBOR_TASK_POD",
-                        "ACE_HARBOR_TASK_POD_UID", "ACE_HARBOR_TASK_WORKSPACE_ROOT",
-                        "KUBERNETES_SERVICE_HOST", "KUBERNETES_SERVICE_PORT")
-                },
+                "env": {name: "${" + name + "}" for name in mcp_env_names},
             }
         # Only explicit benchmark overrides; keep native Hermes compression and its recovery.
         compression = dict(_config_object(policy["compression"], "Pinned compression policy"))
@@ -979,7 +1261,7 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         }
         config["auxiliary"] = auxiliary
         terminal = _config_section(config, "terminal")
-        terminal.update({"backend": "ace_harbor_task", "cwd": workspace_root})
+        terminal.update({"backend": "ace_harbor_task", "cwd": terminal_cwd or workspace_root})
         config["terminal"] = terminal
         plugins = _config_section(config, "plugins")
         enabled = _config_names(plugins.get("enabled", []), "Hermes enabled plugin list")
@@ -1000,6 +1282,8 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         workspace_root = self._runner_options().ace_workspace_root
         if "\x00" in workspace_root or not workspace_root.startswith("/workspace/") or str(Path(workspace_root)) != workspace_root or ".." in Path(workspace_root).parts:
             raise ValueError("Invalid task workspace root")
+        if self._layout().is_host_mode:
+            return workspace_root
         anchor = Path(workspace_root)
         current = Path("/workspace")
         if current.is_symlink():
@@ -1080,10 +1364,20 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         model = self.model_name.split("/", 1)[1]
         if not model:
             raise ValueError("Hermes openai-codex model name is empty")
+        layout = self._layout()
         workspace_root = self._resolve_remote_workspace_root(environment)
         task = await self._task_identity(environment)
+        raw_archive = os.environ.get("ACE_HARBOR_WORKSPACE_ARCHIVE")
+        workspace_archive: Path | None = None
+        if raw_archive:
+            if not layout.is_host_mode:
+                raise RuntimeError("Host workspace archive staging is only allowed in host mode")
+            workspace_archive = Path(raw_archive)
+            await self._hydrate_workspace_archive(environment, task, workspace_root, workspace_archive)
         if options.codegraph_enabled:
             await self._prepare_codegraph_index(environment, task, workspace_root)
+        if layout.is_host_mode:
+            layout.work_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         config_yaml = self._provider_config(
             self._build_config_yaml(model, options.max_turns),
             effort, workspace_root,
@@ -1091,20 +1385,30 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
             compression_threshold_tokens=options.compression_threshold_tokens,
             tool_search_mode=options.tool_search_mode,
             codegraph_enabled=options.codegraph_enabled,
+            harbor_python=str(layout.harbor_python),
+            exec_proxy_path=str(layout.scripts_root / "harbor_kubernetes_exec_proxy.py"),
+            host_mode=layout.is_host_mode,
+            terminal_cwd=str(layout.work_dir) if layout.is_host_mode else workspace_root,
         )
-        env = self._runtime_environment({
+        isolate_subagents = options.subagent_pod_isolation or options.delegation_enabled
+        extra_runtime_env: dict[str, str] = {
             "TERMINAL_ENV": "ace_harbor_task",
-            "ACE_HARBOR_TASK_SOCKET": "/run/ace/task.sock",
+            "ACE_HARBOR_TASK_SOCKET": str(layout.task_socket),
             "ACE_HARBOR_TASK_WORKSPACE_ROOT": workspace_root,
             "ACE_HARBOR_TASK_NAMESPACE": task["namespace"],
             "ACE_HARBOR_TASK_POD": task["pod"],
             "ACE_HARBOR_TASK_POD_UID": task["uid"],
             "HARBOR_INSTRUCTION": instruction,
-        })
+        }
+        if isolate_subagents:
+            extra_runtime_env[SUBAGENT_POD_ISOLATION_ENV] = "1"
+        env = self._runtime_environment(extra_runtime_env)
         if options.codegraph_enabled:
             config = _config_object(_yaml_call("safe_load", config_yaml), "Hermes generated config")
             codegraph = _config_object(_config_section(config, "mcp_servers")["codegraph"], "CodeGraph configuration")
-            codegraph["env"] = {name: env[name] for name in _config_section(codegraph, "env")}
+            codegraph["env"] = {
+                name: env[name] for name in _config_section(codegraph, "env") if name in env
+            }
             encoded = _yaml_call("safe_dump", config)
             if not isinstance(encoded, str):
                 raise RuntimeError("Hermes generated an invalid YAML profile")
@@ -1115,14 +1419,54 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         async def execute(command: str, cwd: str, timeout: float, stdin_data: bytes | None) -> TaskExecResult:
             return await self._execute_task_command(environment, task, command, cwd, timeout, stdin_data)
 
+        sandbox_handler: KubernetesSubagentPodPool | None = None
+        if isolate_subagents:
+            async def execute_in_pod(
+                pod_identity: Mapping[str, object],
+                command: str,
+                cwd: str,
+                timeout: float,
+                stdin_data: bytes | None,
+            ) -> TaskExecResult:
+                return await self._execute_task_command(
+                    environment, pod_identity, command, cwd, timeout, stdin_data
+                )
+
+            on_child_ready = None
+            if workspace_archive is not None:
+                archive_to_stage = workspace_archive
+
+                async def stage_child_workspace(child_identity: Mapping[str, object]) -> None:
+                    await self._hydrate_workspace_archive(
+                        environment, child_identity, workspace_root, archive_to_stage
+                    )
+
+                on_child_ready = stage_child_workspace
+
+            sandbox_handler = KubernetesSubagentPodPool(
+                task["api"],
+                task,
+                execute_in_pod,
+                workspace_root=workspace_root,
+                max_subagent_pods=options.max_subagent_pods,
+                on_child_ready=on_child_ready,
+            )
+
         broker = HarborTaskExecBroker(
-            "/run/ace/task.sock", execute, workspace_root=workspace_root,
+            layout.task_socket,
+            execute,
+            workspace_root=workspace_root,
+            sandbox_handler=sandbox_handler,
         )
         await broker.start()
         cli_args = ["--yolo", "chat"]
         if self._resume:
             cli_args.extend(["--resume", session_id or "latest"])
-        cli_args.extend(self._retrieval_tool_args(options.codegraph_enabled))
+        cli_args.extend(
+            self._retrieval_tool_args(
+                options.codegraph_enabled, delegation_enabled=options.delegation_enabled
+            )
+        )
         cli_args.extend(["-Q", "--model", model, "--provider", "openai-codex", "-q", instruction])
         try:
             async with self._openbao_session(task["uid"], task["api"]) as oauth:
@@ -1131,14 +1475,15 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
                     raise RuntimeError("Shared native Codex OAuth requires one qualified pool row")
                 await self._verify_native_profile(env, recover_quota=True)
                 oauth.assert_healthy()
-                # Release the cluster-wide lock before native model execution.
-                # Keep the existing authoritative OAuth row and its route unchanged.
-                shared_identity = await oauth.enable_parallel()
-                if shared_identity is None:
-                    raise RuntimeError("Shared native Codex OAuth identity changed")
-                try:
-                    profile_env = dict(env)
+                profile_env = dict(env)
+                if _supports_shared_parallel_refresh(layout):
+                    # Release the cluster-wide lock before native model execution.
+                    # Keep the existing authoritative OAuth row and its route unchanged.
+                    shared_identity = await oauth.enable_parallel()
+                    if shared_identity is None:
+                        raise RuntimeError("Shared native Codex OAuth identity changed")
                     profile_env["ACE_HARBOR_SHARED_OAUTH_ID"] = shared_identity
+                try:
                     profile_path = Path(self.logs_dir).resolve() / "hermes-round-profile.jsonl"
                     try:
                         # A new invocation owns a new sidecar; never follow an existing file.
@@ -1238,9 +1583,10 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         try:
             with tempfile.TemporaryDirectory(prefix=".hermes-export-", dir=path.parent) as directory:
                 staged = Path(directory) / path.name
+                layout = self._layout()
                 result = await asyncio.to_thread(
                     subprocess.run,
-                    ["/opt/hermes/bin/hermes", "sessions", "export", str(staged),
+                    [str(layout.hermes_bin), "sessions", "export", str(staged),
                      "--session-id", session_id],
                     capture_output=True, text=True, timeout=30, check=False,
                     env=self._runtime_environment(),
@@ -1267,9 +1613,10 @@ if (runtime.get("provider") != "openai-codex" or runtime.get("base_url") != expe
         self._native_usage_scope = None
         target = Path(self.logs_dir) / "hermes-main-usage.json"
         try:
+            layout = self._layout()
             result = await asyncio.to_thread(
                 subprocess.run,
-                ["/opt/hermes/bin/python", "-I",
+                [str(layout.hermes_python), "-I",
                  str(Path(__file__).with_name("harbor_native_usage.py")),
                  str(session_path), str(target)],
                 capture_output=True, text=True, timeout=30, check=False,

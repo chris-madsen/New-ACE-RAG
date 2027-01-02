@@ -54,7 +54,7 @@ git -C "$harbor_source" archive "$revision" pyproject.toml uv.lock README.md LIC
 mkdir -- "$context/hermes"
 git -C "$hermes_source" archive "$hermes_revision" | tar -xf - -C "$context/hermes"
 mkdir -p "$context/ace/scripts" "$context/ace/integrations/hermes" "$context/ace/hermes"
-for name in harbor_hermes_codex_oauth harbor_native_usage harbor_openbao_oauth harbor_oauth_lease harbor_kubernetes_exec_proxy; do
+for name in harbor_hermes_codex_oauth harbor_native_usage harbor_openbao_oauth harbor_oauth_lease harbor_kubernetes_exec_proxy harbor_subagent_pods; do
   install -m 0555 "$root/infra/scripts/$name.py" "$context/ace/scripts/$name.py"
 done
 cp -a "$root/integrations/hermes/harbor_task_terminal" "$context/ace/integrations/hermes/"

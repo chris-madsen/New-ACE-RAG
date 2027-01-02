@@ -274,7 +274,8 @@ async def check_native_task_execution() -> None:
 
     async def execute(owner: object, *, command: str, cwd: str, timeout_sec: int) -> object:
         assert owner is not environment and cast(object, getattr(owner, "_core_api", None)) is command_api
-        assert cwd == root and timeout_sec == 2
+        expected_cwd = "/tmp" if command.startswith("rm -f -- ") else root
+        assert cwd == expected_cwd and timeout_sec == 2
         calls.append(command)
         return result
 
@@ -477,4 +478,55 @@ def check_native_usage_context() -> None:
     print("PASS: verified usage totals, resume deltas, unknown versus actual zero on real Harbor")
 
 
+def check_host_mode_and_delegation() -> None:
+    assert native_call(runner_type, "_retrieval_tool_args", False, delegation_enabled=True) == [
+        "--toolsets", "terminal,file,delegation",
+    ]
+    assert native_call(runner_type, "_retrieval_tool_args", True, delegation_enabled=True) == [
+        "--toolsets", "terminal,file,codegraph,delegation",
+    ]
+    raw_host = native_call(
+        runner_type, "_provider_config", "model: fixture", "medium", root,
+        codegraph_enabled=True, harbor_python="/custom/harbor/python",
+        exec_proxy_path="/custom/repo/infra/scripts/harbor_kubernetes_exec_proxy.py",
+        host_mode=True,
+    )
+    assert isinstance(raw_host, str)
+    host_cfg = mapping(native_call(import_module("yaml"), "safe_load", raw_host))
+    cg = mapping(mapping(host_cfg["mcp_servers"])["codegraph"])
+    assert cg["command"] == "/custom/harbor/python"
+    assert cg["args"] == ["/custom/repo/infra/scripts/harbor_kubernetes_exec_proxy.py", "mcp"]
+    cg_env = mapping(cg["env"])
+    assert "KUBECONFIG" in cg_env and "HOME" in cg_env and "KUBERNETES_SERVICE_HOST" not in cg_env
+    layout = native_call(
+        runner_module, "_resolve_runner_layout",
+        {
+            "ACE_HARBOR_HOST_MODE": "1",
+            "ACE_HERMES_PYTHON": "/tmp/hermes/bin/python",
+            "ACE_HARBOR_PYTHON": "/tmp/harbor/bin/python",
+            "ACE_HERMES_SOURCE_ROOT": "/tmp/hermes-src",
+            "ACE_HARBOR_RUNTIME_DIR": "/dev/shm/ace-fixture",
+            "ACE_HARBOR_RUN_MANIFEST": "/tmp/manifest.json",
+            "PATH": "/usr/bin:/bin",
+        },
+    )
+    def attr(owner: object, name: str) -> object:
+        return cast(object, getattr(owner, name))
+
+    assert attr(layout, "is_host_mode") is True
+    assert attr(layout, "hermes_home") == Path("/dev/shm/ace-fixture/hermes")
+    assert attr(layout, "task_socket") == Path("/dev/shm/ace-fixture/task.sock")
+    assert attr(layout, "hermes_bin") == Path("/tmp/hermes/bin/hermes")
+    opts = native_call(
+        runner_module, "HermesCodexOAuthOptions",
+        delegation_enabled=True, subagent_pod_isolation=True, max_subagent_pods=3,
+    )
+    dumped = mapping(native_call(opts, "model_dump"))
+    assert dumped["delegation_enabled"] is True
+    assert dumped["subagent_pod_isolation"] is True
+    assert dumped["max_subagent_pods"] == 3
+    print("PASS: host execution layout, KUBECONFIG MCP env, and delegation pod options")
+
+
 check_native_usage_context()
+check_host_mode_and_delegation()

@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 import asyncio
+from dataclasses import dataclass
 import json
 import os
+import posixpath
+import re
 import socket
 import stat
-import posixpath
 from pathlib import Path
 from collections.abc import Awaitable, Callable
-from typing import TypedDict, cast
+from typing import Literal, Protocol, TypedDict, cast, runtime_checkable
 
 MAX_REQUEST_BYTES = 1_048_576
 MAX_OUTPUT_BYTES = 4_194_304
 MAX_TIMEOUT_SECONDS = 300
+_SANDBOX_RE = re.compile(r"hermes-[a-f0-9]{16}\Z")
+SUBAGENT_POD_ISOLATION_ENV = "ACE_HARBOR_SUBAGENT_POD_ISOLATION"
+BrokerOperation = Literal["spawn", "exec", "pause", "delete"]
 
 
 class BrokerResponse(TypedDict):
@@ -23,33 +28,40 @@ class BrokerResponse(TypedDict):
     returnCode: int
 
 
+@dataclass(frozen=True, slots=True)
+class BrokerRequest:
+    version: int
+    operation: BrokerOperation
+    sandbox: str | None
+    command: str
+    cwd: str
+    timeout_sec: float
+    stdin_data: bytes | None
+
+
+@runtime_checkable
+class SandboxHandler(Protocol):
+    async def spawn(self, sandbox: str, timeout: float, /) -> object: ...
+    async def execute(
+        self,
+        sandbox: str,
+        command: str,
+        cwd: str,
+        timeout: float,
+        stdin_data: bytes | None,
+        /,
+    ) -> object: ...
+    async def delete(self, sandbox: str, timeout: float, /) -> object: ...
+    async def close(self) -> None: ...
+
+
 def _object(value: object) -> dict[object, object]:
     if not isinstance(value, dict):
         raise ValueError("invalid broker object")
     return cast(dict[object, object], value)
 
 
-def validate_request(
-    value: object, workspace_root: object = "/workspace"
-) -> tuple[str, str, float, bytes | None]:
-    value = _object(value)
-    if set(value) != {"version", "command", "cwd", "timeoutSec", "stdinData"}:
-        raise ValueError("invalid request schema")
-    if type(value["version"]) is not int or value["version"] != 1:
-        raise ValueError("unsupported protocol")
-    command, cwd, timeout, stdin = (
-        value["command"],
-        value["cwd"],
-        value["timeoutSec"],
-        value["stdinData"],
-    )
-    if (
-        not isinstance(command, str)
-        or not command
-        or "\x00" in command
-        or len(command.encode()) > 65536
-    ):
-        raise ValueError("invalid command")
+def _validate_workspace_and_cwd(workspace_root: object, cwd: object) -> str:
     if (
         not isinstance(workspace_root, str)
         or "\x00" in workspace_root
@@ -67,17 +79,97 @@ def validate_request(
         raise ValueError("invalid task working directory")
     if cwd != workspace_root and not cwd.startswith(workspace_root.rstrip("/") + "/"):
         raise ValueError("working directory is outside task workspace")
+    return cwd
+
+
+def validate_broker_request(
+    value: object, workspace_root: object = "/workspace"
+) -> BrokerRequest:
+    mapping = _object(value)
+    version = mapping.get("version")
+    if type(version) is not int or version not in (1, 2):
+        raise ValueError("unsupported protocol")
+    if version == 1:
+        if set(mapping) != {"version", "command", "cwd", "timeoutSec", "stdinData"}:
+            raise ValueError("invalid request schema")
+        operation: BrokerOperation = "exec"
+        sandbox: str | None = None
+    else:
+        if set(mapping) != {
+            "version",
+            "operation",
+            "sandbox",
+            "command",
+            "cwd",
+            "timeoutSec",
+            "stdinData",
+        }:
+            raise ValueError("invalid request schema")
+        raw_op = mapping["operation"]
+        if raw_op == "spawn":
+            operation = "spawn"
+        elif raw_op == "exec":
+            operation = "exec"
+        elif raw_op == "pause":
+            operation = "pause"
+        elif raw_op == "delete":
+            operation = "delete"
+        else:
+            raise ValueError("invalid operation")
+        raw_sandbox = mapping["sandbox"]
+        if not isinstance(raw_sandbox, str) or _SANDBOX_RE.fullmatch(raw_sandbox) is None:
+            raise ValueError("invalid sandbox identity")
+        sandbox = raw_sandbox
+    raw_command, cwd_raw, timeout, stdin = (
+        mapping["command"],
+        mapping["cwd"],
+        mapping["timeoutSec"],
+        mapping["stdinData"],
+    )
+    if operation == "exec":
+        if (
+            not isinstance(raw_command, str)
+            or not raw_command
+            or "\x00" in raw_command
+            or len(raw_command.encode()) > 65536
+        ):
+            raise ValueError("invalid command")
+        command = raw_command
+    else:
+        if raw_command != "":
+            raise ValueError("lifecycle request cannot carry a command")
+        command = ""
+    cwd = _validate_workspace_and_cwd(workspace_root, cwd_raw)
     if (
         isinstance(timeout, bool)
         or not isinstance(timeout, (int, float))
         or not 0 < timeout <= MAX_TIMEOUT_SECONDS
     ):
         raise ValueError("invalid timeout")
+    if operation != "exec" and stdin is not None:
+        raise ValueError("lifecycle request cannot carry stdin")
     if stdin is not None and (
         not isinstance(stdin, str) or len(stdin.encode()) > 524288
     ):
         raise ValueError("invalid stdin")
-    return command, cwd, float(timeout), stdin.encode() if stdin is not None else None
+    return BrokerRequest(
+        version=version,
+        operation=operation,
+        sandbox=sandbox,
+        command=command,
+        cwd=cwd,
+        timeout_sec=float(timeout),
+        stdin_data=stdin.encode() if stdin is not None else None,
+    )
+
+
+def validate_request(
+    value: object, workspace_root: object = "/workspace"
+) -> tuple[str, str, float, bytes | None]:
+    request = validate_broker_request(value, workspace_root)
+    if request.version != 1:
+        raise ValueError("unsupported protocol")
+    return request.command, request.cwd, request.timeout_sec, request.stdin_data
 
 
 def validate_result(value: object) -> BrokerResponse:
@@ -110,12 +202,15 @@ class HarborTaskExecBroker:
         socket_path: str | Path,
         execute: Callable[[str, str, float, bytes | None], Awaitable[object]],
         workspace_root: str = "/workspace",
+        *,
+        sandbox_handler: SandboxHandler | None = None,
     ) -> None:
         self.socket_path: Path = Path(socket_path)
         self.execute: Callable[[str, str, float, bytes | None], Awaitable[object]] = (
             execute
         )
         self.workspace_root: str = workspace_root
+        self.sandbox_handler: SandboxHandler | None = sandbox_handler
         self.server: asyncio.Server | None = None
         self.identity: tuple[int, int] | None = None
         self._active: set[asyncio.Task[object]] = set()
@@ -168,10 +263,16 @@ class HarborTaskExecBroker:
         try:
             info = self.socket_path.lstat()
         except FileNotFoundError:
-            return
-        if stat.S_ISSOCK(info.st_mode) and self.identity == (info.st_dev, info.st_ino):
+            info = None
+        if (
+            info is not None
+            and stat.S_ISSOCK(info.st_mode)
+            and self.identity == (info.st_dev, info.st_ino)
+        ):
             self.socket_path.unlink()
         self.identity = None
+        if self.sandbox_handler is not None:
+            await self.sandbox_handler.close()
 
     async def _handle(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
@@ -190,6 +291,30 @@ class HarborTaskExecBroker:
             if task is not None:
                 self._active.discard(task)
 
+    async def _dispatch_request(self, request: BrokerRequest) -> object:
+        handler = self.sandbox_handler
+        if request.version == 2 and handler is not None and request.sandbox is not None:
+            if request.operation == "spawn":
+                return await handler.spawn(request.sandbox, request.timeout_sec)
+            if request.operation == "exec":
+                return await handler.execute(
+                    request.sandbox,
+                    request.command,
+                    request.cwd,
+                    request.timeout_sec,
+                    request.stdin_data,
+                )
+            if request.operation == "delete":
+                return await handler.delete(request.sandbox, request.timeout_sec)
+            return {"stdout": "", "stderr": "", "return_code": 0}
+        if request.operation == "exec":
+            return await self.execute(
+                request.command, request.cwd, request.timeout_sec, request.stdin_data
+            )
+        if request.operation == "spawn":
+            return await self.execute("true", request.cwd, request.timeout_sec, None)
+        return {"stdout": "", "stderr": "", "return_code": 0}
+
     async def _serve_request(
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
@@ -198,7 +323,7 @@ class HarborTaskExecBroker:
             raw = await asyncio.wait_for(reader.readline(), timeout=30.0)
             if not raw or len(raw) > MAX_REQUEST_BYTES or not raw.endswith(b"\n"):
                 raise ValueError()
-            command, cwd, timeout, stdin = validate_request(
+            request = validate_broker_request(
                 cast(object, json.loads(raw)), self.workspace_root
             )
         except (ValueError, TypeError, json.JSONDecodeError, asyncio.LimitOverrunError, TimeoutError):
@@ -210,7 +335,7 @@ class HarborTaskExecBroker:
             }
         else:
             exec_task: asyncio.Task[object] = asyncio.create_task(
-                asyncio.wait_for(self.execute(command, cwd, timeout, stdin), timeout)
+                asyncio.wait_for(self._dispatch_request(request), request.timeout_sec)
             )
             disconnect_task: asyncio.Task[bytes] = asyncio.create_task(reader.read(1))
             try:
@@ -262,16 +387,20 @@ def request_once(
     timeout_seconds: float,
     workspace_root: str = "/workspace",
 ) -> BrokerResponse:
-    command, cwd, timeout, stdin = validate_request(value, workspace_root)
+    request = validate_broker_request(value, workspace_root)
+    wire_request: dict[str, object] = {
+        "version": request.version,
+        "command": request.command,
+        "cwd": request.cwd,
+        "timeoutSec": request.timeout_sec,
+        "stdinData": request.stdin_data.decode() if request.stdin_data is not None else None,
+    }
+    if request.version == 2:
+        wire_request["operation"] = request.operation
+        wire_request["sandbox"] = request.sandbox
     payload = (
         json.dumps(
-            {
-                "version": 1,
-                "command": command,
-                "cwd": cwd,
-                "timeoutSec": timeout,
-                "stdinData": stdin.decode() if stdin is not None else None,
-            },
+            wire_request,
             separators=(",", ":"),
             ensure_ascii=False,
         ).encode()
@@ -319,24 +448,30 @@ def validate_response(value: object) -> BrokerResponse:
 
 
 def dispatch_main(argv: list[str]) -> int:
-    """Upstream Dispatch program: attach to the bound pod; Harbor owns lifecycle."""
-    import re
+    """Upstream Dispatch program: route primary and isolated child sandboxes through the broker."""
     import shlex
     import sys
 
-    if len(argv) < 2 or not re.fullmatch(r"hermes-[a-f0-9]{16}", argv[1]):
+    if len(argv) < 2 or _SANDBOX_RE.fullmatch(argv[1]) is None:
         return 2
-    operation, _sandbox, *command = argv
-    if operation in {"pause", "delete"} and not command:
+    operation, sandbox, *command = argv
+    isolated = os.environ.get(SUBAGENT_POD_ISOLATION_ENV) == "1"
+    if operation == "pause" and not command:
         return 0
-    if operation == "spawn" and not command:
-        command = ["true"]
+    if operation == "delete" and not command:
+        if not isolated:
+            return 0
+    elif operation == "spawn" and not command:
+        if not isolated:
+            command = ["true"]
     elif operation != "exec" or not command:
         return 2
     root = os.environ["ACE_HARBOR_TASK_WORKSPACE_ROOT"]
-    raw = sys.stdin.buffer.read(524289)
-    if len(raw) > 524288:
-        raise ValueError("dispatch stdin exceeds transport capacity")
+    raw = b""
+    if operation == "exec":
+        raw = sys.stdin.buffer.read(524289)
+        if len(raw) > 524288:
+            raise ValueError("dispatch stdin exceeds transport capacity")
     raw_timeout = os.environ.get("HERMES_SANDBOX_TIMEOUT")
     if raw_timeout is None or raw_timeout == "":
         timeout_sec = MAX_TIMEOUT_SECONDS
@@ -348,15 +483,28 @@ def dispatch_main(argv: list[str]) -> int:
             raise ValueError("invalid dispatch timeout")
         timeout_sec = min(parsed_timeout, MAX_TIMEOUT_SECONDS)
     # Do not forward Dispatch passthrough values or synchronize host credentials.
-    result = request_once(
-        os.environ["ACE_HARBOR_TASK_SOCKET"],
-        {
+    request: dict[str, object]
+    if isolated:
+        request = {
+            "version": 2,
+            "operation": operation,
+            "sandbox": sandbox,
+            "command": shlex.join(command) if operation == "exec" else "",
+            "cwd": root,
+            "timeoutSec": timeout_sec,
+            "stdinData": raw.decode("utf-8") if raw else None,
+        }
+    else:
+        request = {
             "version": 1,
             "command": shlex.join(command),
             "cwd": root,
             "timeoutSec": timeout_sec,
             "stdinData": raw.decode("utf-8") if raw else None,
-        },
+        }
+    result = request_once(
+        os.environ["ACE_HARBOR_TASK_SOCKET"],
+        request,
         timeout_sec + 10,
         workspace_root=root,
     )
