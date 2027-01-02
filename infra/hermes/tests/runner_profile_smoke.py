@@ -274,7 +274,8 @@ async def check_native_task_execution() -> None:
 
     async def execute(owner: object, *, command: str, cwd: str, timeout_sec: int) -> object:
         assert owner is not environment and cast(object, getattr(owner, "_core_api", None)) is command_api
-        assert cwd == root and timeout_sec == 2
+        expected_cwd = "/tmp" if command.startswith("rm -f -- ") else root
+        assert cwd == expected_cwd and timeout_sec == 2
         calls.append(command)
         return result
 
