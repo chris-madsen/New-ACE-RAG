@@ -70,7 +70,8 @@
       "infra/scripts/harbor_kubernetes_exec_proxy.py",
       "infra/scripts/harbor_native_usage.py",
       "infra/scripts/harbor_oauth_lease.py",
-      "infra/scripts/harbor_openbao_oauth.py"
+      "infra/scripts/harbor_openbao_oauth.py",
+      "infra/scripts/harbor_subagent_pods.py"
     ]
   },
   "imageExclusions": {

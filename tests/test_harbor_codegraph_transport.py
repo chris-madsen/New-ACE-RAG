@@ -261,3 +261,36 @@ class TransportTest(unittest.TestCase):
             code = run("mcp", environment=self.env, api=ValidExecApi(self._valid_pod_api().pod), stream_fn=lambda *_a, **_k: ws)
         self.assertEqual(code, 0)
         self.assertEqual(stdout_stream.buffer.getvalue(), b'{"jsonrpc":"2.0","id":1,"result":{}}\n')
+
+    def test_host_mode_loads_kubeconfig_when_not_in_cluster(self) -> None:
+        from infra.scripts.harbor_kubernetes_exec_proxy import load_kubernetes_config
+
+        calls: list[tuple[str, str | None]] = []
+
+        @final
+        class FakeKubeConfig:
+            def load_incluster_config(self) -> None:
+                calls.append(("incluster", None))
+
+            def load_kube_config(self, *, config_file: str | None = None) -> None:
+                calls.append(("kubeconfig", config_file))
+
+        with patch(
+            "infra.scripts.harbor_kubernetes_exec_proxy.import_module",
+            return_value=FakeKubeConfig(),
+        ):
+            load_kubernetes_config({
+                "KUBERNETES_SERVICE_HOST": "10.43.0.1",
+                "KUBERNETES_SERVICE_PORT": "443",
+            })
+            load_kubernetes_config({"KUBECONFIG": "/home/user/.kube/config"})
+            load_kubernetes_config({})
+
+        self.assertEqual(
+            calls,
+            [
+                ("incluster", None),
+                ("kubeconfig", "/home/user/.kube/config"),
+                ("kubeconfig", None),
+            ],
+        )

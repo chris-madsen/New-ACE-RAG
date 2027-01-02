@@ -38,6 +38,10 @@
       "impact": "business-logic"
     },
     {
+      "path": "infra/scripts/harbor_subagent_pods.py",
+      "impact": "business-logic"
+    },
+    {
       "path": "infra/hermes/tests/",
       "impact": "none"
     },
